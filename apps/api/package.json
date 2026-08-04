@@ -1,0 +1,22 @@
+{
+  "name": "@metricgraph/api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsx watch src/index.ts",
+    "openapi:generate": "tsx src/generate-openapi.ts",
+    "start": "node dist/apps/api/src/index.js"
+  },
+  "dependencies": {
+    "@metricgraph/contracts": "*",
+    "@metricgraph/classification": "*",
+    "@metricgraph/domain": "*",
+    "@metricgraph/fabric-connector": "*",
+    "@metricgraph/graph": "*",
+    "@metricgraph/reconciliation": "*",
+    "@metricgraph/test-fixtures": "*"
+  }
+}

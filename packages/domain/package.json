@@ -1,0 +1,11 @@
+{
+  "name": "@metricgraph/domain",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@metricgraph/contracts": "*",
+    "pg": "^8.22.0"
+  }
+}

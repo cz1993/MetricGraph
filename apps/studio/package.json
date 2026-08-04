@@ -1,0 +1,16 @@
+{
+  "name": "@metricgraph/studio",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite --host 127.0.0.1 --port 4311",
+    "preview": "vite preview --host 127.0.0.1 --port 4311"
+  },
+  "dependencies": {
+    "@metricgraph/contracts": "*",
+    "@metricgraph/test-fixtures": "*",
+    "@metricgraph/ui": "*"
+  }
+}

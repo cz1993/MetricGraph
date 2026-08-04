@@ -1,1 +1,14 @@
+node_modules/
+.playwright-cli/
+dist/
+coverage/
+artifacts/
+.env
+.env.*
+!.env.example
+playwright-report/
+test-results/
+screenshots/.actual/
+*.log
 .DS_Store
+worktrees/

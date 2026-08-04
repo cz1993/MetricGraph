@@ -1,0 +1,134 @@
+import {
+  createContext,
+  type AnchorHTMLAttributes,
+  type MouseEvent,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
+
+interface RouterState {
+  pathname: string;
+  search: string;
+  navigate: (target: string, options?: { replace?: boolean }) => void;
+}
+
+const RouterContext = createContext<RouterState | null>(null);
+
+export function RouterProvider({ children }: { children: ReactNode }) {
+  const [location, setLocation] = useState(() => ({
+    pathname: window.location.pathname,
+    search: window.location.search,
+  }));
+  useEffect(() => {
+    const update = () =>
+      setLocation({ pathname: window.location.pathname, search: window.location.search });
+    window.addEventListener('popstate', update);
+    return () => window.removeEventListener('popstate', update);
+  }, []);
+  const value = useMemo<RouterState>(
+    () => ({
+      ...location,
+      navigate(target, options) {
+        const next = new URL(target, window.location.origin);
+        if (options?.replace) window.history.replaceState(null, '', next);
+        else window.history.pushState(null, '', next);
+        setLocation({ pathname: next.pathname, search: next.search });
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      },
+    }),
+    [location],
+  );
+  return <RouterContext.Provider value={value}>{children}</RouterContext.Provider>;
+}
+
+function useRouter() {
+  const value = useContext(RouterContext);
+  if (!value) throw new Error('MetricGraph router context is missing.');
+  return value;
+}
+
+export function useLocation() {
+  const { pathname, search } = useRouter();
+  return { pathname, search };
+}
+
+export function useNavigate() {
+  return useRouter().navigate;
+}
+
+interface LinkProps extends Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href'> {
+  to: string;
+}
+
+function shouldNavigate(event: MouseEvent<HTMLAnchorElement>) {
+  return (
+    !event.defaultPrevented &&
+    event.button === 0 &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.shiftKey &&
+    !event.altKey
+  );
+}
+
+export function Link({ to, onClick, children, ...props }: LinkProps) {
+  const navigate = useNavigate();
+  return (
+    <a
+      {...props}
+      href={to}
+      onClick={(event) => {
+        onClick?.(event);
+        if (shouldNavigate(event)) {
+          event.preventDefault();
+          navigate(to);
+        }
+      }}
+    >
+      {children}
+    </a>
+  );
+}
+
+export function NavLink({
+  to,
+  className,
+  children,
+  ...props
+}: Omit<LinkProps, 'className'> & {
+  className?: string | ((state: { isActive: boolean }) => string);
+}) {
+  const { pathname } = useLocation();
+  const isActive = pathname === to || pathname.startsWith(`${to}/`);
+  return (
+    <Link
+      {...props}
+      to={to}
+      className={typeof className === 'function' ? className({ isActive }) : className}
+      aria-current={isActive ? 'page' : undefined}
+    >
+      {children}
+    </Link>
+  );
+}
+
+export function useParams(): { id?: string } {
+  const { pathname } = useLocation();
+  const match = /^\/catalog\/([^/]+)$/.exec(pathname);
+  return match?.[1] ? { id: decodeURIComponent(match[1]) } : {};
+}
+
+export function useSearchParams(): [URLSearchParams, (next: Record<string, string>) => void] {
+  const { pathname, search, navigate } = useRouter();
+  const params = useMemo(() => new URLSearchParams(search), [search]);
+  return [
+    params,
+    (next) => {
+      const query = new URLSearchParams(next).toString();
+      navigate(`${pathname}${query ? `?${query}` : ''}`);
+    },
+  ];
+}

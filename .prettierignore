@@ -1,0 +1,8 @@
+node_modules
+dist
+coverage
+artifacts
+docs/prototypes
+docs/assets
+docs/**
+package-lock.json

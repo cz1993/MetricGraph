@@ -1,0 +1,17 @@
+{
+  "name": "@metricgraph/worker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsx watch src/index.ts",
+    "start": "node dist/apps/worker/src/index.js"
+  },
+  "dependencies": {
+    "@metricgraph/domain": "*",
+    "@metricgraph/fabric-connector": "*",
+    "@metricgraph/graph": "*"
+  }
+}
