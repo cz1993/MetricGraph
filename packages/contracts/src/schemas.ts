@@ -1,0 +1,90 @@
+import { z } from 'zod';
+
+export const identifierSchema = z.string().min(1).max(200);
+export const isoDateTimeSchema = z.string().datetime({ offset: true });
+
+export const workspaceNameListSchema = z.object({
+  names: z.array(z.string().trim().min(1).max(256)).min(1).max(1000),
+});
+
+export const resolvedWorkspaceSchema = z.object({
+  inputName: z.string(),
+  workspaceId: z.string().uuid().nullable(),
+  displayName: z.string(),
+  status: z.enum(['MATCHED', 'AMBIGUOUS', 'NOT_FOUND', 'INACCESSIBLE']),
+  candidates: z.array(
+    z.object({
+      workspaceId: z.string().uuid(),
+      displayName: z.string(),
+      capacityId: z.string().uuid().nullable(),
+      domainId: z.string().uuid().nullable(),
+    }),
+  ),
+  message: z.string().nullable(),
+});
+
+export const scopePreflightSchema = z.object({
+  workspaces: z.array(resolvedWorkspaceSchema),
+  counts: z.object({
+    workspaces: z.number().int().nonnegative(),
+    semanticModels: z.number().int().nonnegative(),
+    reports: z.number().int().nonnegative(),
+    accessibleReports: z.number().int().nonnegative(),
+    visualUsageReports: z.number().int().nonnegative(),
+  }),
+  capabilities: z.array(
+    z.object({
+      capability: z.string(),
+      provider: z.string(),
+      state: z.enum(['AVAILABLE', 'UNAVAILABLE', 'ADDITIONAL_PERMISSION_REQUIRED', 'DEGRADED']),
+      limitation: z.string().nullable(),
+    }),
+  ),
+});
+
+export const createScopeSchema = z.object({
+  name: z.string().trim().min(1).max(200),
+  tenantId: z.string().min(1),
+  workspaceIds: z.array(z.string().uuid()).min(1),
+  inputNames: z.array(z.string().trim().min(1)).min(1),
+  externalDependencyPolicy: z
+    .enum(['STRICT', 'EVIDENCE_ONLY', 'PROMPT_TO_EXPAND'])
+    .default('PROMPT_TO_EXPAND'),
+});
+
+export const startScanSchema = z.object({
+  scopeId: identifierSchema,
+  type: z.enum(['INITIAL', 'INCREMENTAL', 'RETRY', 'RECLASSIFY']).default('INITIAL'),
+});
+
+export const graphQuerySchema = z.object({
+  focusNodeId: identifierSchema,
+  lens: z.enum(['BUSINESS', 'DEPENDENCIES', 'USAGE_IMPACT', 'RECONCILIATION', 'SANDBOX']),
+  depth: z.number().int().min(1).max(3).default(1),
+  direction: z.enum(['BOTH', 'UPSTREAM', 'DOWNSTREAM']).default('BOTH'),
+  effectiveDate: z.string().date().optional(),
+  limit: z.number().int().min(1).max(150).default(100),
+});
+
+export const approvalInputSchema = z.object({
+  subjectType: z.string().min(1),
+  subjectId: identifierSchema,
+  decision: z.enum(['APPROVED', 'REJECTED', 'CHANGES_REQUESTED']),
+  reason: z.string().trim().min(10).max(2000),
+  evidenceLinks: z.array(z.string()).default([]),
+});
+
+export const promoteSandboxSchema = z.object({
+  sandboxMetricId: identifierSchema,
+  proposedName: z.string().trim().min(1).max(200),
+  rationale: z.string().trim().min(10).max(2000),
+});
+
+export type WorkspaceNameListInput = z.infer<typeof workspaceNameListSchema>;
+export type ResolvedWorkspace = z.infer<typeof resolvedWorkspaceSchema>;
+export type ScopePreflight = z.infer<typeof scopePreflightSchema>;
+export type CreateScopeInput = z.input<typeof createScopeSchema>;
+export type StartScanInput = z.input<typeof startScanSchema>;
+export type GraphQueryInput = z.input<typeof graphQuerySchema>;
+export type ApprovalInput = z.input<typeof approvalInputSchema>;
+export type PromoteSandboxInput = z.input<typeof promoteSandboxSchema>;

@@ -1,0 +1,12 @@
+{
+  "name": "@metricgraph/fabric-connector",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@metricgraph/contracts": "*",
+    "@metricgraph/domain": "*",
+    "@metricgraph/test-fixtures": "*"
+  }
+}
