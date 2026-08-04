@@ -2,7 +2,11 @@ import { access, readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 
-const files = execFileSync('rg', ['--files', '-g', '*.md'], { encoding: 'utf8' })
+const files = execFileSync(
+  'git',
+  ['ls-files', '--cached', '--others', '--exclude-standard', '--', '*.md'],
+  { encoding: 'utf8' },
+)
   .trim()
   .split('\n')
   .filter(Boolean);
