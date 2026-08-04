@@ -1,0 +1,39 @@
+digraph MetricGraphFabricScope {
+  graph [rankdir=LR, bgcolor="transparent", pad="0.25", nodesep="0.38", ranksep="0.62", fontname="Arial"];
+  node [shape=box, style="rounded,filled", fontname="Arial", fontsize=10, color="#39545d", fontcolor="#dceff1", fillcolor="#10262d", margin="0.16,0.10"];
+  edge [fontname="Arial", fontsize=8, color="#66858c", fontcolor="#8faeb4", arrowsize=0.7];
+
+  names [label="Paste workspace names", fillcolor="#16363d", color="#54d6c2"];
+  resolve [label="Resolve to stable\nworkspace IDs"];
+  preflight [label="Capability and\naccess preflight"];
+  scope [label="Versioned scan scope", fillcolor="#182e3b", color="#7097ff"];
+
+  subgraph cluster_scan {
+    label="Initial metadata scan";
+    color="#29424a";
+    fontcolor="#789097";
+    style="rounded,dashed";
+    inventory [label="List semantic models\nand reports"];
+    scanner [label="Scanner API batches\n≤ 100 workspaces"];
+    semantic [label="Measures, DAX, schema,\nendorsement, lineage"];
+    reportdef [label="PBIR / report-definition\nusage enrichment", color="#f6bf69"];
+  }
+
+  normalize [label="Normalize observations\nand evidence"];
+  graphbuild [label="Build dependency and\nconsumption graph", fillcolor="#251f3b", color="#af8cff"];
+  classify [label="Classify helpers, projections,\npresented metrics, candidates"];
+  review [label="KPI candidate\nreview queue", fillcolor="#17372f", color="#54d6c2"];
+  coverage [label="Coverage and gap\nreport", fillcolor="#352b1c", color="#f6bf69"];
+  incremental [label="Incremental and periodic\nreconciliation"];
+
+  names -> resolve -> preflight -> scope;
+  scope -> inventory;
+  inventory -> scanner -> semantic;
+  inventory -> reportdef;
+  semantic -> normalize;
+  reportdef -> normalize;
+  normalize -> graphbuild -> classify -> review;
+  normalize -> coverage;
+  review -> incremental [style=dashed];
+  incremental -> scanner [style=dashed, label="changed scope only"];
+}

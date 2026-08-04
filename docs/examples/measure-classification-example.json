@@ -1,0 +1,31 @@
+{
+  "measure": "Corporate Finance.[Net Revenue YTD]",
+  "primaryClassification": "KPI_PROJECTION",
+  "secondaryTags": [
+    "PRESENTED_METRIC_CANDIDATE"
+  ],
+  "confidence": 0.93,
+  "baseKpiCandidate": "Net Revenue",
+  "evidence": {
+    "primaryVisualUsages": 4,
+    "secondaryVisualUsages": 0,
+    "reports": 2,
+    "visualTypes": [
+      "cardVisual",
+      "pivotTable"
+    ],
+    "dependencyPath": [
+      "Net Revenue YTD",
+      "Net Revenue"
+    ],
+    "formulaSignals": [
+      "DATESYTD"
+    ],
+    "businessDescriptionPresent": false,
+    "containingModelEndorsement": "Certified",
+    "reportDefinitionCoverage": 0.97
+  },
+  "explanation": "Displayed directly, but formula and dependency evidence show a year-to-date projection of Net Revenue rather than an independent KPI definition.",
+  "recommendedAction": "Link as the YTD projection of the canonical Net Revenue KPI.",
+  "approvalState": "REQUIRES_HUMAN_REVIEW"
+}

@@ -1,0 +1,46 @@
+digraph G {
+  graph [rankdir=TB, bgcolor="transparent", pad=0.28, nodesep=0.35, ranksep=0.58, splines=spline, compound=true];
+  node [shape=box, style="rounded,filled", fontname="Noto Sans", fontsize=9, penwidth=1.2, margin="0.13,0.09"];
+  edge [fontname="Noto Sans", fontsize=7, color="#61758B", penwidth=1.35, arrowsize=0.65];
+
+  subgraph cluster_business {
+    label="Business and governance graph"; fontname="Noto Sans"; fontsize=11; color="#8AC6B7"; penwidth=1.5; style="rounded";
+    kpi [label="KPI Concept", fillcolor="#C9F0E6", color="#08735E", fontcolor="#073F35"];
+    contract [label="Contract Version", fillcolor="#DDF5EF", color="#17836D", fontcolor="#0B4C40"];
+    scope [label="Scope", fillcolor="#EDF8F5", color="#58A996", fontcolor="#184C41"];
+    owner [label="Owner / Approver", fillcolor="#EDF8F5", color="#58A996", fontcolor="#184C41"];
+    sandbox [label="Sandbox Experiment", fillcolor="#FCE4E4", color="#C15353", fontcolor="#681E1E"];
+    kpi -> contract [label="HAS_VERSION"];
+    contract -> scope [label="VALID_FOR"];
+    contract -> owner [label="APPROVED_BY"];
+    sandbox -> kpi [label="MAY_PROMOTE_TO", style=dashed, color="#B95B5B"];
+  }
+
+  subgraph cluster_impl {
+    label="Implementation and calculation graph"; fontname="Noto Sans"; fontsize=11; color="#93AED6"; penwidth=1.5; style="rounded";
+    measure [label="Observed Measure", fillcolor="#DCE8FA", color="#4D77B7", fontcolor="#18314D"];
+    calcitem [label="Calculation Item", fillcolor="#E7EEFA", color="#7694C1", fontcolor="#27415E"];
+    column [label="Column / Table", fillcolor="#EEF3FA", color="#9AACC5", fontcolor="#344A62"];
+    model [label="Semantic Model", fillcolor="#DCE8FA", color="#4D77B7", fontcolor="#18314D"];
+    measure -> measure [label="DEPENDS_ON", color="#6D7E91"];
+    measure -> column [label="READS"];
+    calcitem -> measure [label="TRANSFORMS"];
+    model -> measure [label="CONTAINS"];
+  }
+
+  subgraph cluster_usage {
+    label="Consumption and usage graph"; fontname="Noto Sans"; fontsize=11; color="#D6AE69"; penwidth=1.5; style="rounded";
+    report [label="Report", fillcolor="#FFF1D9", color="#D99324", fontcolor="#6A4400"];
+    page [label="Page", fillcolor="#FFF6E8", color="#E1B566", fontcolor="#6A4A12"];
+    visual [label="Visual + data role", fillcolor="#FFF1D9", color="#D99324", fontcolor="#6A4400"];
+    agent [label="Data Agent / API Consumer", fillcolor="#FFF6E8", color="#E1B566", fontcolor="#6A4A12"];
+    report -> page [label="HAS_PAGE"];
+    page -> visual [label="HAS_VISUAL"];
+  }
+
+  contract -> measure [label="IMPLEMENTED_BY", color="#137E69", penwidth=2.0];
+  visual -> measure [label="DISPLAYS / USES", color="#C27B12", penwidth=2.0];
+  agent -> model [label="QUERIES", color="#C27B12"];
+  report -> model [label="BINDS_TO", color="#6B85AA"];
+  contract -> calcitem [label="PROJECTED_BY", color="#7E5CC6"];
+}

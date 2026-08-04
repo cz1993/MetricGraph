@@ -1,0 +1,23 @@
+digraph G {
+  graph [rankdir=TB, bgcolor="transparent", pad=0.25, nodesep=0.45, ranksep=0.55, splines=ortho];
+  node [shape=box, style="rounded,filled", fontname="Noto Sans", fontsize=10, penwidth=1.3, margin="0.16,0.10"];
+  edge [color="#5275A6", penwidth=1.7, arrowsize=0.7];
+
+  concept [label="KPI Concept\nStable business identity", fillcolor="#0F2840", color="#0F2840", fontcolor="white", fontsize=12];
+  version [label="Contract Version\nDefinition changes over valid time", fillcolor="#DCE8FA", color="#4D77B7", fontcolor="#18314D"];
+  variant [label="Governed Variant\nConcurrent logic for a defined scope", fillcolor="#DDF5EF", color="#17836D", fontcolor="#0B4C40"];
+  projection [label="Projection\nMTD / YTD / rolling / prior period", fillcolor="#E9E1FA", color="#7E5CC6", fontcolor="#382365"];
+  slice [label="Context Slice\nSame logic filtered by product / region", fillcolor="#FFF1D9", color="#D99324", fontcolor="#6A4400"];
+  sandbox [label="Sandbox Scenario\nTemporary hypothesis or A/B test", fillcolor="#FCE4E4", color="#C15353", fontcolor="#681E1E"];
+
+  concept -> version [label="HAS_VERSION", fontname="Noto Sans", fontsize=8];
+  concept -> variant [label="HAS_VARIANT", fontname="Noto Sans", fontsize=8];
+  concept -> projection [label="HAS_PROJECTION", fontname="Noto Sans", fontsize=8];
+  concept -> slice [label="EVALUATED_IN", fontname="Noto Sans", fontsize=8];
+  concept -> sandbox [label="EXPERIMENTED_AS", fontname="Noto Sans", fontsize=8];
+
+  vnote [shape=note, label="Time-window math is a projection.\nA changed business rule is a version.", fillcolor="#FFF8E8", color="#D5A433", fontcolor="#654B0C", fontsize=9];
+  snote [shape=note, label="A product or region is not a variant\nunless the KPI logic changes.", fillcolor="#FFF8E8", color="#D5A433", fontcolor="#654B0C", fontsize=9];
+  version -> vnote [style=dashed, color="#D5A433", arrowhead=none];
+  slice -> snote [style=dashed, color="#D5A433", arrowhead=none];
+}

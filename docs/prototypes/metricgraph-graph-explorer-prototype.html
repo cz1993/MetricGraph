@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>MetricGraph — Graph Explorer Concept</title>
+<style>
+  :root {
+    --bg:#081116; --panel:#0d1a20; --panel2:#101f26; --surface:#13252d;
+    --line:rgba(180,220,230,.12); --line2:rgba(180,220,230,.20);
+    --text:#edf7f7; --muted:#91a7ad; --muted2:#647a81;
+    --teal:#54d6c2; --cyan:#6bcdf0; --blue:#7097ff; --violet:#af8cff;
+    --amber:#f6bf69; --rose:#ff8f9a; --green:#79d79c; --shadow:0 20px 60px rgba(0,0,0,.34);
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;background:var(--bg);color:var(--text);font-family:Inter,"Segoe UI",system-ui,-apple-system,sans-serif;overflow:hidden}
+  button,input,textarea{font:inherit}
+  button{color:inherit}
+  .app{height:100%;display:grid;grid-template-columns:224px 1fr;background:radial-gradient(900px 520px at 58% 42%,rgba(43,117,124,.14),transparent 65%),var(--bg)}
+  .sidebar{border-right:1px solid var(--line);background:linear-gradient(180deg,#0a171d 0%,#081318 100%);display:flex;flex-direction:column;padding:18px 14px 14px;z-index:3}
+  .brand{display:flex;align-items:center;gap:11px;padding:3px 8px 22px}
+  .brandMark{width:31px;height:31px;border-radius:11px;background:radial-gradient(circle at 35% 30%,#a4fff1 0 5%,#56d6c2 25%,#1b7275 65%,#143843 100%);box-shadow:0 0 28px rgba(84,214,194,.34),inset 0 0 0 1px rgba(255,255,255,.17);position:relative}
+  .brandMark:after{content:"";position:absolute;width:9px;height:9px;border:2px solid rgba(255,255,255,.8);transform:rotate(45deg);left:10px;top:10px}
+  .brandTitle{font-size:15px;font-weight:720;letter-spacing:-.02em}.brandSub{font-size:10px;color:var(--muted2);margin-top:2px}
+  .navLabel{font-size:9px;text-transform:uppercase;letter-spacing:.16em;color:#526a71;padding:0 10px;margin:4px 0 7px}
+  .nav{display:flex;flex-direction:column;gap:4px}
+  .navItem{height:39px;border:0;border-radius:10px;background:transparent;display:flex;align-items:center;gap:11px;padding:0 11px;color:#8ea4aa;cursor:pointer;text-align:left;transition:.18s ease;position:relative}
+  .navItem:hover{background:rgba(255,255,255,.035);color:#d8e8e8}.navItem.active{background:linear-gradient(90deg,rgba(84,214,194,.15),rgba(84,214,194,.055));color:#eafffb;box-shadow:inset 0 0 0 1px rgba(84,214,194,.13)}
+  .navItem.active:before{content:"";position:absolute;left:-14px;width:3px;height:22px;border-radius:0 3px 3px 0;background:var(--teal);box-shadow:0 0 14px rgba(84,214,194,.7)}
+  .navIcon{width:18px;height:18px;display:grid;place-items:center;color:currentColor}.navIcon svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.7}
+  .navText{font-size:12px;font-weight:540}.badge{margin-left:auto;font-size:9px;min-width:19px;height:18px;padding:0 6px;border-radius:9px;display:grid;place-items:center;background:rgba(246,191,105,.13);color:var(--amber);border:1px solid rgba(246,191,105,.16)}
+  .sideFoot{margin-top:auto;border-top:1px solid var(--line);padding:14px 8px 0}.sync{display:flex;gap:9px;align-items:center}.syncDot{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 11px rgba(121,215,156,.65)}.syncText{font-size:10px;color:var(--muted)}.syncSub{font-size:9px;color:#526a71;margin-top:2px}
+  .main{min-width:0;display:grid;grid-template-rows:56px 1fr}
+  .topbar{border-bottom:1px solid var(--line);background:rgba(8,17,22,.82);backdrop-filter:blur(16px);display:flex;align-items:center;padding:0 22px;gap:16px;z-index:4}
+  .crumb{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--muted2);white-space:nowrap}.crumb b{color:#d9e7e8;font-weight:600}.slash{opacity:.4}
+  .topSpacer{flex:1}.scopeButton,.dateButton,.iconButton{height:32px;border:1px solid var(--line);border-radius:9px;background:rgba(255,255,255,.025);display:flex;align-items:center;gap:7px;padding:0 10px;color:#b4c7cb;font-size:10px;cursor:pointer}.scopeButton:hover,.dateButton:hover,.iconButton:hover{border-color:var(--line2);background:rgba(255,255,255,.04)}
+  .searchWrap{width:265px;height:34px;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.025);display:flex;align-items:center;padding:0 10px;gap:8px}.searchWrap:focus-within{border-color:rgba(84,214,194,.36);box-shadow:0 0 0 3px rgba(84,214,194,.07)}.searchWrap svg{width:14px;stroke:#60777e}.searchWrap input{border:0;outline:0;background:transparent;color:#dbe9ea;font-size:11px;width:100%}.searchWrap input::placeholder{color:#536b72}
+  .avatar{width:29px;height:29px;border-radius:10px;display:grid;place-items:center;background:linear-gradient(135deg,#385967,#17343e);font-size:10px;color:#e7f3f4;border:1px solid rgba(255,255,255,.10)}
+  .content{min-height:0;display:grid;grid-template-rows:auto 1fr;padding:17px 19px 19px;gap:13px}
+  .pageHead{display:flex;align-items:center;gap:13px;min-height:54px}.pageTitle{font-size:18px;font-weight:680;letter-spacing:-.025em}.pageSub{font-size:10px;color:var(--muted2);margin-top:4px}.statusRow{display:flex;gap:6px;margin-left:5px}.pill{height:22px;padding:0 8px;border-radius:11px;border:1px solid var(--line);display:inline-flex;align-items:center;gap:6px;font-size:9px;color:#a9bfc4;background:rgba(255,255,255,.025)}.pill.good{color:#a6e9bc;border-color:rgba(121,215,156,.18);background:rgba(121,215,156,.07)}.pillDot{width:5px;height:5px;border-radius:50%;background:currentColor}.pageActions{margin-left:auto;display:flex;gap:8px}.primaryBtn,.secondaryBtn{height:33px;border-radius:9px;padding:0 12px;border:1px solid var(--line);font-size:10px;font-weight:600;cursor:pointer}.secondaryBtn{background:rgba(255,255,255,.025);color:#b6c9cd}.primaryBtn{background:linear-gradient(180deg,#65dac9,#45bdaa);color:#08211e;border-color:transparent;box-shadow:0 8px 24px rgba(84,214,194,.18)}
+  .workspace{min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 322px;border:1px solid var(--line);border-radius:16px;background:#091319;overflow:hidden;box-shadow:var(--shadow)}
+  .graphCol{min-width:0;display:grid;grid-template-rows:51px 1fr 38px;border-right:1px solid var(--line)}
+  .graphToolbar{border-bottom:1px solid var(--line);display:flex;align-items:center;padding:0 12px 0 14px;gap:10px;background:rgba(13,26,32,.90)}
+  .lensGroup{display:flex;gap:3px;padding:3px;border-radius:10px;background:#09151a;border:1px solid rgba(255,255,255,.055)}
+  .lens{height:29px;border:0;border-radius:7px;background:transparent;color:#6f858b;padding:0 10px;font-size:9px;font-weight:600;cursor:pointer;transition:.18s}.lens:hover{color:#c4d4d6}.lens.active{color:#dffaf5;background:rgba(84,214,194,.12);box-shadow:inset 0 0 0 1px rgba(84,214,194,.12)}
+  .toolbarSpacer{flex:1}.toolControl{height:29px;border:1px solid rgba(255,255,255,.07);background:rgba(255,255,255,.025);border-radius:8px;color:#82979d;font-size:9px;padding:0 8px;display:flex;align-items:center;gap:6px;cursor:pointer}.toolControl strong{color:#c2d2d5;font-weight:600}.orientationLock{height:29px;border:1px solid rgba(84,214,194,.11);background:rgba(84,214,194,.055);border-radius:8px;color:#7fa69f;font-size:8.5px;padding:0 8px;display:flex;align-items:center;gap:5px;white-space:nowrap}.orientationLock:before{content:"↔";color:#86dfd0;font-size:11px}.toggle{display:flex;padding:2px;border:1px solid rgba(255,255,255,.07);border-radius:8px;background:#09151a}.toggle button{width:33px;height:25px;border:0;border-radius:6px;background:transparent;color:#61777e;font-size:9px;cursor:pointer}.toggle button.active{background:rgba(107,205,240,.13);color:#bceeff}
+  .canvasWrap{position:relative;min-height:0;background:radial-gradient(520px 340px at 50% 48%,rgba(40,112,120,.13),transparent 70%),linear-gradient(180deg,#071015,#080f14)}
+  canvas{display:block;width:100%;height:100%;cursor:grab;outline:none}canvas.dragging{cursor:grabbing}
+  .canvasOverlay{position:absolute;top:13px;left:13px;display:flex;gap:6px;pointer-events:none}.overlayChip{height:24px;padding:0 8px;border-radius:8px;display:flex;align-items:center;gap:6px;background:rgba(8,19,24,.78);border:1px solid rgba(255,255,255,.07);backdrop-filter:blur(9px);font-size:9px;color:#758b91}.overlayChip b{color:#bfd0d2;font-weight:600}
+  .coverage{position:absolute;right:13px;bottom:12px;width:178px;border:1px solid rgba(255,255,255,.07);border-radius:10px;background:rgba(8,19,24,.82);backdrop-filter:blur(12px);padding:9px 10px}.coverageTop{display:flex;justify-content:space-between;font-size:9px;color:#70868c}.coverageTop b{color:#c6d8da}.bar{height:3px;background:rgba(255,255,255,.06);border-radius:2px;margin-top:7px;overflow:hidden}.bar>span{display:block;height:100%;width:92%;background:linear-gradient(90deg,#54d6c2,#6bcdf0);border-radius:2px}.coverageNote{font-size:8px;color:#536a71;margin-top:6px;line-height:1.35}
+  .hint{position:absolute;left:13px;bottom:12px;font-size:8.5px;color:#4e656c;background:rgba(8,19,24,.62);padding:6px 8px;border-radius:7px;border:1px solid rgba(255,255,255,.045);pointer-events:none}
+  .graphFoot{border-top:1px solid var(--line);display:flex;align-items:center;padding:0 14px;gap:14px;background:#0a171c}.legend{display:flex;gap:11px;align-items:center}.legendItem{display:flex;align-items:center;gap:5px;font-size:8.5px;color:#667d83}.shape{width:7px;height:7px;display:inline-block}.circle{border-radius:50%;background:var(--teal)}.square{background:var(--blue);border-radius:1px}.diamond{background:var(--violet);transform:rotate(45deg)}.smallDot{width:5px;height:5px;border-radius:50%;background:#7f9095}.rect{width:10px;height:6px;border-radius:2px;background:var(--amber)}.footSpacer{flex:1}.footStatus{font-size:8.5px;color:#536970}.footStatus b{color:#8da2a7;font-weight:600}
+  .inspector{min-width:0;display:grid;grid-template-rows:auto auto 1fr auto;background:linear-gradient(180deg,#0d1b21,#0a161b)}
+  .inspectorHead{padding:17px 17px 14px;border-bottom:1px solid var(--line)}.nodeHeading{display:flex;align-items:flex-start;gap:10px}.nodeGlyph{width:33px;height:33px;border-radius:12px;background:radial-gradient(circle at 35% 30%,#cafff5,#54d6c2 33%,#205f63 78%);box-shadow:0 0 25px rgba(84,214,194,.28);position:relative;flex:0 0 auto}.nodeGlyph:after{content:"K";position:absolute;inset:0;display:grid;place-items:center;font-size:11px;color:#08221e;font-weight:800}.nodeTitle{font-size:14px;font-weight:690;letter-spacing:-.015em}.nodeMeta{font-size:9px;color:#687f85;margin-top:4px}.nodeActions{margin-left:auto;color:#5d7379}.tagLine{display:flex;gap:5px;margin-top:11px}.miniTag{font-size:8.5px;height:20px;padding:0 7px;display:inline-flex;align-items:center;border-radius:7px;background:rgba(255,255,255,.035);color:#8fa5aa;border:1px solid rgba(255,255,255,.06)}.miniTag.approved{color:#9ce3b4;background:rgba(121,215,156,.06);border-color:rgba(121,215,156,.14)}
+  .tabRow{height:39px;display:flex;align-items:end;padding:0 14px;gap:17px;border-bottom:1px solid var(--line)}.tab{height:39px;border:0;background:transparent;color:#647a80;font-size:9.5px;font-weight:600;position:relative;cursor:pointer}.tab.active{color:#d8e8e9}.tab.active:after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;border-radius:2px;background:var(--teal)}
+  .inspectorBody{min-height:0;overflow:auto;padding:14px 17px}.section{margin-bottom:17px}.sectionTitle{font-size:8.5px;text-transform:uppercase;letter-spacing:.13em;color:#52696f;margin-bottom:7px}.definition{font-size:10.5px;line-height:1.55;color:#aec1c5}.infoGrid{display:grid;grid-template-columns:1fr 1fr;gap:7px}.infoCard{border:1px solid rgba(255,255,255,.06);border-radius:10px;background:rgba(255,255,255,.022);padding:9px}.infoLabel{font-size:8px;color:#526a70;text-transform:uppercase;letter-spacing:.08em}.infoValue{font-size:11px;color:#c6d7d9;margin-top:5px;font-weight:600}.infoValue.teal{color:#89e5d7}
+  .pathCard{border:1px solid rgba(84,214,194,.11);border-radius:11px;background:linear-gradient(135deg,rgba(84,214,194,.06),rgba(107,205,240,.025));padding:10px}.pathTitle{font-size:9px;color:#a9c0c4;margin-bottom:8px;display:flex;align-items:center;gap:6px}.pathStep{display:grid;grid-template-columns:12px 1fr;gap:7px;align-items:start;font-size:9px;color:#84999e;line-height:1.4}.pathStep+.pathStep{margin-top:6px}.pathNum{width:12px;height:12px;border-radius:50%;display:grid;place-items:center;background:rgba(84,214,194,.13);color:#8be6d8;font-size:7px}.pathStep b{color:#c1d3d5;font-weight:600}
+  .relationList{display:flex;flex-direction:column;gap:6px}.relation{display:flex;align-items:center;gap:8px;padding:7px 8px;border:1px solid rgba(255,255,255,.055);border-radius:9px;background:rgba(255,255,255,.018);font-size:9px;color:#7c9297}.relation:hover{background:rgba(255,255,255,.035)}.relationDot{width:7px;height:7px;border-radius:50%;background:var(--cyan);box-shadow:0 0 9px rgba(107,205,240,.25)}.relation b{color:#bcd0d3;font-weight:600}.relation small{margin-left:auto;font-size:8px;color:#52696f}
+  .inspectorFoot{padding:12px 14px;border-top:1px solid var(--line);display:grid;grid-template-columns:1fr 1fr;gap:8px}.inspectorFoot button{height:34px;border-radius:9px;font-size:9.5px;font-weight:600;cursor:pointer}.openBtn{border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.025);color:#b6c9cc}.impactBtn{border:0;background:rgba(84,214,194,.14);color:#9ceadd;box-shadow:inset 0 0 0 1px rgba(84,214,194,.13)}
+  .toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,14px);opacity:0;background:#11242b;border:1px solid rgba(84,214,194,.22);box-shadow:0 15px 40px rgba(0,0,0,.4);border-radius:10px;padding:10px 13px;font-size:10px;color:#c7dcde;transition:.22s;z-index:9}.toast.show{transform:translate(-50%,0);opacity:1}
+  [hidden]{display:none!important}
+  .modalBackdrop{position:fixed;inset:0;background:rgba(1,7,10,.72);backdrop-filter:blur(8px);display:grid;place-items:center;padding:24px;z-index:30}
+  .scopeModal{width:min(780px,calc(100vw - 40px));max-height:min(820px,calc(100vh - 48px));display:grid;grid-template-rows:auto 1fr auto;border:1px solid rgba(180,220,230,.18);border-radius:18px;background:linear-gradient(180deg,#11242c,#0b181e);box-shadow:0 32px 90px rgba(0,0,0,.62);overflow:hidden}
+  .modalHead{display:flex;align-items:flex-start;gap:14px;padding:20px 22px 17px;border-bottom:1px solid var(--line)}
+  .modalIcon{width:38px;height:38px;border-radius:13px;display:grid;place-items:center;background:rgba(84,214,194,.12);border:1px solid rgba(84,214,194,.18);color:var(--teal);font-size:17px;box-shadow:0 0 30px rgba(84,214,194,.10)}
+  .modalTitle{font-size:16px;font-weight:700;letter-spacing:-.02em}.modalSub{font-size:10px;line-height:1.5;color:var(--muted);margin-top:4px;max-width:590px}.modalClose{margin-left:auto;width:30px;height:30px;border:1px solid var(--line);border-radius:9px;background:rgba(255,255,255,.025);cursor:pointer;color:#83999f}
+  .modalBody{overflow:auto;padding:18px 22px 22px}.formLabel{font-size:9px;text-transform:uppercase;letter-spacing:.12em;color:#6f858b;margin-bottom:7px}.workspaceInput{width:100%;min-height:94px;resize:vertical;border:1px solid rgba(180,220,230,.13);border-radius:12px;background:#08151a;color:#e7f2f3;padding:11px 12px;font-size:11px;line-height:1.55;outline:0}.workspaceInput:focus{border-color:rgba(84,214,194,.36);box-shadow:0 0 0 3px rgba(84,214,194,.07)}
+  .inputHelp{font-size:9px;color:#5f777e;margin-top:7px;line-height:1.45}.scopeActionRow{display:flex;align-items:center;gap:9px;margin-top:12px}.resolveBtn{height:32px;border-radius:9px;padding:0 12px;border:1px solid rgba(84,214,194,.20);background:rgba(84,214,194,.10);color:#b9f4e9;font-size:10px;font-weight:650;cursor:pointer}.quietNote{font-size:9px;color:#637a81}.scopePolicy{margin-top:13px;border:1px solid rgba(180,220,230,.09);border-radius:11px;background:rgba(255,255,255,.016);overflow:hidden}.scopePolicy summary{list-style:none;cursor:pointer;padding:10px 12px;font-size:9.5px;color:#8fa6ab;display:flex;align-items:center;gap:7px}.scopePolicy summary::-webkit-details-marker{display:none}.scopePolicy summary:before{content:"›";color:#6fdac9;font-size:14px;transition:transform .16s}.scopePolicy[open] summary:before{transform:rotate(90deg)}.policyBody{display:grid;gap:9px;padding:0 12px 11px;border-top:1px solid rgba(180,220,230,.07)}.policyRow{display:grid;grid-template-columns:15px 1fr;gap:8px;align-items:start;padding-top:9px}.policyRow input{margin:1px 0 0;accent-color:#54d6c2}.policyTitle{font-size:9.5px;color:#b5c8cb}.policyNote{font-size:8.5px;color:#5f767d;line-height:1.4;margin-top:2px}
+  .workspaceResults{margin-top:16px;border:1px solid var(--line);border-radius:13px;overflow:hidden}.resultHead{display:grid;grid-template-columns:minmax(0,1fr) 108px 78px 78px 86px;gap:10px;padding:9px 12px;background:rgba(255,255,255,.025);font-size:8px;text-transform:uppercase;letter-spacing:.1em;color:#61787f}.workspaceRow{display:grid;grid-template-columns:minmax(0,1fr) 108px 78px 78px 86px;gap:10px;align-items:center;padding:11px 12px;border-top:1px solid rgba(180,220,230,.08);font-size:10px}.workspaceRow:first-of-type{border-top:0}.workspaceName{font-weight:620;color:#dbe9ea}.workspaceId{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:8px;color:#526a71;margin-top:3px}.matchState{display:inline-flex;align-items:center;gap:6px;color:#9ce3b4}.matchState.warn{color:var(--amber)}.matchState.bad{color:var(--rose)}.matchDot{width:6px;height:6px;border-radius:50%;background:currentColor;box-shadow:0 0 9px currentColor}.resultValue{color:#a8bcc1;font-variant-numeric:tabular-nums}.scopeSummary{margin-top:12px;border:1px solid rgba(107,205,240,.12);border-radius:11px;background:rgba(107,205,240,.035);padding:10px 12px;display:flex;align-items:flex-start;gap:9px}.scopeSummaryIcon{width:21px;height:21px;border-radius:7px;display:grid;place-items:center;background:rgba(107,205,240,.10);color:#8fe0ff;flex:0 0 auto}.scopeSummaryTitle{font-size:9.5px;color:#c3d7da;font-weight:620}.scopeSummaryText{font-size:8.5px;color:#627b82;line-height:1.45;margin-top:2px}
+  .preflight{margin-top:12px;display:grid;grid-template-columns:repeat(2,1fr);gap:9px}.preflightCard{border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.022);padding:11px}.preflightLabel{font-size:8px;text-transform:uppercase;letter-spacing:.1em;color:#60777e}.preflightValue{font-size:11px;font-weight:650;color:#d4e4e6;margin-top:6px}.preflightNote{font-size:8.5px;line-height:1.4;color:#60777e;margin-top:4px}.preflightValue.ready{color:#9ce3b4}.preflightValue.partial{color:var(--amber)}
+  .scanProgress{margin-top:16px;border:1px solid rgba(84,214,194,.15);border-radius:13px;background:rgba(84,214,194,.035);padding:12px}.scanProgressTop{display:flex;justify-content:space-between;gap:12px;font-size:10px}.scanProgressTop b{font-weight:650;color:#dff8f4}.scanPercent{color:#8ee2d3;font-variant-numeric:tabular-nums}.scanBar{height:4px;border-radius:3px;background:rgba(255,255,255,.06);margin-top:9px;overflow:hidden}.scanBar span{display:block;width:0;height:100%;border-radius:3px;background:linear-gradient(90deg,var(--teal),var(--cyan));transition:width .35s ease}.scanStage{font-size:9px;color:#6f878d;margin-top:8px}.modalFoot{display:flex;align-items:center;gap:10px;padding:14px 22px;border-top:1px solid var(--line);background:rgba(5,13,17,.38)}.modalFootNote{font-size:9px;color:#60777e;line-height:1.4}.modalFootSpacer{flex:1}.cancelBtn,.startScanBtn{height:34px;border-radius:9px;padding:0 13px;font-size:10px;font-weight:650;cursor:pointer}.cancelBtn{border:1px solid var(--line);background:rgba(255,255,255,.025);color:#9db1b6}.startScanBtn{border:0;background:linear-gradient(180deg,#65dac9,#45bdaa);color:#08211e;box-shadow:0 8px 24px rgba(84,214,194,.16);white-space:nowrap;min-width:112px}.startScanBtn:disabled,.resolveBtn:disabled{opacity:.42;cursor:not-allowed}
+  @media(max-width:1050px){.app{grid-template-columns:72px 1fr}.brandTitle,.brandSub,.navText,.navLabel,.sideFoot{display:none}.brand{justify-content:center;padding:3px 0 22px}.navItem{justify-content:center;padding:0}.navItem.active:before{left:-14px}.workspace{grid-template-columns:1fr}.inspector{display:none}.graphCol{border-right:0}.searchWrap{width:180px}}
+  @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition-duration:.001ms!important;animation-duration:.001ms!important}}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" aria-label="Primary navigation">
+    <div class="brand"><div class="brandMark"></div><div><div class="brandTitle">MetricGraph</div><div class="brandSub">KPI intelligence</div></div></div>
+    <div class="navLabel">Workspace</div>
+    <nav class="nav">
+      <button class="navItem"><span class="navIcon"><svg viewBox="0 0 24 24"><path d="M4 13h6V4H4v9Zm0 7h6v-4H4v4Zm10 0h6v-9h-6v9Zm0-16v4h6V4h-6Z"/></svg></span><span class="navText">Overview</span></button>
+      <button class="navItem"><span class="navIcon"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4zM8 9h8M8 13h5"/></svg></span><span class="navText">KPI Catalog</span></button>
+      <button class="navItem"><span class="navIcon"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/></svg></span><span class="navText">Review Queue</span><span class="badge">12</span></button>
+      <button class="navItem active"><span class="navIcon"><svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.3"/><circle cx="18" cy="6" r="2.3"/><circle cx="18" cy="18" r="2.3"/><path d="m8 11 7.8-4M8 13l7.8 4"/></svg></span><span class="navText">Graph Explorer</span></button>
+      <button class="navItem"><span class="navIcon"><svg viewBox="0 0 24 24"><path d="M7 3h10l-1 5 3 5a5 5 0 0 1-4.4 7H9.4A5 5 0 0 1 5 13l3-5-1-5Z"/><path d="M8 8h8"/></svg></span><span class="navText">Sandbox</span></button>
+      <button class="navItem"><span class="navIcon"><svg viewBox="0 0 24 24"><path d="M4 18V9m5 9V5m5 13v-7m5 7V3"/></svg></span><span class="navText">Governance Health</span></button>
+    </nav>
+    <div class="navLabel" style="margin-top:23px">Administration</div>
+    <nav class="nav">
+      <button class="navItem" id="connectionsNav"><span class="navIcon"><svg viewBox="0 0 24 24"><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1m0-12.8-2.1 2.1m-8.6 8.6-2.1 2.1"/><circle cx="12" cy="12" r="4"/></svg></span><span class="navText">Connections</span></button>
+      <button class="navItem"><span class="navIcon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21h-4v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3.1 14H3v-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1a1.7 1.7 0 0 0 1.9.3A1.7 1.7 0 0 0 10 3.1V3h4v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.5 1h.1v4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg></span><span class="navText">Settings</span></button>
+    </nav>
+    <div class="sideFoot"><div class="sync"><span class="syncDot"></span><div><div class="syncText" id="syncText">Fabric scan healthy</div><div class="syncSub" id="syncSub">Updated 18 minutes ago</div></div></div></div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div class="crumb"><span>MetricGraph</span><span class="slash">/</span><b>Graph Explorer</b></div>
+      <div class="topSpacer"></div>
+      <button class="scopeButton" id="scopeButton"><span id="scopeLabel">Enterprise scope</span> <span>⌄</span></button>
+      <button class="dateButton">Effective Aug 2026 <span>⌄</span></button>
+      <label class="searchWrap"><svg viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7"/><path d="m16.2 16.2 4 4"/></svg><input id="search" placeholder="Find KPI, measure, report…" aria-label="Search graph" /></label>
+      <button class="iconButton" title="Help">?</button><div class="avatar">CZ</div>
+    </header>
+
+    <section class="content">
+      <div class="pageHead">
+        <div><div class="pageTitle">Revenue KPI family</div><div class="pageSub">A focused relationship map of definitions, implementations, context, and usage</div></div>
+        <div class="statusRow"><span class="pill good"><span class="pillDot"></span>Approved</span><span class="pill">Enterprise</span><span class="pill">92% lineage coverage</span></div>
+        <div class="pageActions"><button class="secondaryBtn" id="saveView">Save view</button><button class="primaryBtn" id="openKpi">Open KPI record</button></div>
+      </div>
+
+      <div class="workspace">
+        <div class="graphCol">
+          <div class="graphToolbar">
+            <div class="lensGroup" role="tablist" aria-label="Graph lenses">
+              <button class="lens active" data-lens="business">Business map</button>
+              <button class="lens" data-lens="dependencies">Dependencies</button>
+              <button class="lens" data-lens="usage">Usage & impact</button>
+              <button class="lens" data-lens="reconciliation">Duplicates</button>
+              <button class="lens" data-lens="sandbox">Sandbox</button>
+            </div>
+            <div class="toolbarSpacer"></div>
+            <button class="toolControl" id="hopControl"><strong>2 hops</strong> from selection</button>
+            <button class="toolControl" id="fitBtn">Fit graph</button>
+            <span class="orientationLock" title="Node glyphs, text labels, and edge labels remain aligned to the screen while the 3D positions orbit.">Screen-aligned</span>
+            <div class="toggle" aria-label="Graph dimension"><button id="mode2d">2D</button><button id="mode3d" class="active">3D</button></div>
+          </div>
+          <div class="canvasWrap">
+            <canvas id="graph" tabindex="0" aria-label="Interactive KPI relationship graph. Use the synchronized inspector and relationship list as an accessible alternative."></canvas>
+            <div class="canvasOverlay"><span class="overlayChip"><b id="nodeCount">18</b> nodes</span><span class="overlayChip"><b id="edgeCount">22</b> relationships</span><span class="overlayChip">Focused neighborhood</span></div>
+            <div class="hint">Drag to orbit positions · Text and node glyphs remain horizontal · Scroll to zoom</div>
+            <div class="coverage"><div class="coverageTop"><span>Evidence coverage</span><b>92%</b></div><div class="bar"><span></span></div><div class="coverageNote">One legacy report is outside the current scan scope. Missing coverage remains visible.</div></div>
+          </div>
+          <div class="graphFoot">
+            <div class="legend"><span class="legendItem"><i class="shape circle"></i>KPI</span><span class="legendItem"><i class="shape diamond"></i>Variant</span><span class="legendItem"><i class="shape square"></i>Dimension</span><span class="legendItem"><i class="shape smallDot"></i>Measure</span><span class="legendItem"><i class="shape rect"></i>Report</span></div>
+            <div class="footSpacer"></div><div class="footStatus">Layout: <b>stable domain clusters</b> · Not a live random force simulation</div>
+          </div>
+        </div>
+
+        <aside class="inspector" aria-live="polite">
+          <div class="inspectorHead"><div class="nodeHeading"><div class="nodeGlyph" id="nodeGlyph"></div><div><div class="nodeTitle" id="nodeTitle">Net Revenue</div><div class="nodeMeta" id="nodeMeta">Canonical KPI · Finance</div></div><div class="nodeActions">•••</div></div><div class="tagLine" id="tagLine"><span class="miniTag approved">Approved</span><span class="miniTag">Enterprise</span><span class="miniTag">Current</span></div></div>
+          <div class="tabRow"><button class="tab active">Summary</button><button class="tab">Business</button><button class="tab">Technical</button><button class="tab">History</button></div>
+          <div class="inspectorBody">
+            <div class="section"><div class="sectionTitle">Plain-language definition</div><div class="definition" id="definition">Revenue recognized during the reporting period, net of returns, discounts, rebates, and approved exclusions.</div></div>
+            <div class="section"><div class="infoGrid"><div class="infoCard"><div class="infoLabel">Business owner</div><div class="infoValue" id="owner">Corporate Finance</div></div><div class="infoCard"><div class="infoLabel">Observed uses</div><div class="infoValue teal" id="uses">18 reports</div></div><div class="infoCard"><div class="infoLabel">Implementations</div><div class="infoValue" id="impl">5 measures</div></div><div class="infoCard"><div class="infoLabel">Health</div><div class="infoValue" id="health">91 / 100</div></div></div></div>
+            <div class="section"><div class="sectionTitle">Why this is connected</div><div class="pathCard"><div class="pathTitle">Relationship explanation</div><div id="pathSteps"><div class="pathStep"><span class="pathNum">1</span><span><b>Net Revenue</b> is the approved KPI concept.</span></div><div class="pathStep"><span class="pathNum">2</span><span><b>Finance Model.[Net Revenue]</b> is mapped as an exact implementation.</span></div><div class="pathStep"><span class="pathNum">3</span><span><b>Executive Scorecard</b> presents that implementation in a card visual.</span></div></div></div></div>
+            <div class="section"><div class="sectionTitle">Visible relationships</div><div class="relationList" id="relations"></div></div>
+          </div>
+          <div class="inspectorFoot"><button class="openBtn" id="viewRecord">View full record</button><button class="impactBtn" id="showImpact">Show change impact</button></div>
+        </aside>
+      </div>
+    </section>
+  </main>
+</div>
+<div class="toast" id="toast">View saved to your workspace</div>
+
+<div class="modalBackdrop" id="scopeModal" hidden>
+  <section class="scopeModal" role="dialog" aria-modal="true" aria-labelledby="scopeModalTitle">
+    <header class="modalHead">
+      <div class="modalIcon">⌘</div>
+      <div><div class="modalTitle" id="scopeModalTitle">Connect a Fabric workspace scope</div><div class="modalSub">Paste the workspace names your team wants governed. They become the root scope. MetricGraph resolves stable workspace IDs, inventories every semantic model, measure, and report in those workspaces, and can read only the external semantic models directly referenced by in-scope reports as clearly marked evidence—without adding their workspaces to the governed scope.</div></div>
+      <button class="modalClose" id="scopeClose" aria-label="Close workspace scope dialog">×</button>
+    </header>
+    <div class="modalBody">
+      <div class="formLabel">Workspace names — one per line</div>
+      <textarea class="workspaceInput" id="workspaceNames" spellcheck="false">Corporate Finance
+Executive Analytics
+Sales Analytics</textarea>
+      <div class="inputHelp">Workspace names are the easy input; stable workspace IDs become the saved scope. A later workspace rename updates its display label without changing membership.</div>
+      <div class="scopeActionRow"><button class="resolveBtn" id="resolveScope">Resolve and check access</button><span class="quietNote" id="resolveNote">The scan inventories all measures first. KPI status is inferred from evidence and confirmed through governance.</span></div>
+      <details class="scopePolicy">
+        <summary>Advanced scope rules</summary>
+        <div class="policyBody">
+          <label class="policyRow"><input type="checkbox" id="followSharedModels" checked><span><span class="policyTitle">Read referenced external semantic models as evidence</span><span class="policyNote">Recommended. MetricGraph reads only the model directly used by an in-scope report. Its workspace remains outside the governed root scope until explicitly added.</span></span></label>
+          <label class="policyRow"><input type="checkbox" id="includeExternalConsumers"><span><span class="policyTitle">Discover reports outside the root workspaces that consume in-scope models</span><span class="policyNote">Useful for complete impact analysis. External reports are recorded as references unless their workspace is later added to the governed scope.</span></span></label>
+          <label class="policyRow"><input type="checkbox" id="deepVisualScan" checked><span><span class="policyTitle">Attempt visual-level report enrichment</span><span class="policyNote">Parses accessible report definitions to distinguish displayed KPI candidates from helper, tooltip, formatting, and projection measures. Access gaps remain explicit.</span></span></label>
+        </div>
+      </details>
+
+      <div class="workspaceResults" id="workspaceResults" hidden>
+        <div class="resultHead"><span>Workspace</span><span>Resolution</span><span>Models</span><span>Reports</span><span>Visual use</span></div>
+        <div id="workspaceRows"></div>
+      </div>
+
+      <div class="scopeSummary" id="scopeSummary" hidden><span class="scopeSummaryIcon">↗</span><div><div class="scopeSummaryTitle" id="scopeSummaryTitle">Resolved root scope</div><div class="scopeSummaryText" id="scopeSummaryText"></div></div></div>
+
+      <div class="preflight" id="preflight" hidden>
+        <div class="preflightCard"><div class="preflightLabel">Inventory + DAX</div><div class="preflightValue ready">Ready</div><div class="preflightNote">Semantic models, all measures, DAX expressions, reports, ownership, endorsement, and lineage can be inventoried through the scanner profile.</div></div>
+        <div class="preflightCard"><div class="preflightLabel">Visual usage evidence</div><div class="preflightValue partial" id="visualCoverage">16 / 18 reports</div><div class="preflightNote">Accessible report definitions identify which measures are actually presented and in which visual roles. Missing evidence remains unknown, never “not a KPI.”</div></div>
+        <div class="preflightCard"><div class="preflightLabel">External dependency evidence</div><div class="preflightValue ready" id="sharedCoverage">1 model referenced</div><div class="preflightNote">An in-scope report can use a model hosted elsewhere. Only that referenced model is read as external evidence; unrelated items in its workspace are not scanned or governed.</div></div>
+        <div class="preflightCard"><div class="preflightLabel">Stored content</div><div class="preflightValue ready">Metadata only</div><div class="preflightNote">Definitions, relationships, usage evidence, approvals, and hashes are retained. Business fact rows and artifact-user lists are excluded by default.</div></div>
+      </div>
+
+      <div class="scanProgress" id="scanProgress" role="status" aria-live="polite" hidden>
+        <div class="scanProgressTop"><b id="scanStageTitle">Preparing initial scan</b><span class="scanPercent" id="scanPercent">0%</span></div>
+        <div class="scanBar"><span id="scanBar"></span></div>
+        <div class="scanStage" id="scanStage">Waiting to start.</div>
+      </div>
+    </div>
+    <footer class="modalFoot">
+      <div class="modalFootNote">The scan runs as a resumable Fabric job. Closing this dialog does not change the saved scope. Partial visual access is reported as coverage and never interpreted as proof that a measure is not a KPI.</div>
+      <div class="modalFootSpacer"></div>
+      <button class="cancelBtn" id="scopeCancel">Cancel</button>
+      <button class="startScanBtn" id="startScan" disabled>Start initial scan</button>
+    </footer>
+  </section>
+</div>
+<script>
+(() => {
+  const canvas = document.getElementById('graph');
+  const ctx = canvas.getContext('2d');
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const colors = {kpi:'#54d6c2', variant:'#af8cff', projection:'#6bcdf0', measure:'#a8bcc1', helper:'#667b81', dimension:'#7097ff', report:'#f6bf69', sandbox:'#ff8f9a'};
+  const nodes = [
+    {id:'kpi',name:'Net Revenue',type:'kpi',group:'business',x:0,y:0,z:0,size:15,meta:'Canonical KPI · Finance',definition:'Revenue recognized during the reporting period, net of returns, discounts, rebates, and approved exclusions.',owner:'Corporate Finance',uses:'18 reports',impl:'5 measures',health:'91 / 100',tags:['Approved','Enterprise','Current']},
+    {id:'v1',name:'Service Division',type:'variant',group:'business',x:-150,y:-66,z:30,size:10,meta:'Governed variant',definition:'Service-division version using billable service revenue for the approved scope.',owner:'Service Finance',uses:'4 reports',impl:'1 measure',health:'86 / 100',tags:['Approved','Variant','Service']},
+    {id:'v2',name:'Regulated Region',type:'variant',group:'business',x:142,y:-75,z:-20,size:10,meta:'Regulatory variant',definition:'Regional definition that excludes a regulated revenue category.',owner:'Regional Controller',uses:'2 reports',impl:'1 measure',health:'88 / 100',tags:['Approved','Variant','Regulatory']},
+    {id:'p1',name:'Net Revenue YTD',type:'projection',group:'business',x:-82,y:112,z:22,size:8,meta:'Time projection',definition:'Year-to-date projection of Net Revenue. It is not a separate canonical KPI.',owner:'Corporate Finance',uses:'9 visuals',impl:'Projection',health:'Inherited',tags:['Projection','YTD']},
+    {id:'p2',name:'Net Revenue MTD',type:'projection',group:'business',x:84,y:118,z:-14,size:8,meta:'Time projection',definition:'Month-to-date projection of Net Revenue.',owner:'Corporate Finance',uses:'7 visuals',impl:'Projection',health:'Inherited',tags:['Projection','MTD']},
+    {id:'p3',name:'Revenue YoY %',type:'projection',group:'business',x:0,y:164,z:58,size:8,meta:'Comparative projection',definition:'Year-over-year percentage change in Net Revenue.',owner:'Corporate Finance',uses:'6 visuals',impl:'Projection',health:'Inherited',tags:['Projection','YoY']},
+    {id:'m1',name:'Finance.[Net Revenue]',type:'measure',group:'technical',x:-92,y:34,z:85,size:7,meta:'Observed measure · Exact',definition:'Certified semantic-model implementation mapped to the approved KPI.',owner:'BI Finance',uses:'11 reports',impl:'Exact binding',health:'Validated',tags:['Exact','Certified model']},
+    {id:'m2',name:'Sales.[Revenue Net]',type:'measure',group:'technical',x:95,y:35,z:74,size:7,meta:'Observed measure · Approximate',definition:'Sales implementation with a documented timing difference.',owner:'Sales Analytics',uses:'5 reports',impl:'Approximate binding',health:'Review due',tags:['Approximate','Promoted model']},
+    {id:'m3',name:'Executive.[Net Sales]',type:'measure',group:'technical',x:8,y:-97,z:84,size:7,meta:'Observed measure · Conflict',definition:'Same business label but a materially different denominator.',owner:'Executive BI',uses:'2 reports',impl:'Conflict',health:'Attention',tags:['Conflict','Unresolved']},
+    {id:'h1',name:'Gross Sales',type:'helper',group:'technical',x:-145,y:64,z:138,size:5,meta:'Component measure',definition:'Intermediate component used by Net Revenue calculations.',owner:'BI Finance',uses:'5 measures',impl:'Helper',health:'Healthy',tags:['Support measure']},
+    {id:'h2',name:'Returns',type:'helper',group:'technical',x:-52,y:-127,z:140,size:5,meta:'Component measure',definition:'Intermediate measure for recognized returns.',owner:'BI Finance',uses:'4 measures',impl:'Helper',health:'Healthy',tags:['Support measure']},
+    {id:'h3',name:'Discounts & Rebates',type:'helper',group:'technical',x:132,y:82,z:130,size:5,meta:'Component measure',definition:'Combined discount and rebate component.',owner:'BI Finance',uses:'4 measures',impl:'Helper',health:'Healthy',tags:['Support measure']},
+    {id:'d1',name:'Date',type:'dimension',group:'context',x:-210,y:115,z:-65,size:9,meta:'Conformed dimension',definition:'Accounting and operational calendar context.',owner:'Data Platform',uses:'14 reports',impl:'Semantic dimension',health:'Certified',tags:['Dimension','Certified']},
+    {id:'d2',name:'Region',type:'dimension',group:'context',x:218,y:92,z:-72,size:9,meta:'Conformed dimension',definition:'Enterprise geography hierarchy.',owner:'Master Data',uses:'13 reports',impl:'Semantic dimension',health:'Certified',tags:['Dimension','Certified']},
+    {id:'d3',name:'Product',type:'dimension',group:'context',x:214,y:-120,z:0,size:9,meta:'Conformed dimension',definition:'Enterprise product and service hierarchy.',owner:'Product Data',uses:'10 reports',impl:'Semantic dimension',health:'Certified',tags:['Dimension','Certified']},
+    {id:'d4',name:'Customer',type:'dimension',group:'context',x:-218,y:-116,z:-20,size:9,meta:'Conformed dimension',definition:'Customer master and segmentation context.',owner:'Customer Data',uses:'8 reports',impl:'Semantic dimension',health:'Promoted',tags:['Dimension','Promoted']},
+    {id:'r1',name:'Executive Scorecard',type:'report',group:'usage',x:-250,y:0,z:108,size:10,meta:'Power BI report',definition:'Executive scorecard containing the primary Net Revenue card.',owner:'Executive Analytics',uses:'Weekly',impl:'Report consumer',health:'Certified',tags:['Report','Certified']},
+    {id:'r2',name:'Finance Monthly',type:'report',group:'usage',x:252,y:9,z:115,size:10,meta:'Power BI report',definition:'Monthly finance reporting package.',owner:'Finance BI',uses:'Monthly close',impl:'Report consumer',health:'Certified',tags:['Report','Certified']},
+    {id:'s1',name:'Proposed Net Revenue vNext',type:'sandbox',group:'sandbox',x:0,y:-188,z:-110,size:11,meta:'Sandbox experiment',definition:'Temporary simulation that changes rebate recognition timing.',owner:'Finance Transformation',uses:'A/B simulation',impl:'Sandbox only',health:'Expires in 42 days',tags:['Experimental','Sandbox','Expires']}
+  ];
+  const edges = [
+    ['v1','kpi','variant_of'],['v2','kpi','variant_of'],['p1','kpi','projection_of'],['p2','kpi','projection_of'],['p3','kpi','projection_of'],
+    ['m1','kpi','implements'],['m2','kpi','implements'],['m3','kpi','conflicts_with'],
+    ['m1','h1','depends_on'],['m1','h2','depends_on'],['m1','h3','depends_on'],['m2','h1','depends_on'],['m2','h2','depends_on'],['m3','h1','depends_on'],
+    ['kpi','d1','sliced_by'],['kpi','d2','sliced_by'],['kpi','d3','sliced_by'],['kpi','d4','sliced_by'],
+    ['m1','r1','displayed_in'],['m1','r2','displayed_in'],['m2','r2','displayed_in'],['s1','kpi','experiments_on'],['m2','m1','similar_to']
+  ].map((e,i)=>({id:'e'+i,source:e[0],target:e[1],type:e[2]}));
+  const byId = new Map(nodes.map(n=>[n.id,n]));
+  let lens='business', mode3d=true, selected='kpi', rotX=-0.10, rotY=0.22, zoom=1.05, drag=false, lastX=0,lastY=0, downX=0,downY=0,dragDistance=0, projected=[], renderDpr=1;
+  const lensConfig = {
+    business:{types:new Set(['kpi','variant','projection','dimension']),edge:new Set(['variant_of','projection_of','sliced_by'])},
+    dependencies:{types:new Set(['kpi','measure','helper','dimension']),edge:new Set(['implements','conflicts_with','depends_on','sliced_by'])},
+    usage:{types:new Set(['kpi','measure','report']),edge:new Set(['implements','conflicts_with','displayed_in'])},
+    reconciliation:{types:new Set(['kpi','measure']),edge:new Set(['implements','conflicts_with','similar_to'])},
+    sandbox:{types:new Set(['kpi','sandbox','measure','dimension']),edge:new Set(['experiments_on','implements','sliced_by'])}
+  };
+  const edgeStyle = {
+    variant_of:{color:'#af8cff',dash:[4,5]}, projection_of:{color:'#6bcdf0',dash:[2,5]}, implements:{color:'#54d6c2',dash:[]},
+    conflicts_with:{color:'#ff8f9a',dash:[8,5]}, depends_on:{color:'#7c9197',dash:[]}, sliced_by:{color:'#7097ff',dash:[3,4]},
+    displayed_in:{color:'#f6bf69',dash:[]}, experiments_on:{color:'#ff8f9a',dash:[2,4]}, similar_to:{color:'#c6a7ff',dash:[1,4]}
+  };
+  function activeData(){const c=lensConfig[lens];const ns=nodes.filter(n=>c.types.has(n.type));const ids=new Set(ns.map(n=>n.id));const es=edges.filter(e=>c.edge.has(e.type)&&ids.has(e.source)&&ids.has(e.target));return {ns,es};}
+  function resize(){const rect=canvas.getBoundingClientRect();renderDpr=Math.min(devicePixelRatio||1,1.5);canvas.width=Math.max(1,Math.floor(rect.width*renderDpr));canvas.height=Math.max(1,Math.floor(rect.height*renderDpr));draw();}
+  function transform(n,w,h){
+    const x=n.x,y=n.y;
+    // 2D is a true orthographic map. It must not inherit the last 3D orbit.
+    if(!mode3d)return {x:w/2+x*zoom,y:h/2+y*zoom,z:0,scale:zoom};
+    const z=n.z,cy=Math.cos(rotY),sy=Math.sin(rotY),cx=Math.cos(rotX),sx=Math.sin(rotX);
+    const x1=x*cy-z*sy,z1=x*sy+z*cy,y1=y*cx-z1*sx,z2=y*sx+z1*cx;
+    const perspective=700/(700+z2);
+    return {x:w/2+x1*perspective*zoom,y:h/2+y1*perspective*zoom,z:z2,scale:perspective*zoom};
+  }
+  function roundedRect(x,y,w,h,r){ctx.beginPath();ctx.roundRect(x,y,w,h,r);}
+  function fitText(text,maxWidth){if(ctx.measureText(text).width<=maxWidth)return text;let out=text;while(out.length>2&&ctx.measureText(out+'…').width>maxWidth)out=out.slice(0,-1);return out+'…';}
+  function nodeScreenSize(n,p){return n.size*Math.max(.62,Math.min(1.45,p.scale));}
+  function drawBillboardGlyph(n,p,dimmed){
+    // Only the position is projected through the 3D camera. The glyph is then
+    // painted in screen space, so orbiting can never tilt, mirror, or spin it.
+    const c=colors[n.type];const selectedNow=n.id===selected;const alpha=dimmed?.22:Math.max(.50,Math.min(1,.82-p.z/950));const s=nodeScreenSize(n,p);
+    ctx.save();ctx.globalAlpha=alpha;ctx.translate(p.x,p.y);
+    if(selectedNow){ctx.shadowColor=c;ctx.shadowBlur=28;ctx.strokeStyle=c;ctx.lineWidth=1.4;ctx.beginPath();ctx.arc(0,0,s+9,0,Math.PI*2);ctx.stroke();ctx.shadowBlur=18;}
+    ctx.shadowColor=c;ctx.shadowBlur=n.type==='kpi'?22:10;ctx.fillStyle=c;ctx.strokeStyle='rgba(255,255,255,.72)';ctx.lineWidth=.55;
+    ctx.save();
+    if(n.type==='dimension'){ctx.fillRect(-s*.72,-s*.72,s*1.44,s*1.44);ctx.strokeRect(-s*.72,-s*.72,s*1.44,s*1.44);}
+    else if(n.type==='variant'){ctx.rotate(Math.PI/4);ctx.fillRect(-s*.72,-s*.72,s*1.44,s*1.44);ctx.strokeRect(-s*.72,-s*.72,s*1.44,s*1.44);}
+    else if(n.type==='report'){roundedRect(-s*1.25,-s*.65,s*2.5,s*1.3,3);ctx.fill();ctx.stroke();}
+    else if(n.type==='projection'){ctx.fillStyle='rgba(7,16,21,.92)';ctx.lineWidth=2.2;ctx.strokeStyle=c;ctx.beginPath();ctx.arc(0,0,s,0,Math.PI*2);ctx.fill();ctx.stroke();}
+    else if(n.type==='sandbox'){ctx.beginPath();for(let i=0;i<6;i++){const a=Math.PI/3*i-Math.PI/2;const px=Math.cos(a)*s,py=Math.sin(a)*s;i?ctx.lineTo(px,py):ctx.moveTo(px,py)}ctx.closePath();ctx.fill();ctx.setLineDash([2,2]);ctx.stroke();}
+    else {ctx.beginPath();ctx.arc(0,0,s,0,Math.PI*2);ctx.fill();ctx.stroke();}
+    ctx.restore();ctx.shadowBlur=0;ctx.setLineDash([]);ctx.restore();
+  }
+  function labelPriority(n){return n.id===selected?100:n.type==='kpi'?90:n.type==='variant'?70:n.type==='dimension'?60:n.type==='report'?55:40;}
+  function buildLabelPlacements(items,w,h){
+    const occupied=[];const placements=new Map();const ordered=[...items].sort((a,b)=>labelPriority(b.n)-labelPriority(a.n));
+    for(const {n,p} of ordered){
+      const selectedNow=n.id===selected;const shouldLabel=selectedNow||n.type==='kpi'||n.type==='variant'||n.type==='dimension'||n.type==='report'||(lens==='reconciliation'&&n.type==='measure');if(!shouldLabel)continue;
+      const fontSize=selectedNow?11:9;ctx.font=(selectedNow?'650 ':'540 ')+fontSize+'px Inter, Segoe UI, sans-serif';const label=fitText(n.name,selectedNow?142:116);const tw=ctx.measureText(label).width;const padX=5,padY=3;const bw=tw+padX*2,bh=fontSize+padY*2+1;const s=nodeScreenSize(n,p);
+      const candidates=[
+        {cx:p.x,top:p.y+s+7-padY},
+        {cx:p.x,top:p.y-s-8-bh},
+        {cx:p.x+s+10+bw/2,top:p.y-bh/2},
+        {cx:p.x-s-10-bw/2,top:p.y-bh/2}
+      ];
+      const fits=r=>r.left>8&&r.right<w-8&&r.top>8&&r.bottom<h-8&&!occupied.some(o=>!(r.right+3<o.left||r.left-3>o.right||r.bottom+3<o.top||r.top-3>o.bottom));
+      let chosen=candidates[0];for(const c of candidates){const r={left:c.cx-bw/2,right:c.cx+bw/2,top:c.top,bottom:c.top+bh};if(fits(r)){chosen=c;break;}}
+      const rect={left:chosen.cx-bw/2,right:chosen.cx+bw/2,top:chosen.top,bottom:chosen.top+bh};occupied.push(rect);placements.set(n.id,{...chosen,label,tw,fontSize,padX,padY});
+    }
+    return placements;
+  }
+  function drawBillboardLabel(n,p,dimmed,placement){
+    // Labels are a second, screen-space pass. Their baseline is always 0°,
+    // independent of camera rotation or the semantic shape used by the node.
+    if(!placement)return;const selectedNow=n.id===selected;const alpha=dimmed?.20:Math.max(.58,Math.min(1,.90-p.z/1100));const {cx,top,label,tw,fontSize,padX,padY}=placement;
+    ctx.save();ctx.translate(cx,top);ctx.globalAlpha=alpha;ctx.font=(selectedNow?'650 ':'540 ')+fontSize+'px Inter, Segoe UI, sans-serif';ctx.fillStyle='rgba(5,14,18,.88)';ctx.strokeStyle=selectedNow?'rgba(84,214,194,.24)':'rgba(180,220,230,.08)';ctx.lineWidth=.65;
+    roundedRect(-tw/2-padX,0,tw+padX*2,fontSize+padY*2+1,5);ctx.fill();ctx.stroke();ctx.fillStyle=selectedNow?'#f1fbfb':'rgba(215,232,234,.86)';ctx.textAlign='center';ctx.textBaseline='top';ctx.fillText(label,0,padY);ctx.restore();
+  }
+  function draw(){const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;
+    // Reset the canvas matrix on every frame. No scene/camera rotation is ever
+    // allowed to leak into glyph or text rendering.
+    ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,canvas.width,canvas.height);ctx.setTransform(renderDpr,0,0,renderDpr,0,0);
+    const grd=ctx.createRadialGradient(w*.5,h*.48,20,w*.5,h*.48,Math.max(w,h)*.65);grd.addColorStop(0,'rgba(34,93,101,.12)');grd.addColorStop(1,'rgba(3,8,11,0)');ctx.fillStyle=grd;ctx.fillRect(0,0,w,h);
+    ctx.fillStyle='rgba(170,215,220,.12)';for(let i=0;i<70;i++){const x=(i*83%997)/997*w,y=(i*47%631)/631*h;ctx.fillRect(x,y,1,1)}
+    const {ns,es}=activeData();projected=ns.map(n=>({n,p:transform(n,w,h)}));const pm=new Map(projected.map(o=>[o.n.id,o.p]));const selNeighbors=new Set([selected]);es.forEach(e=>{if(e.source===selected)selNeighbors.add(e.target);if(e.target===selected)selNeighbors.add(e.source)});
+    const orderedEdges=[...es].sort((a,b)=>((pm.get(a.source)?.z||0)+(pm.get(a.target)?.z||0))-((pm.get(b.source)?.z||0)+(pm.get(b.target)?.z||0)));let relatedIndex=0;
+    const relatedCounts=new Map(),labelEdgeByType=new Map();for(const e of orderedEdges){if(e.source!==selected&&e.target!==selected)continue;const a=pm.get(e.source),b=pm.get(e.target);if(!a||!b)continue;relatedCounts.set(e.type,(relatedCounts.get(e.type)||0)+1);const distance=Math.hypot(b.x-a.x,b.y-a.y);if(!labelEdgeByType.has(e.type)||labelEdgeByType.get(e.type).distance<distance)labelEdgeByType.set(e.type,{id:e.id,distance});}
+    orderedEdges.forEach(e=>{const a=pm.get(e.source),b=pm.get(e.target);if(!a||!b)return;const st=edgeStyle[e.type]||edgeStyle.depends_on;const related=e.source===selected||e.target===selected;ctx.save();ctx.globalAlpha=related?.82:.19;ctx.strokeStyle=st.color;ctx.lineWidth=related?1.35:.65;ctx.setLineDash(st.dash);ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();if(related){
+      const dx=b.x-a.x,dy=b.y-a.y,len=Math.max(1,Math.hypot(dx,dy));if(labelEdgeByType.get(e.type)?.id===e.id){const selectedAtSource=e.source===selected;const t=selectedAtSource?.70:.30;const side=(relatedIndex++%2===0?1:-1);const offset=9*side;const x=a.x+dx*t-dy/len*offset,y=a.y+dy*t+dx/len*offset;ctx.setLineDash([]);ctx.fillStyle='rgba(8,17,22,.92)';const count=relatedCounts.get(e.type)||1;const label=e.type.replaceAll('_',' ')+(count>1?` · ${count}`:'');ctx.font='7px Inter, Segoe UI';const tw=ctx.measureText(label).width;roundedRect(x-tw/2-3,y-6,tw+6,12,4);ctx.fill();ctx.fillStyle=st.color;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(label,x,y);}
+      ctx.beginPath();const ang=Math.atan2(dy,dx);ctx.moveTo(b.x-Math.cos(ang)*9,b.y-Math.sin(ang)*9);ctx.lineTo(b.x-Math.cos(ang)*14+Math.sin(ang)*3,b.y-Math.sin(ang)*14-Math.cos(ang)*3);ctx.lineTo(b.x-Math.cos(ang)*14-Math.sin(ang)*3,b.y-Math.sin(ang)*14+Math.cos(ang)*3);ctx.closePath();ctx.fillStyle=st.color;ctx.fill();}ctx.restore()});
+    const depthOrder=[...projected].sort((a,b)=>a.p.z-b.p.z);const labelPlacements=buildLabelPlacements(projected,w,h);depthOrder.forEach(o=>drawBillboardGlyph(o.n,o.p,selected&&!selNeighbors.has(o.n.id)));depthOrder.forEach(o=>drawBillboardLabel(o.n,o.p,selected&&!selNeighbors.has(o.n.id),labelPlacements.get(o.n.id)));
+    document.getElementById('nodeCount').textContent=ns.length;document.getElementById('edgeCount').textContent=es.length;
+  }
+  function setSelected(id){selected=id;const n=byId.get(id);if(!n)return;document.getElementById('nodeTitle').textContent=n.name;document.getElementById('nodeMeta').textContent=n.meta;document.getElementById('definition').textContent=n.definition;document.getElementById('owner').textContent=n.owner;document.getElementById('uses').textContent=n.uses;document.getElementById('impl').textContent=n.impl;document.getElementById('health').textContent=n.health;const tags=document.getElementById('tagLine');tags.innerHTML=n.tags.map((t,i)=>`<span class="miniTag ${i===0&&['Approved','Exact'].includes(t)?'approved':''}">${t}</span>`).join('');const rel=document.getElementById('relations');const {es}=activeData();const connected=es.filter(e=>e.source===id||e.target===id);rel.innerHTML=connected.slice(0,6).map(e=>{const other=byId.get(e.source===id?e.target:e.source);return `<button class="relation" data-node="${other.id}"><span class="relationDot" style="background:${colors[other.type]}"></span><span><b>${other.name}</b><br>${e.type.replaceAll('_',' ')}</span><small>${other.type}</small></button>`}).join('')||'<div style="font-size:9px;color:#536a71">No visible relationships in this lens.</div>';rel.querySelectorAll('[data-node]').forEach(b=>b.onclick=()=>setSelected(b.dataset.node));const steps=document.getElementById('pathSteps');const incoming=connected[0];if(id==='kpi'){steps.innerHTML='<div class="pathStep"><span class="pathNum">1</span><span><b>Net Revenue</b> is the approved KPI concept.</span></div><div class="pathStep"><span class="pathNum">2</span><span><b>Finance.[Net Revenue]</b> is mapped as an exact implementation.</span></div><div class="pathStep"><span class="pathNum">3</span><span><b>Executive Scorecard</b> presents that implementation in a card visual.</span></div>';}else if(incoming){const other=byId.get(incoming.source===id?incoming.target:incoming.source);steps.innerHTML=`<div class="pathStep"><span class="pathNum">1</span><span><b>${n.name}</b> is selected.</span></div><div class="pathStep"><span class="pathNum">2</span><span>It is connected to <b>${other.name}</b> through <b>${incoming.type.replaceAll('_',' ')}</b>.</span></div><div class="pathStep"><span class="pathNum">3</span><span>The edge is shown because it is supported by scanned or approved metadata.</span></div>`;}draw();}
+  function setLens(next){lens=next;document.querySelectorAll('.lens').forEach(b=>b.classList.toggle('active',b.dataset.lens===lens));const {ns}=activeData();if(!ns.some(n=>n.id===selected))selected=ns[0]?.id||null;setSelected(selected);draw();}
+  function endDrag(e,allowSelection){const wasClick=dragDistance<5;drag=false;canvas.classList.remove('dragging');if(canvas.hasPointerCapture?.(e.pointerId))canvas.releasePointerCapture(e.pointerId);if(allowSelection&&wasClick){const rect=canvas.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top;let best=null,bd=22;for(const o of projected){const d=Math.hypot(o.p.x-x,o.p.y-y);if(d<bd){bd=d;best=o.n}}if(best)setSelected(best.id)}}
+  canvas.addEventListener('pointerdown',e=>{drag=true;downX=lastX=e.clientX;downY=lastY=e.clientY;dragDistance=0;canvas.setPointerCapture(e.pointerId);canvas.classList.add('dragging')});
+  canvas.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-lastX,dy=e.clientY-lastY;dragDistance+=Math.abs(dx)+Math.abs(dy);lastX=e.clientX;lastY=e.clientY;if(!mode3d)return;rotY+=dx*.006;rotX+=dy*.004;
+    // Keep the business map readable: orbit is deliberately bounded so the
+    // graph cannot collapse into an edge-on view. Nodes and labels are drawn
+    // as screen-facing billboards and therefore stay upright throughout.
+    rotY=Math.max(-.95,Math.min(.95,rotY));rotX=Math.max(-.62,Math.min(.62,rotX));draw()});
+  canvas.addEventListener('pointerup',e=>endDrag(e,true));
+  canvas.addEventListener('pointercancel',e=>endDrag(e,false));
+  canvas.addEventListener('lostpointercapture',()=>{drag=false;canvas.classList.remove('dragging')});
+  canvas.addEventListener('wheel',e=>{e.preventDefault();zoom*=e.deltaY>0?.92:1.08;zoom=Math.max(.55,Math.min(2.2,zoom));draw()},{passive:false});
+  document.querySelectorAll('.lens').forEach(b=>b.onclick=()=>setLens(b.dataset.lens));
+  document.getElementById('mode3d').onclick=()=>{mode3d=true;document.getElementById('mode3d').classList.add('active');document.getElementById('mode2d').classList.remove('active');draw()};
+  document.getElementById('mode2d').onclick=()=>{mode3d=false;document.getElementById('mode2d').classList.add('active');document.getElementById('mode3d').classList.remove('active');draw()};
+  document.getElementById('fitBtn').onclick=()=>{rotX=-.10;rotY=.22;zoom=1.05;draw()};
+  document.getElementById('search').addEventListener('input',e=>{const q=e.target.value.trim().toLowerCase();if(q.length<2)return;const n=nodes.find(n=>n.name.toLowerCase().includes(q));if(n){const compatible=Object.entries(lensConfig).find(([,c])=>c.types.has(n.type));if(compatible)setLens(compatible[0]);setSelected(n.id)}});
+  function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');clearTimeout(t._timer);t._timer=setTimeout(()=>t.classList.remove('show'),1800)}
+  const scopeModal=document.getElementById('scopeModal');
+  const scopeButton=document.getElementById('scopeButton');
+  const scopeLabel=document.getElementById('scopeLabel');
+  const workspaceDirectory={
+    'corporate finance':{name:'Corporate Finance',id:'6e335e92-a2a2-4b5a-970a-bd6a89fbb765',models:4,reports:6,visual:6,sharedModels:0},
+    'executive analytics':{name:'Executive Analytics',id:'cfafbeb1-8037-4d0c-896e-a46fb27ff229',models:2,reports:5,visual:4,sharedModels:1},
+    'sales analytics':{name:'Sales Analytics',id:'3546052c-ae64-4526-b1a8-52af7761426f',models:3,reports:7,visual:6,sharedModels:0}
+  };
+  let resolvedScope=[];let scanTimers=[];let scopeReturnFocus=null;
+  function openScope(){scopeReturnFocus=document.activeElement;scopeModal.hidden=false;setTimeout(()=>document.getElementById('workspaceNames').focus(),0)}
+  function closeScope(){scopeModal.hidden=true;if(scopeReturnFocus?.focus)scopeReturnFocus.focus()}
+  function clearScanTimers(){scanTimers.forEach(clearTimeout);scanTimers=[]}
+  function resolveWorkspaceScope(){
+    clearScanTimers();const names=document.getElementById('workspaceNames').value.split(/\n|,/).map(v=>v.trim()).filter(Boolean);const seen=new Set();
+    resolvedScope=names.map(input=>{const key=input.toLowerCase();if(seen.has(key))return {name:input,state:'duplicate'};seen.add(key);return workspaceDirectory[key]||{name:input,state:'missing'};});
+    const rows=document.getElementById('workspaceRows');rows.innerHTML=resolvedScope.map(w=>{
+      const matched=w.id;const state=matched?'<span class="matchState"><i class="matchDot"></i>Matched</span>':w.state==='duplicate'?'<span class="matchState warn"><i class="matchDot"></i>Duplicate</span>':'<span class="matchState bad"><i class="matchDot"></i>Not found</span>';
+      return `<div class="workspaceRow"><div><div class="workspaceName">${w.name}</div><div class="workspaceId">${matched?w.id:'Resolve before scanning'}</div></div><div>${state}</div><div class="resultValue">${matched?w.models:'—'}</div><div class="resultValue">${matched?w.reports:'—'}</div><div class="resultValue">${matched?`${w.visual}/${w.reports}`:'—'}</div></div>`;
+    }).join('');
+    document.getElementById('workspaceResults').hidden=false;const valid=resolvedScope.filter(w=>w.id);const totalModels=valid.reduce((a,w)=>a+w.models,0),totalReports=valid.reduce((a,w)=>a+w.reports,0),visualReports=valid.reduce((a,w)=>a+w.visual,0);const followShared=document.getElementById('followSharedModels').checked;const sharedModels=followShared?valid.reduce((a,w)=>a+(w.sharedModels||0),0):0;const includeConsumers=document.getElementById('includeExternalConsumers').checked;
+    document.getElementById('visualCoverage').textContent=document.getElementById('deepVisualScan').checked?`${visualReports} / ${totalReports} reports`:'Not requested';document.getElementById('sharedCoverage').textContent=followShared?`${sharedModels} model${sharedModels===1?'':'s'} referenced`:'Boundary only';
+    const summary=document.getElementById('scopeSummary');summary.hidden=valid.length===0;document.getElementById('scopeSummaryText').textContent=valid.length?`${valid.length} governed workspaces · ${totalModels} local semantic models · ${totalReports} in-scope reports${sharedModels?` · ${sharedModels} external model${sharedModels===1?'':'s'} referenced for evidence only`:''}${includeConsumers?' · external consumers discovered as boundary references':''}.`:'';
+    document.getElementById('preflight').hidden=valid.length===0;document.getElementById('startScan').disabled=valid.length===0||valid.length!==resolvedScope.length;document.getElementById('resolveNote').textContent=valid.length===resolvedScope.length?`${valid.length} workspaces resolved. Their stable IDs define the root scope.`:'Resolve duplicate or missing workspaces before scanning.';
+  }
+  function startInitialScan(){
+    const valid=resolvedScope.filter(w=>w.id);if(!valid.length)return;document.getElementById('scanProgress').hidden=false;document.getElementById('startScan').disabled=true;document.getElementById('scopeCancel').textContent='Close';
+    const models=valid.reduce((a,w)=>a+w.models,0),reports=valid.reduce((a,w)=>a+w.reports,0);const followShared=document.getElementById('followSharedModels').checked;const sharedModels=followShared?valid.reduce((a,w)=>a+(w.sharedModels||0),0):0;const deepVisual=document.getElementById('deepVisualScan').checked;const stages=[
+      [8,'Resolving root scope','Workspace names mapped to stable IDs; access and tenant capabilities checked.'],
+      [25,'Inventorying Fabric items',`${models} local semantic models and ${reports} in-scope reports discovered.`],
+      [42,'Enriching external model references',followShared?`${sharedModels} externally hosted semantic model referenced as evidence; root scope unchanged.`:'Shared semantic models remain explicit boundary references.'],
+      [62,'Reading semantic metadata','All discovered measures, calculation groups, dimensions, DAX expressions, endorsements, and lineage captured.'],
+      [81,'Enriching visual usage',deepVisual?'Visual bindings parsed where report-definition access is available; coverage gaps remain unknown.':'Visual enrichment skipped by scope policy; measures remain unclassified by presentation evidence.'],
+      [95,'Building KPI candidates','Presented metrics, projections, helpers, duplicates, conflicts, and unresolved measures classified.'],
+      [100,'Initial scan complete','67 KPI candidates are ready for review; all other measures remain in the technical inventory.']
+    ];
+    clearScanTimers();stages.forEach((stage,i)=>scanTimers.push(setTimeout(()=>{const [pct,title,note]=stage;document.getElementById('scanBar').style.width=pct+'%';document.getElementById('scanPercent').textContent=pct+'%';document.getElementById('scanStageTitle').textContent=title;document.getElementById('scanStage').textContent=note;if(pct===100){scopeLabel.textContent=`${valid.length} workspaces`;document.getElementById('syncText').textContent='Fabric scan complete';document.getElementById('syncSub').textContent='67 KPI candidates ready';toast('Initial Fabric scope scan completed')}} ,i*620)));
+  }
+  scopeButton.onclick=openScope;document.getElementById('connectionsNav').onclick=openScope;document.getElementById('scopeClose').onclick=closeScope;document.getElementById('scopeCancel').onclick=closeScope;document.getElementById('resolveScope').onclick=resolveWorkspaceScope;document.getElementById('startScan').onclick=startInitialScan;['followSharedModels','includeExternalConsumers','deepVisualScan'].forEach(id=>document.getElementById(id).addEventListener('change',()=>{if(!document.getElementById('workspaceResults').hidden)resolveWorkspaceScope()}));
+  scopeModal.addEventListener('click',e=>{if(e.target===scopeModal)closeScope()});document.addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&!scopeModal.hidden){closeScope();return}
+    if(e.key==='Tab'&&!scopeModal.hidden){const focusable=[...scopeModal.querySelectorAll('button:not([disabled]),textarea,input,[href],[tabindex]:not([tabindex="-1"])')].filter(el=>!el.hidden);if(!focusable.length)return;const first=focusable[0],last=focusable[focusable.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}}
+  });
+
+  document.getElementById('saveView').onclick=()=>toast('View saved to your workspace');document.getElementById('openKpi').onclick=()=>toast('Opening governed KPI record…');document.getElementById('viewRecord').onclick=()=>toast('Full KPI record would open here');document.getElementById('showImpact').onclick=()=>{setLens('usage');toast('Usage and impact lens applied')};document.getElementById('hopControl').onclick=()=>toast('Neighborhood depth is capped for clarity in this concept');
+  new ResizeObserver(resize).observe(canvas.parentElement);setSelected('kpi');resize();if(new URLSearchParams(location.search).get('scope')==='1'){openScope();resolveWorkspaceScope();}
+})();
+</script>
+</body>
+</html>

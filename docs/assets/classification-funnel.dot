@@ -1,0 +1,21 @@
+digraph G {
+  graph [rankdir=LR, bgcolor="transparent", pad=0.25, nodesep=0.42, ranksep=0.55, splines=ortho];
+  node [shape=box, style="rounded,filled", fontname="Noto Sans", fontsize=11, penwidth=1.4, margin="0.18,0.12"];
+  edge [color="#4978D1", penwidth=2.0, arrowsize=0.75];
+
+  all [label="All semantic-model\nmeasures", fillcolor="#E9EFF8", color="#8CA3C2", fontcolor="#10233A"];
+  referenced [label="Referenced measures\n(direct or indirect)", fillcolor="#DDE8FB", color="#5F86CA", fontcolor="#10233A"];
+  presented [label="Presented metric\ncandidates", fillcolor="#CCE0FF", color="#356ED2", fontcolor="#10233A"];
+  kpic [label="KPI candidates", fillcolor="#DDF5EF", color="#17836D", fontcolor="#0A4C40"];
+  canonical [label="Canonical KPIs\n(human approved)", fillcolor="#C9F0E6", color="#08735E", fontcolor="#073F35"];
+
+  all -> referenced [label=" usage/dependency", fontname="Noto Sans", fontsize=8, fontcolor="#465B73"];
+  referenced -> presented [label=" primary visual role", fontname="Noto Sans", fontsize=8, fontcolor="#465B73"];
+  presented -> kpic [label=" decision + business evidence", fontname="Noto Sans", fontsize=8, fontcolor="#465B73"];
+  kpic -> canonical [label=" governance workflow", fontname="Noto Sans", fontsize=8, fontcolor="#465B73"];
+
+  note1 [shape=note, label="Visual use is evidence,\nnot proof of KPI status.", fillcolor="#FFF5D8", color="#D49B1F", fontcolor="#6F4D00", fontsize=9];
+  note2 [shape=note, label="Nonvisual measures remain\nin the technical inventory.", fillcolor="#F5F7FA", color="#AAB5C3", fontcolor="#3B4A5B", fontsize=9];
+  presented -> note1 [style=dashed, color="#D49B1F", arrowhead=none];
+  referenced -> note2 [style=dashed, color="#8B98A7", arrowhead=none];
+}

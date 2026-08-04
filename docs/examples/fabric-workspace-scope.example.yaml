@@ -1,0 +1,51 @@
+scan_scope:
+  id: scope-finance-executive-sales
+  display_name: Finance, Executive, and Sales
+  tenant_id: 11111111-2222-3333-4444-555555555555
+  connector_profile_id: fabric-enterprise
+  status: active
+  revision: 1
+  workspaces:
+    - input_value: Corporate Finance
+      workspace_id: 6e335e92-a2a2-4b5a-970a-bd6a89fbb765
+      display_name_at_binding: Corporate Finance
+      current_display_name: Corporate Finance
+      resolution_source: power_bi_admin_groups
+      state: active
+    - input_value: Executive Analytics
+      workspace_id: cfafbeb1-8037-4d0c-896e-a46fb27ff229
+      display_name_at_binding: Executive Analytics
+      current_display_name: Executive Analytics
+      resolution_source: power_bi_admin_groups
+      state: active
+    - input_value: Sales Analytics
+      workspace_id: 3546052c-ae64-4526-b1a8-52af7761426f
+      display_name_at_binding: Sales Analytics
+      current_display_name: Sales Analytics
+      resolution_source: power_bi_admin_groups
+      state: active
+  inclusion:
+    semantic_models: true
+    reports: true
+    measures: true
+    calculation_groups: true
+    report_visual_usage: best_available
+  scanner_options:
+    lineage: true
+    dataset_schema: true
+    dataset_expressions: true
+    datasource_details: false
+    artifact_users: false
+  boundary:
+    referenced_external_models: evidence_only
+    external_dependencies: record_and_suggest
+    scan_unrelated_external_items: false
+    silently_expand_root_scope: false
+  schedule:
+    change_detection: PT1H
+    metadata_refresh: P1D
+    full_reconciliation: P7D
+  privacy:
+    business_rows: false
+    broad_user_access_lists: false
+    source_query_results: false

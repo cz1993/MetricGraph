@@ -1,0 +1,69 @@
+# Illustrative data only. This is not an enterprise KPI definition.
+kpi_concept:
+  id: kpi_net_revenue
+  name: Net Revenue
+  business_question: How much recognized revenue did the organization earn?
+  status: active
+  owner: Corporate Finance
+
+contract_versions:
+  - id: net_revenue_contract_2025
+    valid_from: 2025-01-01
+    valid_to: 2025-12-31
+    definition: Revenue less returns, discounts, and rebates settled in period.
+    status: superseded
+
+  - id: net_revenue_contract_2026
+    valid_from: 2026-01-01
+    valid_to: null
+    definition: Revenue less returns, discounts, and rebates recognized at shipment.
+    status: active
+
+projections:
+  - id: net_revenue_current_period
+    type: current_period
+  - id: net_revenue_mtd
+    type: month_to_date
+  - id: net_revenue_ytd
+    type: year_to_date
+  - id: net_revenue_prior_year
+    type: prior_year
+  - id: net_revenue_yoy_percent
+    type: year_over_year_percent
+
+variants:
+  - id: net_revenue_regulated_region
+    type: regulatory
+    scope:
+      region: Regulated Region A
+    changed_clauses:
+      - exclusion_policy
+    precedence: 80
+    valid_from: 2026-01-01
+    valid_to: null
+    owner: Regional Finance
+    approval_status: approved
+
+implementation_bindings:
+  - contract_id: net_revenue_contract_2026
+    platform: power_bi
+    semantic_model: Corporate Finance
+    measure: Net Revenue
+    conformance: exact
+
+  - contract_id: net_revenue_contract_2026
+    projection: net_revenue_ytd
+    platform: power_bi
+    semantic_model: Corporate Finance
+    calculation_group_item: YTD
+    conformance: exact
+
+sandbox_experiments:
+  - id: net_revenue_rebate_simulation
+    type: what_if_scenario
+    purpose: Evaluate a proposed rebate-recognition policy.
+    owner: Finance Transformation
+    starts_at: 2026-08-01
+    expires_at: 2026-10-30
+    trust_state: experimental
+    source_contract: net_revenue_contract_2026
