@@ -15,7 +15,8 @@ import {
 } from '@metricgraph/domain';
 import { createFabricProviderSet, type FabricProviderSet } from '@metricgraph/fabric-connector';
 import { reconcileMeasures } from '@metricgraph/reconciliation';
-import { syntheticEstate } from '@metricgraph/test-fixtures';
+import { syntheticEstate, type SyntheticEstate } from '@metricgraph/test-fixtures';
+import type { PostgresRuntimeRepository } from './runtime-repository.js';
 
 const now = '2026-08-04T05:00:00.000Z';
 
@@ -70,23 +71,53 @@ export class ApplicationState {
   readonly repository: RegistryRepository;
   readonly fabric: FabricProviderSet;
   readonly workflowMode: 'inline-demo' | 'worker';
-  readonly estate = syntheticEstate;
-  readonly classifications = classifications();
-  readonly reconciliationCases: ReconciliationCase[] = reconcileMeasures(
-    syntheticEstate.observedMeasures,
-  );
+  readonly runtime: PostgresRuntimeRepository | null;
+  readonly estate: SyntheticEstate;
+  readonly classifications: ClassificationResult[];
+  readonly reconciliationCases: ReconciliationCase[];
   private scanPolls = new Map<string, number>();
 
   constructor(
     repository: RegistryRepository = new InMemoryRegistryRepository(),
     workflowMode: 'inline-demo' | 'worker' = 'inline-demo',
+    runtime: PostgresRuntimeRepository | null = null,
   ) {
     this.repository = repository;
     this.workflowMode = workflowMode;
+    this.runtime = runtime;
     this.fabric = createFabricProviderSet();
+    this.estate =
+      workflowMode === 'inline-demo'
+        ? syntheticEstate
+        : {
+            ...syntheticEstate,
+            workspaces: [],
+            semanticModels: [],
+            reports: [],
+            reportPages: [],
+            reportVisuals: [],
+            observedMeasures: [],
+            observedDimensions: [],
+            usageObservations: [],
+            kpiConcepts: [],
+            contractVersions: [],
+            projections: [],
+            variants: [],
+            contextSlices: [],
+            implementationBindings: [],
+            sandboxMetrics: [],
+            graphNodes: [],
+            graphEdges: [],
+            coverageObservations: [],
+            externalEvidenceBoundaries: [],
+          };
+    this.classifications = workflowMode === 'inline-demo' ? classifications() : [];
+    this.reconciliationCases =
+      workflowMode === 'inline-demo' ? reconcileMeasures(syntheticEstate.observedMeasures) : [];
   }
 
   async seed(): Promise<void> {
+    if (this.workflowMode === 'worker') return;
     const selected = syntheticEstate.workspaces.slice(0, 3);
     const scope: WorkspaceScope = {
       id: 'scope-enterprise-demo',

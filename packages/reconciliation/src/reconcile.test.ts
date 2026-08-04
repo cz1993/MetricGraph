@@ -1,6 +1,11 @@
 import type { DependencyObservation, ObservedMeasure } from '@metricgraph/contracts';
 import { observedMeasures, syntheticProvenance } from '@metricgraph/test-fixtures';
-import { normalizeFormula, normalizeName, reconcileMeasures } from './reconcile.js';
+import {
+  isTrivialExpression,
+  normalizeFormula,
+  normalizeName,
+  reconcileMeasures,
+} from './reconcile.js';
 
 const measure = (id: string, name: string, expression: string): ObservedMeasure => ({
   id,
@@ -21,6 +26,31 @@ const measure = (id: string, name: string, expression: string): ObservedMeasure 
 });
 
 describe('reconciliation', () => {
+  it('identifies trivial placeholder expressions', () => {
+    expect(isTrivialExpression('0')).toBe(true);
+    expect(isTrivialExpression(' ( 1 + 2 ) / 3 ')).toBe(true);
+    expect(isTrivialExpression('BLANK()')).toBe(true);
+    expect(isTrivialExpression('"Coming soon"')).toBe(true);
+    expect(isTrivialExpression('SUM(Sales[Amount])')).toBe(false);
+  });
+
+  it('does not create pairwise duplicate cases for placeholders', () => {
+    expect(
+      reconcileMeasures([
+        measure('placeholder-a', 'Placeholder A', '0'),
+        measure('placeholder-b', 'Placeholder B', '0'),
+        measure('placeholder-c', 'Placeholder C', 'BLANK()'),
+      ]),
+    ).toEqual([]);
+  });
+
+  it('represents a large duplicate cluster without quadratic pair expansion', () => {
+    const duplicates = Array.from({ length: 1_000 }, (_, index) =>
+      measure(`duplicate-${index}`, `Metric ${index}`, 'SUM(Fact[Amount])'),
+    );
+    expect(reconcileMeasures(duplicates)).toHaveLength(999);
+  });
+
   it('normalizes names and formulas', () => {
     expect(normalizeName(' Net-Revenue YTD % ')).toBe('net revenue');
     expect(normalizeFormula('SUM ( Finance[Amount] ) -- comment')).toBe('SUM([AMOUNT])');

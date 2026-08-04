@@ -5,6 +5,8 @@ import { projectRegistryGraph } from './projector.js';
 describe('relational graph projector', () => {
   it('rebuilds stable provenance-rich nodes and edges from authoritative records', () => {
     const input = {
+      workspaces: syntheticEstate.workspaces,
+      semanticModels: syntheticEstate.semanticModels,
       kpiConcepts: syntheticEstate.kpiConcepts,
       contractVersions: syntheticEstate.contractVersions,
       projections: syntheticEstate.projections,
@@ -32,6 +34,9 @@ describe('relational graph projector', () => {
     expect(first.edges).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ type: 'HAS_VERSION' }),
+        expect.objectContaining({ type: 'IN_WORKSPACE' }),
+        expect.objectContaining({ type: 'DEFINED_IN' }),
+        expect.objectContaining({ type: 'BINDS_TO' }),
         expect.objectContaining({ type: 'PROJECTS' }),
         expect.objectContaining({ type: 'VARIANT_OF' }),
         expect.objectContaining({ type: 'SCOPED_TO' }),

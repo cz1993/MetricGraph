@@ -1,0 +1,10 @@
+BEGIN;
+DROP INDEX IF EXISTS reconciliation_cases_queue_idx;
+DROP INDEX IF EXISTS classification_results_current_measure_idx;
+DROP INDEX IF EXISTS dimension_usage_observations_dimension_idx;
+DROP INDEX IF EXISTS dependency_observations_target_idx;
+DROP INDEX IF EXISTS usage_observations_measure_idx;
+DROP TABLE IF EXISTS placeholder_triage_decisions;
+DROP TABLE IF EXISTS dimension_usage_observations;
+DELETE FROM schema_migrations WHERE version = '0002_enterprise_evidence';
+COMMIT;

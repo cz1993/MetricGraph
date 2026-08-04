@@ -4,8 +4,57 @@ import type { DefinitionResult, VisualUsageProvider } from './providers.js';
 export interface ParsedVisualUsage {
   path: string;
   entity: string;
-  measure: string;
+  field: string;
+  fieldKind: 'MEASURE' | 'DIMENSION';
+  measure?: string;
+  column?: string;
   role: string;
+  pageSourceId: string;
+  visualSourceId: string;
+}
+
+function location(path: string[]): { pageSourceId: string; visualSourceId: string } {
+  const match = path.join('.').match(/pages\/([^/]+)\/visuals\/([^/]+)/i);
+  return {
+    pageSourceId: match?.[1] ?? 'unknown-page',
+    visualSourceId: match?.[2] ?? 'unknown-visual',
+  };
+}
+
+function fieldUsage(
+  record: Record<string, unknown>,
+  path: string[],
+  fieldKind: ParsedVisualUsage['fieldKind'],
+): ParsedVisualUsage | null {
+  const candidate = record[fieldKind === 'MEASURE' ? 'Measure' : 'Column'];
+  if (!candidate || typeof candidate !== 'object') return null;
+  const detail = candidate as Record<string, unknown>;
+  const property = detail.Property;
+  const expression = detail.Expression;
+  let entity = 'Unknown';
+  if (expression && typeof expression === 'object') {
+    const sourceRef = (expression as Record<string, unknown>).SourceRef;
+    if (sourceRef && typeof sourceRef === 'object') {
+      const sourceEntity = (sourceRef as Record<string, unknown>).Entity;
+      if (typeof sourceEntity === 'string') entity = sourceEntity;
+    }
+  }
+  if (typeof property !== 'string') return null;
+  const field = property;
+  return {
+    path: path.join('.'),
+    entity,
+    field,
+    fieldKind,
+    ...(fieldKind === 'MEASURE' ? { measure: field } : { column: field }),
+    role:
+      typeof record.role === 'string'
+        ? record.role
+        : typeof record.Role === 'string'
+          ? record.Role
+          : 'unknown',
+    ...location(path),
+  };
 }
 
 function walk(value: unknown, path: string[], output: ParsedVisualUsage[]): void {
@@ -15,33 +64,10 @@ function walk(value: unknown, path: string[], output: ParsedVisualUsage[]): void
   }
   if (!value || typeof value !== 'object') return;
   const record = value as Record<string, unknown>;
-  const measure = record.Measure;
-  if (measure && typeof measure === 'object') {
-    const detail = measure as Record<string, unknown>;
-    const property = detail.Property;
-    const expression = detail.Expression;
-    let entity = 'Unknown';
-    if (expression && typeof expression === 'object') {
-      const sourceRef = (expression as Record<string, unknown>).SourceRef;
-      if (sourceRef && typeof sourceRef === 'object') {
-        const candidate = (sourceRef as Record<string, unknown>).Entity;
-        if (typeof candidate === 'string') entity = candidate;
-      }
-    }
-    if (typeof property === 'string') {
-      output.push({
-        path: path.join('.'),
-        entity,
-        measure: property,
-        role:
-          typeof record.role === 'string'
-            ? record.role
-            : typeof record.Role === 'string'
-              ? record.Role
-              : 'unknown',
-      });
-    }
-  }
+  const measure = fieldUsage(record, path, 'MEASURE');
+  const dimension = fieldUsage(record, path, 'DIMENSION');
+  if (measure) output.push(measure);
+  if (dimension) output.push(dimension);
   Object.entries(record).forEach(([key, item]) => walk(item, [...path, key], output));
 }
 

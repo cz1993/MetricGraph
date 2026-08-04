@@ -165,9 +165,78 @@ export class SyntheticFabricProvider
     const scan = this.scans.get(scanId);
     if (!scan) throw new Error(`Synthetic scan ${scanId} was not found.`);
     if (scan.polls < 2) throw new Error(`Synthetic scan ${scanId} is not complete.`);
-    const workspaces = syntheticEstate.workspaces.filter(({ workspaceId }) =>
-      scan.request.workspaceIds.includes(workspaceId),
-    );
+    const workspaces = syntheticEstate.workspaces
+      .filter(({ workspaceId }) => scan.request.workspaceIds.includes(workspaceId))
+      .map((workspace) => {
+        const datasets = syntheticEstate.semanticModels
+          .filter(({ workspaceId }) => workspaceId === workspace.workspaceId)
+          .map((model) => {
+            const measures = syntheticEstate.observedMeasures.filter(
+              ({ semanticModelId }) => semanticModelId === model.id,
+            );
+            const dimensions = syntheticEstate.observedDimensions.filter(
+              ({ semanticModelId }) => semanticModelId === model.id,
+            );
+            const tableNames = [
+              ...new Set([
+                ...measures.map(({ tableName }) => tableName),
+                ...dimensions.map(({ tableName }) => tableName),
+              ]),
+            ];
+            return {
+              id: model.sourceId,
+              name: model.name,
+              description: model.description ?? undefined,
+              configuredBy: model.ownerId ?? undefined,
+              endorsementDetails: model.endorsement
+                ? { endorsement: model.endorsement }
+                : undefined,
+              sensitivityLabel: model.sensitivityLabel
+                ? { labelId: model.sensitivityLabel }
+                : undefined,
+              tables: tableNames.map((tableName) => ({
+                name: tableName,
+                measures: measures
+                  .filter((measure) => measure.tableName === tableName)
+                  .map((measure) => ({
+                    name: measure.name,
+                    expression: measure.expression,
+                    description: measure.description ?? undefined,
+                    formatString: measure.formatString ?? undefined,
+                    isHidden: measure.hidden,
+                    displayFolder: measure.displayFolder ?? undefined,
+                  })),
+                columns: dimensions
+                  .filter((dimension) => dimension.tableName === tableName)
+                  .map((dimension) => ({
+                    name: dimension.columnName,
+                    dataType: dimension.dataType,
+                    isHidden: dimension.hidden,
+                  })),
+              })),
+            };
+          });
+        const reports = syntheticEstate.reports
+          .filter(({ workspaceId }) => workspaceId === workspace.workspaceId)
+          .map((report) => ({
+            id: report.sourceId,
+            name: report.name,
+            datasetId:
+              syntheticEstate.semanticModels.find(({ id }) => id === report.semanticModelId)
+                ?.sourceId ?? undefined,
+            reportType: report.format ?? undefined,
+            configuredBy: report.ownerId ?? undefined,
+          }));
+        return {
+          id: workspace.workspaceId,
+          name: workspace.displayName,
+          capacityId: workspace.capacityId ?? undefined,
+          domainId: workspace.domainId ?? undefined,
+          state: workspace.state,
+          datasets,
+          reports,
+        };
+      });
     return { scanId, workspaces, coverage: 'COMPLETE', errors: [] };
   }
 

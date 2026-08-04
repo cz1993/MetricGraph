@@ -3,7 +3,6 @@ import {
   ArrowSyncRegular,
   BeakerRegular,
   BookDatabaseRegular,
-  ChevronDownRegular,
   DataAreaRegular,
   DatabaseSearchRegular,
   GridRegular,
@@ -16,7 +15,9 @@ import {
   WeatherSunnyRegular,
 } from '@fluentui/react-icons';
 import { Button, FluentProvider, webDarkTheme, webLightTheme } from '@fluentui/react-components';
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
+import { queries } from './api.js';
 import { NavLink, useLocation, useNavigate } from './router.js';
 import {
   CatalogPage,
@@ -24,16 +25,19 @@ import {
   GovernancePage,
   GraphPage,
   KpiRecordPage,
+  MeasuresPage,
   OverviewPage,
   ReviewPage,
   SandboxPage,
+  SearchPage,
   SettingsPage,
 } from './Pages.js';
 
 const nav = [
   { to: '/overview', label: 'Overview', icon: HomeRegular },
   { to: '/catalog', label: 'KPI Catalog', icon: BookDatabaseRegular },
-  { to: '/reviews', label: 'Review Queue', icon: AppsListDetailRegular, count: 6 },
+  { to: '/measures', label: 'Measures', icon: DatabaseSearchRegular },
+  { to: '/reviews', label: 'Review Queue', icon: AppsListDetailRegular },
   { to: '/graph', label: 'Graph Explorer', icon: GridRegular },
   { to: '/sandbox', label: 'Sandbox', icon: BeakerRegular },
   { to: '/governance', label: 'Governance Health', icon: HeartPulseRegular },
@@ -58,7 +62,7 @@ function Sidebar() {
       </div>
       <nav aria-label="Workspace">
         <span className="nav-heading">Workspace</span>
-        {nav.map(({ to, label, icon: Icon, count }) => (
+        {nav.map(({ to, label, icon: Icon }) => (
           <NavLink
             key={to}
             to={to}
@@ -66,7 +70,6 @@ function Sidebar() {
           >
             <Icon aria-hidden />
             <span>{label}</span>
-            {count ? <b>{count}</b> : null}
           </NavLink>
         ))}
         <span className="nav-heading admin">Administration</span>
@@ -85,7 +88,7 @@ function Sidebar() {
         <span className="pulse-dot" />
         <div>
           <strong>Fabric connector</strong>
-          <span>Synthetic provider · healthy</span>
+          <span>Metadata provider · see Connections</span>
         </div>
         <ArrowSyncRegular aria-hidden />
       </div>
@@ -103,12 +106,16 @@ function AppHeader({
   const location = useLocation();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
+  const scopes = useQuery({ queryKey: ['scopes'], queryFn: queries.scopes });
+  const session = useQuery({ queryKey: ['session'], queryFn: queries.session });
+  const activeScope = scopes.data?.items.find(({ status }) => status === 'ACTIVE');
+  const actor = session.data?.actor;
   const title =
     [...nav, ...adminNav].find(({ to }) => location.pathname.startsWith(to))?.label ?? 'KPI Record';
   return (
     <header className="app-header">
       <div className="breadcrumb">
-        <span>Enterprise KPI scope</span>
+        <span>{activeScope?.name ?? 'KPI scope'}</span>
         <span>/</span>
         <strong>{title}</strong>
       </div>
@@ -117,7 +124,7 @@ function AppHeader({
         role="search"
         onSubmit={(event) => {
           event.preventDefault();
-          void navigate(`/catalog?q=${encodeURIComponent(query)}`);
+          if (query.trim()) void navigate(`/search?q=${encodeURIComponent(query.trim())}`);
         }}
       >
         <SearchRegular aria-hidden />
@@ -129,15 +136,15 @@ function AppHeader({
         />
         <kbd>⌘ K</kbd>
       </form>
-      <button className="header-control">
+      <div className="header-control" aria-label="Current scope">
         <span>
-          <small>Scope</small>Enterprise
+          <small>Scope</small>
+          {activeScope?.name ?? (scopes.isLoading ? 'Loading…' : 'No active scope')}
         </span>
-        <ChevronDownRegular />
-      </button>
+      </div>
       <label className="date-control">
         <small>Effective date</small>
-        <input type="date" defaultValue="2026-08-04" />
+        <input type="date" defaultValue={new Date().toISOString().slice(0, 10)} />
       </label>
       <Button
         appearance="subtle"
@@ -145,13 +152,13 @@ function AppHeader({
         aria-label={`Use ${theme === 'dark' ? 'light' : 'dark'} theme`}
         onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
       />
-      <button className="profile">
+      <div className="profile" aria-label="Current user">
         <PersonCircleRegular />
         <span>
-          <strong>Local admin</strong>
-          <small>Administrator</small>
+          <strong>{actor?.id ?? 'Unauthenticated'}</strong>
+          <small>{actor?.roles.join(' · ') ?? 'No active roles'}</small>
         </span>
-      </button>
+      </div>
     </header>
   );
 }
@@ -194,7 +201,9 @@ function RouteContent() {
       ![
         '/overview',
         '/catalog',
+        '/measures',
         '/reviews',
+        '/search',
         '/graph',
         '/sandbox',
         '/governance',
@@ -207,7 +216,9 @@ function RouteContent() {
   }, [navigate, pathname]);
   if (pathname === '/catalog') return <CatalogPage />;
   if (pathname.startsWith('/catalog/')) return <KpiRecordPage />;
+  if (pathname === '/measures') return <MeasuresPage />;
   if (pathname === '/reviews') return <ReviewPage />;
+  if (pathname === '/search') return <SearchPage />;
   if (pathname === '/graph') return <GraphPage />;
   if (pathname === '/sandbox') return <SandboxPage />;
   if (pathname === '/governance') return <GovernancePage />;

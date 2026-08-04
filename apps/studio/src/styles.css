@@ -1061,6 +1061,121 @@ main {
 .table-wrap td strong {
   color: var(--text);
 }
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 14px 16px;
+  color: var(--muted);
+  font-size: 10px;
+}
+.pagination span {
+  margin-right: auto;
+}
+.button-link {
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text);
+  text-decoration: none;
+  font-size: 10px;
+  font-weight: 650;
+}
+.button-link.primary {
+  color: #062f30;
+  background: var(--teal);
+  border-color: var(--teal);
+}
+.measures-toolbar {
+  margin-bottom: 12px;
+}
+.measure-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 9px;
+}
+.measure-filter select {
+  min-height: 30px;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+.classification-cell {
+  display: grid;
+  justify-items: start;
+  gap: 5px;
+}
+.classification-cell small {
+  color: var(--subtle);
+}
+.measure-inventory,
+.measure-matrix {
+  overflow: hidden;
+}
+.measure-matrix .section-title {
+  padding: 18px 18px 4px;
+}
+.matrix-description {
+  margin: 0;
+  padding: 0 18px 14px;
+  color: var(--muted);
+  font-size: 10px;
+}
+.triage-tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.triage-tabs button {
+  padding: 8px 12px;
+  color: var(--muted);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  text-transform: capitalize;
+}
+.triage-tabs button.active {
+  color: var(--teal);
+  border-color: color-mix(in srgb, var(--teal) 60%, var(--border));
+  background: color-mix(in srgb, var(--teal) 10%, var(--surface-2));
+}
+.compare-grid.single {
+  grid-template-columns: 1fr;
+}
+.search-results {
+  display: grid;
+  overflow: hidden;
+}
+.search-results > a {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  color: var(--text);
+  text-decoration: none;
+  border-bottom: 1px solid var(--border-soft);
+}
+.search-results > a:last-child {
+  border-bottom: 0;
+}
+.search-results strong,
+.search-results small {
+  display: block;
+}
+.search-results small {
+  margin-top: 3px;
+  color: var(--muted);
+}
 .cell-sub {
   display: block;
   font-size: 8px;
@@ -1912,7 +2027,7 @@ select {
 }
 .settings-layout {
   display: grid;
-  grid-template-columns: 220px 1fr;
+  grid-template-columns: 1fr;
   gap: 14px;
   align-items: start;
 }
