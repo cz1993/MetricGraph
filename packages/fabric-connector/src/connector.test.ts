@@ -119,12 +119,22 @@ describe('PBIR visual usage parser', () => {
       coverage: 'COMPLETE',
       limitation: null,
       parts: [
-        { path: 'definition/visual.json', payload, payloadType: 'InlineBase64' },
+        {
+          path: 'definition/pages/Summary/visuals/metricgraph/visual.json',
+          payload,
+          payloadType: 'InlineBase64',
+        },
         { path: '../unsafe.json', payload, payloadType: 'InlineBase64' },
         { path: 'definition/broken.json', payload: 'not-base64-json', payloadType: 'InlineBase64' },
       ],
     });
-    expect(result.observations[0]).toMatchObject({ entity: 'Finance', measure: 'Net Revenue' });
+    expect(result.observations[0]).toMatchObject({
+      entity: 'Finance',
+      measure: 'Net Revenue',
+      fieldKind: 'MEASURE',
+      pageSourceId: 'Summary',
+      visualSourceId: 'metricgraph',
+    });
     expect(result.coverage).toBe('PARTIAL');
     expect(result.warnings).toHaveLength(2);
     expect(

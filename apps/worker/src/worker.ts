@@ -1,7 +1,7 @@
 import type { ScanJob } from '@metricgraph/contracts';
 import { retryDelayMs, transitionScanJob } from '@metricgraph/domain';
-import type { FabricProviderSet } from '@metricgraph/fabric-connector';
-import type { PostgresScanJobStore } from './job-store.js';
+import { PbirVisualUsageProvider, type FabricProviderSet } from '@metricgraph/fabric-connector';
+import type { PostgresScanJobStore, ReportEvidence } from './job-store.js';
 
 type ScanJobStore = Pick<
   PostgresScanJobStore,
@@ -30,6 +30,63 @@ export class ScanWorker {
     private readonly providers: FabricProviderSet,
     private readonly workerId: string,
   ) {}
+
+  private async collectReportEvidence(result: {
+    workspaces: unknown[];
+  }): Promise<ReportEvidence[]> {
+    const reports = result.workspaces.flatMap((workspace) => {
+      if (!workspace || typeof workspace !== 'object') return [];
+      const row = workspace as { id?: unknown; reports?: unknown[] };
+      if (typeof row.id !== 'string' || !Array.isArray(row.reports)) return [];
+      return row.reports.flatMap((report) => {
+        if (!report || typeof report !== 'object') return [];
+        const item = report as { id?: unknown; reportType?: unknown };
+        return typeof item.id === 'string'
+          ? [{ workspaceId: row.id as string, reportId: item.id, format: item.reportType }]
+          : [];
+      });
+    });
+    if (reports.length === 0) return [];
+    const capability = this.providers.capabilities.get('REPORT_VISUAL_BINDINGS');
+    if (!this.providers.capabilities.isAvailable('REPORT_VISUAL_BINDINGS')) {
+      return reports.map(({ workspaceId, reportId }) => ({
+        workspaceId,
+        reportId,
+        coverage: 'UNAVAILABLE',
+        limitation: capability?.limitation ?? 'Report visual bindings are unavailable.',
+        observations: [],
+      }));
+    }
+    const parser = new PbirVisualUsageProvider();
+    const evidence: ReportEvidence[] = [];
+    for (const report of reports) {
+      try {
+        const definition = await this.providers.reportDefinitions.getReportDefinition(
+          report.workspaceId,
+          report.reportId,
+          report.format === 'PBIRLegacy' ? 'PBIRLegacy' : 'PBIR',
+        );
+        const parsed = await parser.extractVisualUsage(definition);
+        evidence.push({
+          workspaceId: report.workspaceId,
+          reportId: report.reportId,
+          coverage: parsed.coverage,
+          limitation: parsed.warnings.join(' ') || definition.limitation,
+          observations: parsed.observations,
+        });
+      } catch (error) {
+        evidence.push({
+          workspaceId: report.workspaceId,
+          reportId: report.reportId,
+          coverage: 'UNAVAILABLE',
+          limitation:
+            error instanceof Error ? error.message : 'Report definition enrichment failed.',
+          observations: [],
+        });
+      }
+    }
+    return evidence;
+  }
 
   async runOnce(): Promise<boolean> {
     const job = await this.store.claim(this.workerId);
@@ -119,8 +176,18 @@ export class ScanWorker {
         throw new Error(status.error ?? `Scanner ended in ${status.status}.`);
       }
       const result = await this.providers.metadataScanner.getScanResult(scanId);
-      await this.store.persistScanResult(running, result);
-      const batchHasGaps = result.errors.length > 0 || result.coverage !== 'COMPLETE';
+      await this.store.update({
+        ...running,
+        stage: 'ENRICHING_REPORT_USAGE',
+        progress: Math.max(running.progress, 75),
+        updatedAt: new Date().toISOString(),
+      });
+      const reportEvidence = await this.collectReportEvidence(result);
+      await this.store.persistScanResult(running, result, reportEvidence);
+      const batchHasGaps =
+        result.errors.length > 0 ||
+        result.coverage !== 'COMPLETE' ||
+        reportEvidence.some(({ coverage }) => coverage !== 'COMPLETE');
       completedWithGaps ||= batchHasGaps;
       await this.store.updateBatch(batch.id, {
         status: batchHasGaps ? 'COMPLETED_WITH_GAPS' : 'COMPLETED',

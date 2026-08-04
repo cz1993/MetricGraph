@@ -25,6 +25,14 @@ export function normalizeFormula(expression: string): string {
     .toUpperCase();
 }
 
+export function isTrivialExpression(expression: string): boolean {
+  const normalized = normalizeFormula(expression);
+  if (!normalized) return true;
+  if (/^(?:BLANK\(\)|TRUE\(\)|FALSE\(\)|NULL)$/i.test(normalized)) return true;
+  if (/^"(?:[^"\\]|\\.)*"$/.test(expression.trim())) return true;
+  return /^[\d.+\-*/%(),\s]+$/.test(expression) && /\d/.test(expression);
+}
+
 function tokenSet(value: string): Set<string> {
   return new Set(value.toLowerCase().match(/[a-z0-9]+/g) ?? []);
 }
@@ -63,85 +71,128 @@ function dependencyTargets(measureId: string, dependencies: DependencyObservatio
   );
 }
 
+function candidatePairs(
+  measures: ObservedMeasure[],
+  dependencies: DependencyObservation[],
+): Array<[number, number]> {
+  const groups = new Map<string, number[]>();
+  const add = (key: string, index: number) => {
+    const values = groups.get(key) ?? [];
+    values.push(index);
+    groups.set(key, values);
+  };
+  measures.forEach((measure, index) => {
+    if (isTrivialExpression(measure.expression)) return;
+    const formula = normalizeFormula(measure.expression);
+    const name = normalizeName(measure.name);
+    add(`formula:${formula}`, index);
+    add(`name:${name}`, index);
+    const firstNameToken = name.split(' ')[0];
+    if (firstNameToken && firstNameToken.length >= 4) add(`name-prefix:${firstNameToken}`, index);
+  });
+
+  const pairKeys = new Set<string>();
+  // A representative-to-member star preserves cluster membership without emitting n² pairs for
+  // common formulas/names. Review UX groups these pairs by triage type.
+  groups.forEach((indexes) => {
+    const unique = [...new Set(indexes)].toSorted((left, right) => left - right);
+    const representative = unique[0];
+    if (representative === undefined) return;
+    unique.slice(1).forEach((index) => pairKeys.add(`${representative}:${index}`));
+  });
+
+  const indexesById = new Map(measures.map(({ id }, index) => [id, index]));
+  dependencies.forEach(({ sourceMeasureId, targetId }) => {
+    const left = indexesById.get(sourceMeasureId);
+    const right = indexesById.get(targetId);
+    if (left === undefined || right === undefined || left === right) return;
+    pairKeys.add(left < right ? `${left}:${right}` : `${right}:${left}`);
+  });
+  return [...pairKeys]
+    .map((key) => key.split(':').map(Number) as [number, number])
+    .toSorted(([leftA, rightA], [leftB, rightB]) => leftA - leftB || rightA - rightB);
+}
+
 export function reconcileMeasures(
   measures: ObservedMeasure[],
   dependencies: DependencyObservation[] = [],
 ): ReconciliationCase[] {
   const cases: ReconciliationCase[] = [];
-  for (let leftIndex = 0; leftIndex < measures.length; leftIndex += 1) {
-    for (let rightIndex = leftIndex + 1; rightIndex < measures.length; rightIndex += 1) {
-      const left = measures[leftIndex];
-      const right = measures[rightIndex];
-      if (!left || !right) continue;
-      const exactFormula = left.expression.trim() === right.expression.trim();
-      const normalizedFormula =
-        normalizeFormula(left.expression) === normalizeFormula(right.expression);
-      const exactName = left.name.trim().toLowerCase() === right.name.trim().toLowerCase();
-      const normalizedNameLeft = normalizeName(left.name);
-      const normalizedNameRight = normalizeName(right.name);
-      const nameScore = levenshteinSimilarity(normalizedNameLeft, normalizedNameRight);
-      const formulaTokenScore = jaccard(tokenSet(left.expression), tokenSet(right.expression));
-      const dependencyScore = jaccard(
-        dependencyTargets(left.id, dependencies),
-        dependencyTargets(right.id, dependencies),
-      );
+  for (const [leftIndex, rightIndex] of candidatePairs(measures, dependencies)) {
+    const left = measures[leftIndex];
+    const right = measures[rightIndex];
+    if (!left || !right) continue;
+    // Scaffold constants and blanks belong in placeholder triage. Pairwise comparison would
+    // produce a quadratic duplicate bucket without useful metric-identity evidence.
+    if (isTrivialExpression(left.expression) || isTrivialExpression(right.expression)) continue;
+    const exactFormula = left.expression.trim() === right.expression.trim();
+    const normalizedFormula =
+      normalizeFormula(left.expression) === normalizeFormula(right.expression);
+    const exactName = left.name.trim().toLowerCase() === right.name.trim().toLowerCase();
+    const normalizedNameLeft = normalizeName(left.name);
+    const normalizedNameRight = normalizeName(right.name);
+    const nameScore = levenshteinSimilarity(normalizedNameLeft, normalizedNameRight);
+    const formulaTokenScore = jaccard(tokenSet(left.expression), tokenSet(right.expression));
+    const dependencyScore = jaccard(
+      dependencyTargets(left.id, dependencies),
+      dependencyTargets(right.id, dependencies),
+    );
 
-      let type: ReconciliationType | null = null;
-      let score = 0;
-      const reasons: string[] = [];
-      if (exactFormula && !exactName) {
-        type = 'EXACT_FORMULA_DUPLICATE';
-        score = 1;
-        reasons.push('Expressions match exactly while names differ.');
-      } else if (normalizedFormula && !exactName) {
-        type = 'NORMALIZED_FORMULA_DIFFERENT_NAME';
-        score = 0.96;
-        reasons.push('Normalized expressions match while names differ.');
-      } else if (exactName && !normalizedFormula) {
-        type = 'SAME_NAME_DIFFERENT_FORMULA';
-        score = 0.94;
-        reasons.push('Names match but normalized expressions differ.');
-      } else if (
-        normalizeName(left.name) === normalizeName(right.name) &&
-        /\b(MTD|QTD|YTD|PY|YOY|VARIANCE|ROLLING)\b/i.test(`${left.name} ${right.name}`)
-      ) {
-        type = 'POTENTIAL_PROJECTION';
-        score = Math.max(0.78, nameScore);
-        reasons.push('Names share a base metric after removing projection terms.');
-      } else {
-        const combined = nameScore * 0.45 + formulaTokenScore * 0.4 + dependencyScore * 0.15;
-        if (combined >= 0.68) {
-          type = 'NEAR_DUPLICATE';
-          score = combined;
-          reasons.push(
-            `Name similarity ${nameScore.toFixed(2)}, expression similarity ${formulaTokenScore.toFixed(2)}, dependency similarity ${dependencyScore.toFixed(2)}.`,
-          );
-        } else if (dependencyTargets(right.id, dependencies).has(left.id)) {
-          type = 'LIKELY_HELPER_COMPONENT';
-          score = 0.88;
-          reasons.push(`${right.name} directly depends on ${left.name}.`);
-        } else if (dependencyTargets(left.id, dependencies).has(right.id)) {
-          type = 'LIKELY_HELPER_COMPONENT';
-          score = 0.88;
-          reasons.push(`${left.name} directly depends on ${right.name}.`);
-        }
+    let type: ReconciliationType | null = null;
+    let score = 0;
+    const reasons: string[] = [];
+    if (exactFormula && !exactName) {
+      type = 'EXACT_FORMULA_DUPLICATE';
+      score = 1;
+      reasons.push('Expressions match exactly while names differ.');
+    } else if (normalizedFormula && !exactName) {
+      type = 'NORMALIZED_FORMULA_DIFFERENT_NAME';
+      score = 0.96;
+      reasons.push('Normalized expressions match while names differ.');
+    } else if (exactName && !normalizedFormula) {
+      type = 'SAME_NAME_DIFFERENT_FORMULA';
+      score = 0.94;
+      reasons.push('Names match but normalized expressions differ.');
+    } else if (
+      normalizeName(left.name) === normalizeName(right.name) &&
+      /\b(MTD|QTD|YTD|PY|YOY|VARIANCE|ROLLING)\b/i.test(`${left.name} ${right.name}`)
+    ) {
+      type = 'POTENTIAL_PROJECTION';
+      score = Math.max(0.78, nameScore);
+      reasons.push('Names share a base metric after removing projection terms.');
+    } else {
+      const combined = nameScore * 0.45 + formulaTokenScore * 0.4 + dependencyScore * 0.15;
+      if (combined >= 0.68) {
+        type = 'NEAR_DUPLICATE';
+        score = combined;
+        reasons.push(
+          `Name similarity ${nameScore.toFixed(2)}, expression similarity ${formulaTokenScore.toFixed(2)}, dependency similarity ${dependencyScore.toFixed(2)}.`,
+        );
+      } else if (dependencyTargets(right.id, dependencies).has(left.id)) {
+        type = 'LIKELY_HELPER_COMPONENT';
+        score = 0.88;
+        reasons.push(`${right.name} directly depends on ${left.name}.`);
+      } else if (dependencyTargets(left.id, dependencies).has(right.id)) {
+        type = 'LIKELY_HELPER_COMPONENT';
+        score = 0.88;
+        reasons.push(`${left.name} directly depends on ${right.name}.`);
       }
+    }
 
-      if (type) {
-        cases.push({
-          id: `reconciliation-${left.id}-${right.id}`,
-          type,
-          leftMeasureId: left.id,
-          rightMeasureId: right.id,
-          score: Number(score.toFixed(2)),
-          reasons,
-          decision: 'PENDING',
-          decidedBy: null,
-          decidedAt: null,
-          createdAt: left.updatedAt,
-          updatedAt: left.updatedAt,
-        });
-      }
+    if (type) {
+      cases.push({
+        id: `reconciliation-${left.id}-${right.id}`,
+        type,
+        leftMeasureId: left.id,
+        rightMeasureId: right.id,
+        score: Number(score.toFixed(2)),
+        reasons,
+        decision: 'PENDING',
+        decidedBy: null,
+        decidedAt: null,
+        createdAt: left.updatedAt,
+        updatedAt: left.updatedAt,
+      });
     }
   }
   return cases.toSorted((left, right) => right.score - left.score);

@@ -10,8 +10,11 @@
     "start": "node dist/apps/worker/src/index.js"
   },
   "dependencies": {
+    "@metricgraph/classification": "*",
+    "@metricgraph/contracts": "*",
     "@metricgraph/domain": "*",
     "@metricgraph/fabric-connector": "*",
-    "@metricgraph/graph": "*"
+    "@metricgraph/graph": "*",
+    "@metricgraph/reconciliation": "*"
   }
 }

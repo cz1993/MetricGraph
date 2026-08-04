@@ -9,10 +9,15 @@ const workspaceId = '11111111-1111-4111-8111-111111111111';
 const externalWorkspaceId = '22222222-2222-4222-8222-222222222222';
 
 async function migration(): Promise<string> {
-  return readFile(
-    fileURLToPath(new URL('../../../db/migrations/0001_initial.sql', import.meta.url)),
-    'utf8',
-  );
+  const paths = [
+    '../../../db/migrations/0001_initial.sql',
+    '../../../db/migrations/0002_enterprise_evidence.sql',
+  ];
+  return (
+    await Promise.all(
+      paths.map((path) => readFile(fileURLToPath(new URL(path, import.meta.url)), 'utf8')),
+    )
+  ).join('\n');
 }
 
 function poolAdapter(database: PGlite): Pool {
@@ -89,12 +94,13 @@ describe('Postgres scan job persistence', () => {
                         formatString: '$#,0',
                       },
                     ],
+                    columns: [{ name: 'NetAmount', dataType: 'Double' }],
                   },
                 ],
               },
             ],
             reports: [
-              { id: 'report-1', name: 'Board report', datasetId: 'dataset-1' },
+              { id: 'report-1', name: 'Board report', semanticModelId: 'dataset-1' },
               {
                 id: 'report-thin',
                 name: 'Thin report',
@@ -103,16 +109,60 @@ describe('Postgres scan job persistence', () => {
               },
             ],
           },
+          {
+            id: externalWorkspaceId,
+            name: 'Shared models',
+            datasets: [{ id: 'external-model', name: 'Shared finance model', tables: [] }],
+            reports: [],
+          },
         ],
       };
-      await store.persistScanResult(claimed as ScanJob, result);
-      await store.persistScanResult(claimed as ScanJob, result);
+      const reportEvidence = [
+        {
+          workspaceId,
+          reportId: 'report-1',
+          coverage: 'COMPLETE' as const,
+          limitation: null,
+          observations: [
+            {
+              path: 'definition/pages/Summary/visuals/card/visual.json.query.0',
+              entity: 'Measures',
+              field: 'Net revenue',
+              fieldKind: 'MEASURE' as const,
+              measure: 'Net revenue',
+              role: 'Values',
+              pageSourceId: 'Summary',
+              visualSourceId: 'card',
+            },
+            {
+              path: 'definition/pages/Summary/visuals/card/visual.json.query.1',
+              entity: 'Measures',
+              field: 'NetAmount',
+              fieldKind: 'DIMENSION' as const,
+              column: 'NetAmount',
+              role: 'Category',
+              pageSourceId: 'Summary',
+              visualSourceId: 'card',
+            },
+          ],
+        },
+      ];
+      await store.persistScanResult(claimed as ScanJob, result, reportEvidence);
+      await store.persistScanResult(claimed as ScanJob, result, reportEvidence);
 
       const counts = await database.query<{
         workspaces: number;
         models: number;
         measures: number;
+        dimensions: number;
         reports: number;
+        linkedReports: number;
+        usages: number;
+        dimensionUsages: number;
+        dependencies: number;
+        classifications: number;
+        graphNodes: number;
+        graphEdges: number;
         boundaries: number;
         snapshots: number;
         coverage: number;
@@ -120,18 +170,34 @@ describe('Postgres scan job persistence', () => {
           (SELECT count(*)::int FROM fabric_workspaces) AS workspaces,
           (SELECT count(*)::int FROM semantic_models) AS models,
           (SELECT count(*)::int FROM observed_measures) AS measures,
+          (SELECT count(*)::int FROM observed_dimensions) AS dimensions,
           (SELECT count(*)::int FROM reports) AS reports,
+          (SELECT count(*)::int FROM reports WHERE semantic_model_id IS NOT NULL) AS "linkedReports",
+          (SELECT count(*)::int FROM usage_observations) AS usages,
+          (SELECT count(*)::int FROM dimension_usage_observations) AS "dimensionUsages",
+          (SELECT count(*)::int FROM dependency_observations) AS dependencies,
+          (SELECT count(*)::int FROM classification_results) AS classifications,
+          (SELECT count(*)::int FROM graph_nodes) AS "graphNodes",
+          (SELECT count(*)::int FROM graph_edges) AS "graphEdges",
           (SELECT count(*)::int FROM external_evidence_boundaries) AS boundaries,
           (SELECT count(*)::int FROM scan_snapshots) AS snapshots,
           (SELECT count(*)::int FROM coverage_observations) AS coverage`);
       expect(counts.rows[0]).toEqual({
-        workspaces: 1,
-        models: 1,
+        workspaces: 2,
+        models: 2,
         measures: 1,
+        dimensions: 1,
         reports: 2,
+        linkedReports: 2,
+        usages: 1,
+        dimensionUsages: 1,
+        dependencies: 1,
+        classifications: 1,
+        graphNodes: 6,
+        graphEdges: 7,
         boundaries: 1,
         snapshots: 1,
-        coverage: 1,
+        coverage: 2,
       });
     } finally {
       await database.close();

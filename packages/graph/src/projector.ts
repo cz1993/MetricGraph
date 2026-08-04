@@ -1,5 +1,7 @@
 import type {
   ContextSlice,
+  DependencyObservation,
+  FabricWorkspace,
   GraphEdge,
   GraphNode,
   ImplementationBinding,
@@ -13,10 +15,23 @@ import type {
   ReconciliationCase,
   Report,
   SandboxMetric,
+  SemanticModel,
   UsageObservation,
 } from '@metricgraph/contracts';
 
+export interface DimensionUsageProjection {
+  id: string;
+  dimensionId: string;
+  reportId: string;
+  visualRole: string;
+  provenance: Provenance;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface RegistryProjectionInput {
+  workspaces?: FabricWorkspace[];
+  semanticModels?: SemanticModel[];
   kpiConcepts: KPIConcept[];
   contractVersions: KPIContractVersion[];
   projections: KPIProjection[];
@@ -26,6 +41,8 @@ export interface RegistryProjectionInput {
   observedDimensions: ObservedDimension[];
   reports: Report[];
   usageObservations: UsageObservation[];
+  dimensionUsageObservations?: DimensionUsageProjection[];
+  dependencies?: DependencyObservation[];
   implementationBindings: ImplementationBinding[];
   reconciliationCases: ReconciliationCase[];
   sandboxMetrics: SandboxMetric[];
@@ -91,7 +108,23 @@ export function projectRegistryGraph(
   input: RegistryProjectionInput,
   checkpoint: number,
 ): { nodes: GraphNode[]; edges: GraphEdge[] } {
+  const workspaceRecordIds = new Map(
+    (input.workspaces ?? []).map((workspace) => [workspace.workspaceId, workspace.id]),
+  );
+  const semanticModelIds = new Set((input.semanticModels ?? []).map(({ id }) => id));
   const nodes = [
+    ...(input.workspaces ?? []).map((item) =>
+      node('FabricWorkspace', item, item.displayName, { state: item.state }, checkpoint),
+    ),
+    ...(input.semanticModels ?? []).map((item) =>
+      node(
+        'SemanticModel',
+        item,
+        item.name,
+        { endorsement: item.endorsement, coverage: item.provenance.coverageState },
+        checkpoint,
+      ),
+    ),
     ...input.kpiConcepts.map((item) =>
       node(
         'KPIConcept',
@@ -180,6 +213,53 @@ export function projectRegistryGraph(
     });
   };
 
+  (input.semanticModels ?? []).forEach((item) =>
+    add(
+      'SemanticModel',
+      item.id,
+      'FabricWorkspace',
+      workspaceRecordIds.get(item.workspaceId) ?? item.workspaceId,
+      'IN_WORKSPACE',
+      item,
+      item.provenance,
+    ),
+  );
+  input.observedMeasures.forEach((item) =>
+    add(
+      'ObservedMeasure',
+      item.id,
+      'SemanticModel',
+      item.semanticModelId,
+      'DEFINED_IN',
+      item,
+      item.provenance,
+    ),
+  );
+  input.observedDimensions.forEach((item) =>
+    add(
+      'ObservedDimension',
+      item.id,
+      'SemanticModel',
+      item.semanticModelId,
+      'DEFINED_IN',
+      item,
+      item.provenance,
+    ),
+  );
+  input.reports.forEach((item) => {
+    if (item.semanticModelId && semanticModelIds.has(item.semanticModelId)) {
+      add(
+        'Report',
+        item.id,
+        'SemanticModel',
+        item.semanticModelId,
+        'BINDS_TO',
+        item,
+        item.provenance,
+      );
+    }
+  });
+
   input.contractVersions.forEach((item) =>
     add('KPIContractVersion', item.id, 'KPIConcept', item.kpiConceptId, 'HAS_VERSION', item),
   );
@@ -222,6 +302,31 @@ export function projectRegistryGraph(
       },
     ),
   );
+  (input.dimensionUsageObservations ?? []).forEach((item) =>
+    add(
+      'Report',
+      item.reportId,
+      'ObservedDimension',
+      item.dimensionId,
+      'SLICES_BY',
+      item,
+      item.provenance,
+      { visualRole: item.visualRole },
+    ),
+  );
+  (input.dependencies ?? []).forEach((item) => {
+    if (!['MEASURE', 'DIMENSION'].includes(item.targetType)) return;
+    add(
+      'ObservedMeasure',
+      item.sourceMeasureId,
+      item.targetType === 'MEASURE' ? 'ObservedMeasure' : 'ObservedDimension',
+      item.targetId,
+      'DEPENDS_ON',
+      item,
+      item.provenance,
+      { relationship: item.relationship },
+    );
+  });
   input.reconciliationCases.forEach((item) =>
     add(
       'ObservedMeasure',

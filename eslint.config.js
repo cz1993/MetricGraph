@@ -8,6 +8,8 @@ export default tseslint.config(
       '**/dist/**',
       '**/coverage/**',
       '**/node_modules/**',
+      '**/playwright-report/**',
+      '**/test-results/**',
       'docs/prototypes/**',
       'eslint.config.js',
     ],

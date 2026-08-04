@@ -19,6 +19,7 @@ import {
 import { Pool } from 'pg';
 import { registerAuthentication, requireRole } from './auth.js';
 import { ApplicationState } from './state.js';
+import { PostgresRuntimeRepository } from './runtime-repository.js';
 
 const lensEdges: Record<string, string[]> = {
   BUSINESS: ['HAS_VERSION', 'VARIANT_OF', 'PROJECTS', 'SCOPED_TO', 'OWNED_BY'],
@@ -38,6 +39,7 @@ export async function createApp(providedState?: ApplicationState) {
     new ApplicationState(
       databasePool ? new PostgresRegistryRepository(databasePool) : undefined,
       databasePool ? 'worker' : 'inline-demo',
+      databasePool ? new PostgresRuntimeRepository(databasePool) : null,
     );
   const app = Fastify({
     logger: {
@@ -105,6 +107,7 @@ export async function createApp(providedState?: ApplicationState) {
   app.get('/api/v1/session', async (request) => ({ actor: request.actor }));
 
   app.get('/api/v1/overview', async () => {
+    if (state.runtime) return state.runtime.overview();
     const gaps = state.estate.coverageObservations.filter(
       ({ visualUsage }) => visualUsage !== 'COMPLETE',
     );
@@ -114,6 +117,9 @@ export async function createApp(providedState?: ApplicationState) {
         semanticModels: state.estate.semanticModels.length,
         reports: state.estate.reports.length,
         measures: state.estate.observedMeasures.length,
+        dimensions: state.estate.observedDimensions.length,
+        orphanedReports: state.estate.reports.filter(({ semanticModelId }) => !semanticModelId)
+          .length,
         kpis: state.estate.kpiConcepts.length,
       },
       attention: {
@@ -121,6 +127,9 @@ export async function createApp(providedState?: ApplicationState) {
           .length,
         conflicts: state.reconciliationCases.filter(
           ({ type }) => type === 'SAME_NAME_DIFFERENT_FORMULA',
+        ).length,
+        placeholders: state.estate.observedMeasures.filter(({ expression }) =>
+          ['0', 'BLANK()'].includes(expression.trim().toUpperCase()),
         ).length,
         expiringSandbox: state.estate.sandboxMetrics.filter((metric) =>
           ['EXPIRING', 'EXPIRED'].includes(sandboxState(metric, '2026-08-04T05:00:00.000Z')),
@@ -133,16 +142,30 @@ export async function createApp(providedState?: ApplicationState) {
         visualUsage:
           state.estate.reports.filter(({ provenance }) => provenance.coverageState === 'COMPLETE')
             .length / state.estate.reports.length,
-        dependency: 0.94,
+        dependency:
+          state.estate.coverageObservations.length > 0
+            ? state.estate.coverageObservations.reduce(
+                (sum, { dependency }) =>
+                  sum + (dependency === 'COMPLETE' ? 1 : dependency === 'PARTIAL' ? 0.5 : 0),
+                0,
+              ) / state.estate.coverageObservations.length
+            : 0,
         limitations: gaps.map(({ restrictionReason }) => restrictionReason).filter(Boolean),
       },
       recentActivity: (await state.repository.listAuditEvents()).slice(-6).reverse(),
     };
   });
 
-  app.get('/api/v1/kpis', async () => ({ items: state.estate.kpiConcepts }));
+  app.get('/api/v1/kpis', async () => ({
+    items: state.runtime ? await state.runtime.listKpis() : state.estate.kpiConcepts,
+  }));
 
   app.get<{ Params: { id: string } }>('/api/v1/kpis/:id', async (request, reply) => {
+    if (state.runtime) {
+      const record = await state.runtime.kpiRecord(request.params.id);
+      if (!record) return reply.code(404).send({ error: 'NOT_FOUND', message: 'KPI not found.' });
+      return record;
+    }
     const concept = state.estate.kpiConcepts.find(({ id }) => id === request.params.id);
     if (!concept) return reply.code(404).send({ error: 'NOT_FOUND', message: 'KPI not found.' });
     const versions = state.estate.contractVersions.filter(
@@ -190,21 +213,85 @@ export async function createApp(providedState?: ApplicationState) {
     };
   });
 
-  app.get('/api/v1/measures', async () => ({
-    items: state.estate.observedMeasures.map((measure) => ({
-      ...measure,
-      classification:
-        state.classifications.find(({ measureId }) => measureId === measure.id) ?? null,
-    })),
-  }));
+  app.get<{ Querystring: Record<string, string | undefined> }>(
+    '/api/v1/measures',
+    async (request) => {
+      if (state.runtime) {
+        return state.runtime.listMeasures({
+          page: Number(request.query.page ?? 1),
+          pageSize: Number(request.query.pageSize ?? 25),
+          ...(request.query.q ? { q: request.query.q } : {}),
+          ...(request.query.classification ? { classification: request.query.classification } : {}),
+          ...(request.query.modelId ? { modelId: request.query.modelId } : {}),
+        });
+      }
+      return {
+        items: state.estate.observedMeasures.map((measure) => ({
+          ...measure,
+          classification:
+            state.classifications.find(({ measureId }) => measureId === measure.id) ?? null,
+          modelName:
+            state.estate.semanticModels.find(({ id }) => id === measure.semanticModelId)?.name ??
+            measure.semanticModelId,
+          workspaceName: (() => {
+            const model = state.estate.semanticModels.find(
+              ({ id }) => id === measure.semanticModelId,
+            );
+            return (
+              state.estate.workspaces.find(({ workspaceId }) => workspaceId === model?.workspaceId)
+                ?.displayName ?? 'Unknown workspace'
+            );
+          })(),
+          usageCount: state.estate.usageObservations.filter(
+            ({ measureId }) => measureId === measure.id,
+          ).length,
+          reportCount: new Set(
+            state.estate.usageObservations
+              .filter(({ measureId }) => measureId === measure.id)
+              .map(({ reportId }) => reportId),
+          ).size,
+        })),
+        page: 1,
+        pageSize: state.estate.observedMeasures.length,
+        total: state.estate.observedMeasures.length,
+        totalPages: 1,
+      };
+    },
+  );
 
-  app.get('/api/v1/review-cases', async () => ({
-    items: state.reconciliationCases.map((reviewCase) => ({
-      ...reviewCase,
-      left: state.estate.observedMeasures.find(({ id }) => id === reviewCase.leftMeasureId),
-      right: state.estate.observedMeasures.find(({ id }) => id === reviewCase.rightMeasureId),
-    })),
-  }));
+  app.get<{ Querystring: Record<string, string | undefined> }>(
+    '/api/v1/review-cases',
+    async (request) => {
+      const triage = ['CONFLICTING', 'DUPLICATE', 'PLACEHOLDER'].includes(
+        request.query.triage ?? '',
+      )
+        ? (request.query.triage as 'CONFLICTING' | 'DUPLICATE' | 'PLACEHOLDER')
+        : undefined;
+      if (state.runtime) {
+        return state.runtime.listReviewCases({
+          page: Number(request.query.page ?? 1),
+          pageSize: Number(request.query.pageSize ?? 25),
+          ...(triage ? { triage } : {}),
+        });
+      }
+      const items = state.reconciliationCases
+        .map((reviewCase) => ({
+          ...reviewCase,
+          triageType:
+            reviewCase.type === 'SAME_NAME_DIFFERENT_FORMULA' ? 'CONFLICTING' : 'DUPLICATE',
+          left: state.estate.observedMeasures.find(({ id }) => id === reviewCase.leftMeasureId),
+          right: state.estate.observedMeasures.find(({ id }) => id === reviewCase.rightMeasureId),
+        }))
+        .filter(({ triageType }) => !triage || triageType === triage);
+      return {
+        items,
+        page: 1,
+        pageSize: items.length,
+        total: items.length,
+        totalPages: 1,
+      };
+    },
+  );
 
   app.post<{ Params: { id: string }; Body: unknown }>(
     '/api/v1/review-cases/:id/decision',
@@ -213,11 +300,40 @@ export async function createApp(providedState?: ApplicationState) {
       const parsed = approvalInputSchema.safeParse(request.body);
       if (!parsed.success)
         return reply.code(400).send({ error: 'INVALID_INPUT', details: parsed.error.issues });
+      if (state.runtime) {
+        const decision =
+          parsed.data.decision === 'APPROVED'
+            ? 'EXACT_IMPLEMENTATION'
+            : parsed.data.decision === 'REJECTED'
+              ? 'UNRELATED'
+              : 'PENDING';
+        const updated = await state.runtime.decideReviewCase(
+          request.params.id,
+          decision,
+          request.actor.id,
+          parsed.data.reason,
+        );
+        if (!updated)
+          return reply.code(404).send({
+            error: 'NOT_FOUND',
+            message: 'Pending reconciliation case not found.',
+          });
+        return {
+          item: {
+            id: request.params.id,
+            decision: request.params.id.startsWith('placeholder:') ? 'ACKNOWLEDGED' : decision,
+          },
+        };
+      }
       const reviewCase = state.reconciliationCases.find(({ id }) => id === request.params.id);
       if (!reviewCase)
         return reply.code(404).send({ error: 'NOT_FOUND', message: 'Review case not found.' });
       reviewCase.decision =
-        parsed.data.decision === 'APPROVED' ? 'EXACT_IMPLEMENTATION' : 'PENDING';
+        parsed.data.decision === 'APPROVED'
+          ? 'EXACT_IMPLEMENTATION'
+          : parsed.data.decision === 'REJECTED'
+            ? 'UNRELATED'
+            : 'PENDING';
       reviewCase.decidedBy = request.actor.id;
       reviewCase.decidedAt = new Date().toISOString();
       reviewCase.updatedAt = reviewCase.decidedAt;
@@ -294,45 +410,48 @@ export async function createApp(providedState?: ApplicationState) {
     );
   }
 
-  app.get('/api/v1/governance-health', async () => ({
-    scores: [
-      {
-        key: 'definitionCompleteness',
-        label: 'Definition completeness',
-        numerator: 2,
-        denominator: 3,
-        score: 67,
-      },
-      {
-        key: 'ownershipCoverage',
-        label: 'Ownership coverage',
-        numerator: 3,
-        denominator: 3,
-        score: 100,
-      },
-      {
-        key: 'mappingCoverage',
-        label: 'Approved mapping coverage',
-        numerator: 15,
-        denominator: 22,
-        score: 68,
-      },
-      {
-        key: 'visualEvidence',
-        label: 'Visual evidence coverage',
-        numerator: 8,
-        denominator: 9,
-        score: 89,
-      },
-      {
-        key: 'sandboxCompliance',
-        label: 'Sandbox expiry compliance',
-        numerator: 1,
-        denominator: 2,
-        score: 50,
-      },
-    ],
-  }));
+  app.get('/api/v1/governance-health', async () => {
+    if (state.runtime) return state.runtime.governance();
+    return {
+      scores: [
+        {
+          key: 'definitionCompleteness',
+          label: 'Definition completeness',
+          numerator: 2,
+          denominator: 3,
+          score: 67,
+        },
+        {
+          key: 'ownershipCoverage',
+          label: 'Ownership coverage',
+          numerator: 3,
+          denominator: 3,
+          score: 100,
+        },
+        {
+          key: 'mappingCoverage',
+          label: 'Approved mapping coverage',
+          numerator: 15,
+          denominator: 22,
+          score: 68,
+        },
+        {
+          key: 'visualEvidence',
+          label: 'Visual evidence coverage',
+          numerator: 8,
+          denominator: 9,
+          score: 89,
+        },
+        {
+          key: 'sandboxCompliance',
+          label: 'Sandbox expiry compliance',
+          numerator: 1,
+          denominator: 2,
+          score: 50,
+        },
+      ],
+    };
+  });
 
   app.get('/api/v1/connections/capabilities', async () => ({
     provider: state.fabric.mode,
@@ -434,10 +553,27 @@ export async function createApp(providedState?: ApplicationState) {
       });
       if (!parsed.success)
         return reply.code(400).send({ error: 'INVALID_INPUT', details: parsed.error.issues });
+      if (state.runtime) {
+        const view = await state.runtime.graph({
+          focusNodeId: parsed.data.focusNodeId,
+          lens: parsed.data.lens,
+          depth: parsed.data.depth,
+          direction: parsed.data.direction,
+          limit: parsed.data.limit,
+        });
+        if (!view)
+          return reply.code(404).send({ error: 'NOT_FOUND', message: 'Graph node not found.' });
+        return view;
+      }
       const edgeTypes = lensEdges[parsed.data.lens];
+      const resolvedFocusId =
+        state.estate.graphNodes.find(
+          ({ id, sourceRecordId }) =>
+            id === parsed.data.focusNodeId || sourceRecordId === parsed.data.focusNodeId,
+        )?.id ?? parsed.data.focusNodeId;
       const view = boundedNeighborhood(
         { nodes: state.estate.graphNodes, edges: state.estate.graphEdges },
-        parsed.data.focusNodeId,
+        resolvedFocusId,
         {
           depth: parsed.data.depth,
           direction: parsed.data.direction,
@@ -449,12 +585,60 @@ export async function createApp(providedState?: ApplicationState) {
       if (firstReport) {
         const path = shortestExplanationPath(
           { nodes: state.estate.graphNodes, edges: state.estate.graphEdges },
-          parsed.data.focusNodeId,
+          resolvedFocusId,
           firstReport.id,
         );
         if (path) view.explanationPaths.push(path);
       }
       return view;
+    },
+  );
+
+  app.get<{ Querystring: Record<string, string | undefined> }>(
+    '/api/v1/matrix',
+    async (request) => {
+      if (state.runtime) return state.runtime.matrix(Number(request.query.limit ?? 250));
+      return { cells: [], coverageState: 'SYNTHETIC_MATRIX_NOT_CONFIGURED' };
+    },
+  );
+
+  app.get<{ Querystring: Record<string, string | undefined> }>(
+    '/api/v1/search',
+    async (request) => {
+      const query = request.query.q ?? '';
+      if (state.runtime) return state.runtime.search(query, Number(request.query.limit ?? 20));
+      const normalized = query.trim().toLocaleLowerCase();
+      return {
+        items: normalized
+          ? [
+              ...state.estate.kpiConcepts.map((item) => ({
+                id: item.id,
+                label: item.name,
+                kind: 'KPI',
+                href: `/catalog/${item.id}`,
+                context: item.domain,
+              })),
+              ...state.estate.observedMeasures.map((item) => ({
+                id: item.id,
+                label: item.name,
+                kind: 'MEASURE',
+                href: `/measures?focus=${item.id}`,
+                context: item.tableName,
+              })),
+              ...state.estate.reports.map((item) => ({
+                id: item.id,
+                label: item.name,
+                kind: 'REPORT',
+                href: `/graph?focus=${item.id}`,
+                context: item.format ?? 'Report',
+              })),
+            ]
+              .filter(({ label, context }) =>
+                `${label} ${context}`.toLocaleLowerCase().includes(normalized),
+              )
+              .slice(0, 20)
+          : [],
+      };
     },
   );
 

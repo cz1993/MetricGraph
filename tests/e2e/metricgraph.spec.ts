@@ -48,6 +48,39 @@ test('review decisions and sandbox promotion remain explicit human actions', asy
   ).toBeVisible();
 });
 
+test('measure evidence, matrix coverage, typed triage, and global search are operable', async ({
+  page,
+}) => {
+  await page.goto('/measures');
+  await expect(page.getByRole('heading', { name: 'Measures', level: 1 })).toBeVisible();
+  await expect(page.getByRole('cell', { name: /CANONICAL KPI CANDIDATE/ }).first()).toBeVisible();
+  await page.getByPlaceholder('Search measure, table, or semantic model').fill('Net Revenue');
+  await page.getByPlaceholder('Search measure, table, or semantic model').press('Enter');
+  await expect(page.getByRole('cell', { name: /Net Revenue/ }).first()).toBeVisible();
+  const accessibility = await new AxeBuilder({ page }).analyze();
+  expect(
+    accessibility.violations.filter(({ impact }) => impact === 'critical' || impact === 'serious'),
+  ).toEqual([]);
+  await page.screenshot({ path: 'output/playwright/measures-inventory.png', fullPage: true });
+  await page.getByRole('button', { name: 'Usage matrix' }).click();
+  await expect(page.getByText('No measure–dimension co-usage observed')).toBeVisible();
+
+  await page.goto('/reviews');
+  await expect(page.getByRole('tab', { name: 'conflicting' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await page.getByRole('tab', { name: 'duplicate' }).click();
+  await expect(page.getByText(/duplicate cases/)).toBeVisible();
+
+  await page.getByLabel('Search MetricGraph').fill('Executive Scorecard');
+  await page.getByLabel('Search MetricGraph').press('Enter');
+  await expect(
+    page.getByRole('heading', { name: /Results for “Executive Scorecard”/ }),
+  ).toBeVisible();
+  await expect(page.getByRole('link', { name: /Executive Scorecard/ })).toContainText('REPORT');
+});
+
 test('graph preserves the same task in 2D, 3D, and relationship table modes', async ({ page }) => {
   await page.goto('/graph');
   await expect(

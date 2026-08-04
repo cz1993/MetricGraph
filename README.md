@@ -24,7 +24,7 @@ npm run db:migrate
 METRICGRAPH_DEMO_MODE=false npm run dev
 ```
 
-Demo mode intentionally uses the in-memory registry. With demo mode disabled and `DATABASE_URL` set, the API and worker share the PostgreSQL registry; the worker leases resumable 100-workspace batches and idempotently persists snapshots, workspace/model/report/measure inventory, coverage, and bounded external-model evidence. Docker was not available in the implementation environment, so the Compose runtime itself remains operator-verification pending. The same SQL migrations and repository paths were exercised with PGlite in automated integration tests.
+Demo mode intentionally uses the in-memory registry. With demo mode disabled and `DATABASE_URL` set, the API and worker share the PostgreSQL registry; the worker leases resumable 100-workspace batches and idempotently persists snapshots, workspace/model/report/measure/dimension inventory, dependency evidence, optional report visual-field usage, classifications, review cases, coverage, and the rebuildable graph projection. Docker was not available in the implementation environment, so the Compose runtime itself remains operator-verification pending. The same SQL migrations, upgrade path, worker writes, and runtime reads are exercised with PGlite in automated integration tests. See [Enterprise validation remediation](docs/implementation/ENTERPRISE_VALIDATION_REMEDIATION.md) for the post-deployment corrections and verification boundary.
 
 ## What is implemented
 

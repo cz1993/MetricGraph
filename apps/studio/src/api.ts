@@ -8,7 +8,6 @@ import type {
   KPIVariant,
   ImplementationBinding,
   ObservedMeasure,
-  ReconciliationCase,
   SandboxMetric,
   ScanJob,
   ScopePreflight,
@@ -44,10 +43,13 @@ export interface OverviewData {
     reports: number;
     measures: number;
     kpis: number;
+    dimensions?: number;
+    orphanedReports?: number;
   };
   attention: {
     pendingReviews: number;
     conflicts: number;
+    placeholders?: number;
     expiringSandbox: number;
     coverageGaps: number;
   };
@@ -78,13 +80,56 @@ export interface KPIRecordData {
   activeResolution: unknown;
 }
 
-export interface ReviewCaseView extends ReconciliationCase {
-  left?: ObservedMeasure;
-  right?: ObservedMeasure;
+export interface ReviewCaseView {
+  id: string;
+  type: string;
+  triageType: 'CONFLICTING' | 'DUPLICATE' | 'PLACEHOLDER';
+  leftMeasureId: string;
+  rightMeasureId: string | null;
+  score: number;
+  reasons: string[];
+  decision: string;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  left: ObservedMeasure | null;
+  right: ObservedMeasure | null;
 }
 
 export interface MeasureView extends ObservedMeasure {
   classification: ClassificationResult | null;
+  modelName?: string;
+  workspaceName?: string;
+  usageCount?: number;
+  reportCount?: number;
+  inboundDependencyCount?: number;
+  outboundDependencyCount?: number;
+}
+
+export interface Paginated<T> {
+  items: T[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface MatrixCell {
+  measureId: string;
+  measureName: string;
+  dimensionId: string;
+  dimensionName: string;
+  reportCount: number;
+  visualCount: number;
+}
+
+export interface SearchResult {
+  id: string;
+  label: string;
+  kind: 'KPI' | 'MEASURE' | 'REPORT';
+  href: string;
+  context: string;
 }
 
 export interface SandboxView extends SandboxMetric {
@@ -109,11 +154,38 @@ export interface CapabilityView {
 export type ResolutionView = ResolvedWorkspace;
 
 export const queries = {
+  session: () =>
+    api<{ actor: { id: string; roles: string[]; authenticationMode: string } }>('/api/v1/session'),
   overview: () => api<OverviewData>('/api/v1/overview'),
   kpis: () => api<{ items: KPIConcept[] }>('/api/v1/kpis'),
   kpi: (id: string) => api<KPIRecordData>(`/api/v1/kpis/${id}`),
-  measures: () => api<{ items: MeasureView[] }>('/api/v1/measures'),
-  reviews: () => api<{ items: ReviewCaseView[] }>('/api/v1/review-cases'),
+  measures: (
+    input: { page?: number; pageSize?: number; q?: string; classification?: string } = {},
+  ) =>
+    api<Paginated<MeasureView>>(
+      `/api/v1/measures?${new URLSearchParams(
+        Object.entries(input).flatMap(([key, value]) =>
+          value === undefined || value === '' ? [] : [[key, String(value)]],
+        ),
+      ).toString()}`,
+    ),
+  reviews: (
+    input: {
+      page?: number;
+      pageSize?: number;
+      triage?: ReviewCaseView['triageType'];
+    } = {},
+  ) =>
+    api<Paginated<ReviewCaseView>>(
+      `/api/v1/review-cases?${new URLSearchParams(
+        Object.entries(input).flatMap(([key, value]) =>
+          value === undefined ? [] : [[key, String(value)]],
+        ),
+      ).toString()}`,
+    ),
+  matrix: () => api<{ cells: MatrixCell[]; coverageState: string }>('/api/v1/matrix'),
+  search: (q: string) =>
+    api<{ items: SearchResult[] }>(`/api/v1/search?q=${encodeURIComponent(q)}`),
   sandbox: () => api<{ items: SandboxView[] }>('/api/v1/sandbox'),
   governance: () => api<{ scores: GovernanceScore[] }>('/api/v1/governance-health'),
   capabilities: () =>
@@ -121,8 +193,15 @@ export const queries = {
       '/api/v1/connections/capabilities',
     ),
   scopes: () => api<{ items: WorkspaceScope[] }>('/api/v1/scopes'),
-  graph: (focus: string, lens: string, depth: number) =>
-    api<GraphViewModel>(`/api/v1/graph/${focus}?lens=${lens}&depth=${depth}&limit=120`),
+  graph: (
+    focus: string,
+    lens: string,
+    depth: number,
+    direction: 'UPSTREAM' | 'DOWNSTREAM' | 'BOTH' = 'BOTH',
+  ) =>
+    api<GraphViewModel>(
+      `/api/v1/graph/${encodeURIComponent(focus)}?lens=${lens}&depth=${depth}&direction=${direction}&limit=120`,
+    ),
   resolve: (names: string[]) =>
     api<{ items: ResolutionView[] }>('/api/v1/connections/fabric/resolve', {
       method: 'POST',
@@ -147,13 +226,13 @@ export const queries = {
   startScan: (scopeId: string) =>
     api<{ item: ScanJob }>(`/api/v1/scopes/${scopeId}/scans`, { method: 'POST' }),
   scan: (jobId: string) => api<{ item: ScanJob }>(`/api/v1/scans/${jobId}`),
-  decideReview: (id: string, reason: string) =>
-    api<{ item: ReconciliationCase }>(`/api/v1/review-cases/${id}/decision`, {
+  decideReview: (id: string, reason: string, decision: 'APPROVED' | 'REJECTED' = 'APPROVED') =>
+    api<{ item: { id: string; decision: string } }>(`/api/v1/review-cases/${id}/decision`, {
       method: 'POST',
       body: JSON.stringify({
         subjectType: 'RECONCILIATION_CASE',
         subjectId: id,
-        decision: 'APPROVED',
+        decision,
         reason,
         evidenceLinks: [],
       }),

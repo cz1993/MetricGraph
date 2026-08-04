@@ -1,5 +1,19 @@
 import { PGlite } from '@electric-sql/pglite';
-import { readMigration } from './migrate.js';
+import type { Pool } from 'pg';
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { readMigration, runMigrations } from './migrate.js';
+
+function poolAdapter(database: PGlite): Pool {
+  const query = (async (text: string, values?: unknown[]) => {
+    if (text.trimStart().startsWith('BEGIN;')) {
+      await database.exec(text);
+      return { rows: [], rowCount: 0 };
+    }
+    return database.query(text, values);
+  }) as Pool['query'];
+  return { query } as unknown as Pool;
+}
 
 describe('MetricGraph database migration', () => {
   it('migrates up with every required table and rolls back cleanly', async () => {
@@ -27,6 +41,8 @@ describe('MetricGraph database migration', () => {
         'observed_measures',
         'observed_dimensions',
         'usage_observations',
+        'dimension_usage_observations',
+        'placeholder_triage_decisions',
         'dependency_observations',
         'classification_results',
         'reconciliation_cases',
@@ -51,4 +67,26 @@ describe('MetricGraph database migration', () => {
     expect(after.rows).toHaveLength(0);
     await database.close();
   }, 30_000);
+
+  it('upgrades an existing initial registry without replaying the initial migration', async () => {
+    const database = new PGlite();
+    try {
+      await database.exec(
+        await readFile(resolve(process.cwd(), 'db/migrations/0001_initial.sql'), 'utf8'),
+      );
+      await expect(runMigrations(poolAdapter(database), 'up')).resolves.toEqual([
+        '0002_enterprise_evidence',
+      ]);
+      await expect(runMigrations(poolAdapter(database), 'up')).resolves.toEqual([]);
+      const result = await database.query<{ version: string }>(
+        'SELECT version FROM schema_migrations ORDER BY version',
+      );
+      expect(result.rows.map(({ version }) => version)).toEqual([
+        '0001_initial',
+        '0002_enterprise_evidence',
+      ]);
+    } finally {
+      await database.close();
+    }
+  });
 });
