@@ -23,9 +23,9 @@ The Fabric workspace-scope onboarding concept is shown below. It is part of the 
 
 The graph is a signature capability. It is not the entire application and should not be the default landing experience for every user.
 
-## 3. Reference assessment: codebase-memory-mcp
+## 3. Reference assessment: 3d-force-graph
 
-The graph UI in `DeusData/codebase-memory-mcp` is a useful reference because it demonstrates several interaction patterns that map well to MetricGraph:
+Vasturiano's `3d-force-graph` is the reference because it provides the force simulation, Three.js/WebGL renderer, and interaction primitives MetricGraph needs:
 
 - an immersive node-and-edge canvas;
 - clear filtering by node and relationship type;
@@ -34,10 +34,10 @@ The graph UI in `DeusData/codebase-memory-mcp` is a useful reference because it 
 - dimming of unrelated nodes;
 - labels, hover feedback, and a selected-node inspector;
 - inbound and outbound relationship navigation;
-- resizable support panels;
-- density and rendering controls for large graphs.
+- node dragging and orbit controls;
+- fit-to-view, directional arrows, and active-link particles.
 
-The reference implementation uses React, Three.js, React Three Fiber, Orbit Controls, and post-processing effects. It is MIT licensed. MetricGraph may use the project as an architectural and interaction reference, and may use the same open-source libraries. MetricGraph should be designed and implemented independently rather than visually cloning the application or adopting code-oriented concepts that do not serve business users.
+The library uses Three.js/WebGL and a 3D force engine, exposes TypeScript definitions, and is MIT licensed. MetricGraph uses it as the runtime renderer while keeping the business-specific model, colors, workspace grouping, inspector, keyboard node finder, and accessibility behavior in the application layer.
 
 ### 3.1 Adopt
 
@@ -58,7 +58,7 @@ The following patterns need substantial adaptation for MetricGraph:
 - Generic graph filters become task-oriented **lenses** such as Business Map, Dependencies, Usage & Impact, Reconciliation, and Sandbox.
 - A code-centric details panel becomes a plain-language KPI explanation with owner, status, definition, business scope, observed use, implementation health, and evidence provenance.
 - Freeform whole-estate exploration becomes a bounded neighborhood centered on a KPI family, review case, report, or change request.
-- The graph receives a synchronized list/table representation so users can inspect the same relationships without navigating a 3D space.
+- The graph includes a synchronized keyboard node finder and selected-item inspector so users can inspect entities without navigating 3D space.
 - Layouts are cached and deterministic enough to support recognition across sessions. Nodes should not randomly move every time the page opens.
 
 ### 3.3 Reject
@@ -381,7 +381,7 @@ The default layout is:
 │ Lenses and graph controls                                            │
 ├───────────────────────────────────────────────────┬───────────────────┤
 │                                                   │                   │
-│ Focused 2D/3D relationship canvas                 │ Selected-item     │
+│ Focused 3D force-directed relationship canvas     │ Selected-item     │
 │                                                   │ inspector         │
 │                                                   │                   │
 ├───────────────────────────────────────────────────┴───────────────────┤
@@ -566,15 +566,11 @@ Search can focus a known node. A command palette supports actions such as:
 - Create review case
 - Create sandbox scenario
 
-### 2D/3D mode
+### Single 3D force-directed mode
 
-The same graph state can be rendered in:
+The Graph Explorer uses one 3D force-directed renderer. It does not expose a 2D or table mode switch. Selection, filters, scope, effective date, and expanded neighborhood remain stable while users orbit, zoom, drag, fit, or focus the graph.
 
-- **2D map** — default for accessibility, comparison, and predictable navigation;
-- **3D map** — optional immersive exploration and presentation;
-- **relationship table** — complete keyboard and screen-reader alternative.
-
-Switching modes preserves selection, filters, scope, effective date, and expanded neighborhood. The 2D renderer is a true orthographic map and must not inherit or distort the layout with the last 3D orbit.
+A synchronized keyboard node finder provides deterministic access to every rendered entity. Selecting an item through that control focuses the camera and updates the same inspector used by pointer selection.
 
 ### Screen-aligned node and text orientation
 
@@ -702,7 +698,7 @@ Initial targets:
 - level-of-detail rendering as users zoom;
 - a clear notice when results are sampled, capped, or incomplete.
 
-When a requested graph exceeds the useful visual range, the interface should recommend filters, a narrower scope, or the relationship table instead of attempting to render a hairball.
+When a requested graph exceeds the useful visual range, the interface should recommend filters or a narrower scope instead of attempting to render a hairball. The node finder remains available for every entity retained in the bounded view.
 
 ## 10. Key end-to-end UI flows
 
@@ -845,12 +841,12 @@ Requirements include:
 - logical reading and tab order;
 - descriptive names for buttons and graph controls;
 - screen-reader summaries of the selected graph neighborhood;
-- relationship table synchronized with the graph;
+- keyboard node finder synchronized with the graph and inspector;
 - text explanation paths for every selected relationship;
 - accessible error, loading, empty, and incomplete-coverage states;
 - a “Reset view” action that does not depend on spatial memory.
 
-The 3D canvas is an enhancement. No approval, review, definition, or impact-analysis decision may be possible only through spatial interaction.
+No approval, review, definition, or impact-analysis decision may be possible only through spatial interaction; the node finder, inspector, explanation paths, and linked record pages carry the task-critical information.
 
 ## 13. Responsive behavior
 
@@ -858,7 +854,7 @@ MetricGraph is desktop-first because reconciliation, comparison, and graph explo
 
 - At wide desktop sizes, the graph and inspector appear side by side.
 - At narrower desktop/tablet widths, the inspector becomes a resizable overlay drawer.
-- In compact mode, the graph defaults to 2D and reduces labels.
+- In compact mode, the 3D graph reduces persistent chrome and keeps the node finder available.
 - Mobile supports search, KPI reading, comments, and lightweight approvals; complex graph editing and side-by-side formula comparison can direct users to desktop.
 
 ## 14. Implementation architecture
@@ -874,9 +870,8 @@ MetricGraph Web Client
 │   ├── Graph query client
 │   ├── Lens reducer
 │   ├── Layout cache
-│   ├── 2D renderer
-│   ├── 3D renderer
-│   ├── relationship-table renderer
+│   ├── 3D force-directed renderer
+│   ├── keyboard node finder
 │   └── inspector/explanation service
 ├── Fabric scope and connection manager
 │   ├── workspace-name resolver
@@ -892,11 +887,10 @@ MetricGraph Web Client
 
 - React and TypeScript;
 - Fluent UI React v9 for standard components;
-- Three.js with React Three Fiber for the 3D renderer;
-- a compatible 2D graph renderer or a custom orthographic Three.js mode;
+- `3d-force-graph` with Three.js/WebGL for the 3D renderer;
 - Web Workers for layout/reduction work;
 - a query/cache layer for graph view models;
-- URL-addressable state for selected item, lens, scope, date, depth, and layout mode.
+- URL-addressable state for selected item, lens, scope, date, depth, and direction.
 
 ### 14.2 Renderer abstraction
 
@@ -932,7 +926,7 @@ When deployed as a Fabric App or Fabric-integrated web app:
 - use approved Fabric deep links;
 - keep the graph renderer isolated from hosting assumptions;
 - test WebGL, iframe/sandbox, memory, and browser-policy constraints early;
-- provide the 2D/table fallback when hardware acceleration or hosting constraints prevent the 3D renderer from operating reliably.
+- keep the keyboard node finder, inspector, and record links operable when WebGL or hosting constraints prevent spatial interaction.
 
 ## 15. Initial delivery scope
 
@@ -944,11 +938,11 @@ The initial product delivery should include polished experiences for:
 4. Review Queue and side-by-side reconciliation case.
 5. Graph Explorer with Business Map, Dependencies, Usage & Impact, Reconciliation, and Sandbox lenses.
 6. Selected-node inspector and relationship explanation paths.
-7. 2D/3D toggle plus synchronized relationship table.
+7. Single 3D force-directed renderer plus synchronized keyboard node finder.
 8. Sandbox list, detail, expiry, and promotion-to-draft flow.
 9. Connections page with line-separated Fabric workspace entry, stable-ID resolution, ambiguity handling, capability preflight, asynchronous scan progress, and coverage status.
 10. Loading, empty, error, permission, throttling, cross-workspace dependency, and incomplete-coverage states.
-11. Screen-facing graph billboards, bounded orbit, true 2D mode, reset view, and drag-versus-click protection.
+11. Screen-facing hover labels, orbit controls, reset/fit view, click-to-focus, and drag-versus-click protection.
 12. Dark, light, and reduced-motion support.
 13. Responsive desktop behavior and keyboard-accessible core workflows.
 
@@ -969,7 +963,7 @@ A screen is not complete merely because its data loads. Initial release acceptan
 - A steward can resolve a duplicate or conflict case without leaving MetricGraph for a spreadsheet.
 - An approver can understand a proposed definition and impact without reading DAX.
 - A technical reviewer can reach the underlying implementation and evidence.
-- A user can complete the same essential task without using the 3D canvas.
+- A user can complete the same essential task through the node finder, inspector, explanation paths, and linked records without spatially manipulating the 3D canvas.
 
 ### Trust
 
@@ -988,7 +982,7 @@ A screen is not complete merely because its data loads. Initial release acceptan
 - Motion remains purposeful and can be disabled.
 - Node glyphs, names, badges, tooltips, and edge labels remain screen-aligned and horizontally readable at all tested camera angles.
 - Orbit drags do not accidentally select nodes when the pointer is released.
-- Orbit limits prevent edge-on collapse, and switching to 2D removes retained camera distortion.
+- Fit graph and Reset view recover from disorienting camera positions without relying on spatial memory.
 - A user can define a Fabric scope from workspace names without locating or copying workspace GUIDs.
 
 ### Performance
@@ -1024,24 +1018,21 @@ Core usability studies should measure:
 
 ## 18. Reference and licensing boundary
 
-MetricGraph uses `codebase-memory-mcp` as a reference for graph rendering and interaction patterns. The source project is available under the MIT License. If MetricGraph copies or substantially incorporates source code from that project, the required copyright and permission notice must be preserved in the applicable distribution and third-party notices.
+MetricGraph uses Vasturiano's `3d-force-graph` as the reference implementation and runtime library for force simulation, Three.js/WebGL rendering, orbit controls, camera focus, directional links, and graph fitting. The source project is available under the MIT License, whose notice must be preserved in applicable distributions and third-party notices.
 
 The preferred approach is independent implementation using documented open-source libraries and original MetricGraph product design. This keeps the user experience aligned to KPI governance, avoids inherited technical-product assumptions, and allows the graph layer to evolve independently.
 
 ## 19. Decision
 
-MetricGraph will include a high-quality 2D/3D Graph Explorer in its initial product design and delivery. The explorer will take inspiration from the interaction strengths of `codebase-memory-mcp`, while the broader application remains a business-first KPI catalog, review, approval, sandbox, and health-management experience.
+MetricGraph will include a single high-quality 3D force-directed Graph Explorer in its initial product design and delivery. It follows the interaction model of `3d-force-graph`, while the broader application remains a business-first KPI catalog, review, approval, sandbox, and health-management experience.
 
 The graph is justified only when it improves comprehension, evidence, navigation, reconciliation, or impact analysis. Where a table, comparison panel, or plain-language explanation is clearer, MetricGraph will use that form instead.
 
 ## Appendix A - Reference sources
 
-1. DeusData, **codebase-memory-mcp repository**: <https://github.com/DeusData/codebase-memory-mcp>
-2. DeusData, **Graph UI package and dependencies**: <https://github.com/DeusData/codebase-memory-mcp/blob/main/graph-ui/package.json>
-3. DeusData, **GraphTab interaction shell**: <https://github.com/DeusData/codebase-memory-mcp/blob/main/graph-ui/src/components/GraphTab.tsx>
-4. DeusData, **GraphScene 3D renderer**: <https://github.com/DeusData/codebase-memory-mcp/blob/main/graph-ui/src/components/GraphScene.tsx>
-5. DeusData, **MIT License**: <https://github.com/DeusData/codebase-memory-mcp/blob/main/LICENSE>
-6. Microsoft Learn, **Extend the Microsoft Fabric frontend**: <https://learn.microsoft.com/en-us/fabric/workload-development-kit/extensibility-front-end>
-7. W3C WAI, **Use of Color**: <https://www.w3.org/WAI/WCAG21/Understanding/use-of-color.html>
-8. W3C WAI, **Keyboard Accessible**: <https://www.w3.org/WAI/WCAG22/Understanding/keyboard-accessible.html>
-9. W3C WAI, **Animation from Interactions**: <https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions>
+1. Vasturiano, **3d-force-graph repository and API reference**: <https://github.com/vasturiano/3d-force-graph>
+2. Vasturiano, **3d-force-graph MIT License**: <https://github.com/vasturiano/3d-force-graph/blob/master/LICENSE>
+3. Microsoft Learn, **Extend the Microsoft Fabric frontend**: <https://learn.microsoft.com/en-us/fabric/workload-development-kit/extensibility-front-end>
+4. W3C WAI, **Use of Color**: <https://www.w3.org/WAI/WCAG21/Understanding/use-of-color.html>
+5. W3C WAI, **Keyboard Accessible**: <https://www.w3.org/WAI/WCAG22/Understanding/keyboard-accessible.html>
+6. W3C WAI, **Animation from Interactions**: <https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions>

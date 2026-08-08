@@ -14,7 +14,7 @@
 
 **Related designs:**
 
-- [`../ui-ux/metricgraph-ui-ux-design-specification.md`](../ui-ux/metricgraph-ui-ux-design-specification.md) defines the business-facing application, visual system, interaction model, and 2D/3D Graph Explorer.
+- [`../ui-ux/metricgraph-ui-ux-design-specification.md`](../ui-ux/metricgraph-ui-ux-design-specification.md) defines the business-facing application, visual system, interaction model, and 3D force-directed Graph Explorer.
 - [`../integrations/fabric-workspace-scope-and-scan-design.md`](../integrations/fabric-workspace-scope-and-scan-design.md) defines workspace-name scope onboarding, Fabric identity and permission modes, scanner orchestration, visual-usage enrichment, and recurring scans.
 
 ---
@@ -1048,9 +1048,9 @@ Preset views include:
 - Sandbox-to-promotion history.
 - Owner and approval path.
 
-Users can expand one or two hops, filter edge types, view provenance, and switch to tabular results.
+Users can expand one or two hops, filter edge types, view provenance, and use the keyboard node finder to inspect any rendered entity without spatial navigation.
 
-In 3D mode, graph coordinates may orbit, but all node glyphs, labels, badges, tooltips, and edge labels remain screen-facing and horizontally readable. Drag-to-orbit must not trigger a node selection when the pointer is released. The detailed behavior and accessibility contract are defined in the UI/UX specification.
+Graph coordinates orbit in 3D while hover tooltips and the selected-item inspector remain screen-facing and horizontally readable. Drag-to-orbit must not trigger a node selection when the pointer is released. The detailed behavior and accessibility contract are defined in the UI/UX specification.
 
 ---
 
@@ -1499,4 +1499,3 @@ The following sources informed the implementation assumptions. Product adapters 
 14. Measure Killer, **Docs and use cases**: <https://measurekiller.com/docs>
 15. GitHub, **codebase-memory-mcp**: <https://github.com/DeusData/codebase-memory-mcp>
 16. GitHub, **codegraph**: <https://github.com/colbymchenry/codegraph>
-

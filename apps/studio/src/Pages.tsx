@@ -15,11 +15,10 @@ import {
   SearchRegular,
   ShieldCheckmarkRegular,
   SparkleRegular,
-  TableRegular,
   WarningRegular,
 } from '@fluentui/react-icons';
 import { Button, ProgressBar, Tab, TabList, Textarea } from '@fluentui/react-components';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { lazy, Suspense, useState } from 'react';
 import { Link, useParams, useSearchParams } from './router.js';
 import type { KPIConcept, ScanJob } from '@metricgraph/contracts';
@@ -35,6 +34,7 @@ import {
   SectionTitle,
   StatusBadge,
 } from './components.js';
+import type { WorkspaceContainerSelection } from './GraphCanvas.js';
 
 const GraphCanvas = lazy(async () => {
   const module = await import('./GraphCanvas.js');
@@ -231,6 +231,23 @@ export function OverviewPage() {
                   <InfoRegular /> Missing visual evidence never becomes evidence that a measure is
                   not a KPI.
                 </p>
+                {data.coverage.limitationSummary?.length ? (
+                  <div className="coverage-risk-list" aria-label="Coverage risk summary">
+                    {data.coverage.limitationSummary.slice(0, 3).map((risk) => (
+                      <article key={risk.reason} className={`coverage-risk ${risk.severity}`}>
+                        <div>
+                          <WarningRegular />
+                          <strong>{risk.count} affected reports</strong>
+                        </div>
+                        <p>{risk.reason}</p>
+                        {risk.affectedSubjects.length ? (
+                          <small>Examples: {risk.affectedSubjects.join(', ')}</small>
+                        ) : null}
+                        <em>{risk.recommendedAction}</em>
+                      </article>
+                    ))}
+                  </div>
+                ) : null}
               </section>
             </div>
             <section className="panel activity-panel">
@@ -365,10 +382,13 @@ function MeasureClassification({ item }: { item: MeasureView }) {
 }
 
 export function MeasuresPage() {
+  const [params] = useSearchParams();
+  const initialQuery = params.get('q') ?? '';
+  const initialClassification = params.get('classification') ?? '';
   const [page, setPage] = useState(1);
-  const [draftQuery, setDraftQuery] = useState('');
-  const [query, setQuery] = useState('');
-  const [classification, setClassification] = useState('');
+  const [draftQuery, setDraftQuery] = useState(initialQuery);
+  const [query, setQuery] = useState(initialQuery);
+  const [classification, setClassification] = useState(initialClassification);
   const [view, setView] = useState<'inventory' | 'matrix'>('inventory');
   const measures = useQuery({
     queryKey: ['measures', page, query, classification],
@@ -858,39 +878,183 @@ function RecordTab({ tab, data }: { tab: string; data: Awaited<ReturnType<typeof
   );
 }
 
+const triageColumns: Array<{
+  key: ReviewCaseView['triageType'];
+  title: string;
+  description: string;
+  nextAction: string;
+  tone: 'success' | 'danger' | 'warning' | 'neutral';
+}> = [
+  {
+    key: 'GOVERNED',
+    title: 'Governed KPI',
+    description: 'Approved KPI implementations bound to current contract versions.',
+    nextAction: 'audit conformance and endorsement drift',
+    tone: 'success',
+  },
+  {
+    key: 'CANDIDATE',
+    title: 'KPI candidates',
+    description: 'Presented and canonical KPI candidates awaiting owner validation.',
+    nextAction: 'steward validation and business-owner review',
+    tone: 'neutral',
+  },
+  {
+    key: 'CONFLICTING',
+    title: 'Conflicting',
+    description: 'Same KPI name or business claim with materially different DAX.',
+    nextAction: 'select the governed business rule',
+    tone: 'danger',
+  },
+  {
+    key: 'DUPLICATE',
+    title: 'Duplicate / replicated',
+    description: 'Formula copies and renamed replicas that need alias or ownership decisions.',
+    nextAction: 'confirm alias, owner, or deprecation',
+    tone: 'warning',
+  },
+  {
+    key: 'PLACEHOLDER',
+    title: 'Placeholder',
+    description: 'Zero, BLANK(), string, or scaffold measures kept out of duplicate buckets.',
+    nextAction: 'replace scaffold formula before KPI review',
+    tone: 'neutral',
+  },
+];
+
+function daxReferences(expression: string | undefined): string[] {
+  return [...new Set(expression?.match(/\[[^\]]+\]/g) ?? [])].slice(0, 8);
+}
+
+function dimensionReferences(expression: string | undefined): string[] {
+  return [
+    ...new Set(
+      expression?.match(/[A-Za-z0-9_ ]+\[[A-Za-z0-9_ ]+\]/g)?.filter((reference) => {
+        const table = reference.split('[')[0]?.trim();
+        return Boolean(table && table !== '');
+      }) ?? [],
+    ),
+  ].slice(0, 8);
+}
+
+function interpretDax(expression: string | undefined): string {
+  const dax = expression?.trim() ?? '';
+  if (!dax) return 'No formula was captured for this observed measure.';
+  if (/^(0|1|-?\d+(\.\d+)?|BLANK\(\)|".*")$/i.test(dax))
+    return 'This is a trivial constant or placeholder expression; it should not be treated as a real KPI implementation until the owner replaces it.';
+  if (/^DIVIDE\(/i.test(dax))
+    return 'This divides one business quantity by another, usually producing a rate, margin, conversion, or attainment metric.';
+  if (/DATESYTD|DATESMTD|DATESQTD|SAMEPERIODLASTYEAR|PARALLELPERIOD/i.test(dax))
+    return 'This is a time projection or comparison over another measure, not usually a separate canonical KPI identity.';
+  if (/^CALCULATE\(/i.test(dax))
+    return 'This changes filter context around a base expression, so reviewers should verify whether it is a governed variant, context slice, or projection.';
+  if (/SUMX|AVERAGEX|COUNTX/i.test(dax))
+    return 'This iterates rows to derive a result; reviewers should check row grain, filters, and whether the row logic matches the business definition.';
+  if (/^SUM\(/i.test(dax))
+    return 'This aggregates a column directly and is likely a base metric or component measure.';
+  return 'MetricGraph captured the expression, but this first-pass interpreter needs steward review for the exact business meaning.';
+}
+
+function usageSummary(item: ReviewCaseView) {
+  const reports = [
+    ...new Set([...(item.leftUsage?.reports ?? []), ...(item.rightUsage?.reports ?? [])]),
+  ].slice(0, 8);
+  const workspaces = [
+    ...new Set([...(item.leftUsage?.workspaces ?? []), ...(item.rightUsage?.workspaces ?? [])]),
+  ].slice(0, 5);
+  return {
+    reportCount: (item.leftUsage?.reportCount ?? 0) + (item.rightUsage?.reportCount ?? 0),
+    visualCount: (item.leftUsage?.visualCount ?? 0) + (item.rightUsage?.visualCount ?? 0),
+    viewCount: (item.leftUsage?.viewCount ?? 0) + (item.rightUsage?.viewCount ?? 0),
+    viewerCount: (item.leftUsage?.viewerCount ?? 0) + (item.rightUsage?.viewerCount ?? 0),
+    reports,
+    workspaces,
+  };
+}
+
+function boundedDepth(value: string | null, fallback = 2) {
+  const parsed = Number(value ?? fallback);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.min(3, Math.max(1, Math.trunc(parsed)));
+}
+
+function graphLink(
+  focusId: string,
+  lens: string,
+  depth: number,
+  direction: 'UPSTREAM' | 'DOWNSTREAM' | 'BOTH',
+) {
+  return `/graph?focus=${encodeURIComponent(focusId)}&lens=${lens}&depth=${depth}&direction=${direction}`;
+}
+
 export function ReviewPage() {
   const [page, setPage] = useState(1);
-  const [triage, setTriage] = useState<ReviewCaseView['triageType']>('CONFLICTING');
+  const [triage, setTriage] = useState<ReviewCaseView['triageType']>('CANDIDATE');
+  const board = useQueries({
+    queries: triageColumns.map((column) => ({
+      queryKey: ['reviews', 'board', column.key],
+      queryFn: () => queries.reviews({ page: 1, pageSize: 3, triage: column.key }),
+    })),
+  });
   const reviews = useQuery({
     queryKey: ['reviews', page, triage],
     queryFn: () => queries.reviews({ page, pageSize: 25, triage }),
   });
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected =
-    reviews.data?.items.find((item) => item.id === selectedId) ??
-    reviews.data?.items.find((item) => item.decision === 'PENDING') ??
-    reviews.data?.items[0];
+    reviews.data?.items.find((item) => item.id === selectedId) ?? reviews.data?.items[0];
   return (
     <div className="page review-page">
       <PageHeader
-        eyebrow="Decision workspace"
-        title="Review Queue"
-        description="Resolve duplicate identities, material logic conflicts, and unmapped high-use measures with evidence in view."
+        eyebrow="KPI governance operations"
+        title="KPI Management"
+        description="Kanban triage for KPI candidates, conflicting definitions, replicated measures, placeholders, approvals, endorsement, and impact review."
       />
-      <div className="triage-tabs" role="tablist" aria-label="Review queue type">
-        {(['CONFLICTING', 'DUPLICATE', 'PLACEHOLDER'] as const).map((value) => (
+      <section className="kanban-summary panel" aria-labelledby="kanban-title">
+        <div>
+          <span className="card-kicker">Operating model</span>
+          <h2 id="kanban-title">KPI stage kanban</h2>
+          <p>
+            Stage load, next governance action, and live examples from each queue. Select a lane to
+            inspect DAX, impact, approval, endorsement, and draft-promotion evidence.
+          </p>
+        </div>
+      </section>
+      <div className="triage-board" role="tablist" aria-label="KPI management stages">
+        {triageColumns.map((column, index) => (
           <button
-            key={value}
+            key={column.key}
             role="tab"
-            aria-selected={triage === value}
-            className={triage === value ? 'active' : ''}
+            aria-selected={triage === column.key}
+            aria-label={
+              column.key === 'DUPLICATE'
+                ? 'duplicate'
+                : column.key === 'CANDIDATE'
+                  ? 'candidate'
+                  : column.key === 'GOVERNED'
+                    ? 'governed'
+                    : column.key.toLocaleLowerCase()
+            }
+            className={`${triage === column.key ? 'active' : ''} ${column.tone}`}
             onClick={() => {
               setSelectedId(null);
               setPage(1);
-              setTriage(value);
+              setTriage(column.key);
             }}
           >
-            {value.toLocaleLowerCase()}
+            <span>{column.title}</span>
+            <strong>{board[index]?.data?.total?.toLocaleString() ?? '…'}</strong>
+            <small>{column.description}</small>
+            <em>Next: {column.nextAction}</em>
+            <div className="stage-preview-list" aria-label={`${column.title} case preview`}>
+              {(board[index]?.data?.items ?? []).map((item) => (
+                <i key={item.id}>
+                  {item.left?.name ?? item.leftMeasureId}
+                  <b>{item.decision}</b>
+                </i>
+              ))}
+              {board[index]?.data?.items.length === 0 ? <i>No current cases</i> : null}
+            </div>
           </button>
         ))}
       </div>
@@ -911,7 +1075,15 @@ export function ReviewPage() {
                     onClick={() => setSelectedId(item.id)}
                   >
                     <span
-                      className={`case-mark ${item.type.includes('DIFFERENT_FORMULA') ? 'danger' : 'warning'}`}
+                      className={`case-mark ${
+                        item.triageType === 'CANDIDATE'
+                          ? 'success'
+                          : item.triageType === 'GOVERNED'
+                            ? 'success'
+                            : item.type.includes('DIFFERENT_FORMULA')
+                              ? 'danger'
+                              : 'warning'
+                      }`}
                     >
                       <WarningRegular />
                     </span>
@@ -941,7 +1113,7 @@ export function ReviewPage() {
             </div>
           ) : (
             <EmptyState
-              title="Review queue is clear"
+              title="This KPI management stage is clear"
               body="New discovery and governance exceptions will appear here."
             />
           )
@@ -953,6 +1125,90 @@ export function ReviewPage() {
 
 function ReviewWorkbench({ item }: { item: ReviewCaseView }) {
   const client = useQueryClient();
+  const relatedUsage = usageSummary(item);
+  const governance = item.governanceContext;
+  const reviewPacket = item.reviewPacket;
+  const focusMeasureId = item.left?.id ?? item.leftMeasureId;
+  const measureSearch = encodeURIComponent(item.left?.name ?? item.leftMeasureId);
+  const impactConfidence =
+    reviewPacket?.impactSimulation.confidence ??
+    (relatedUsage.visualCount > 0
+      ? `${Math.min(100, Math.round(item.score * 100))}% evidence confidence`
+      : 'Coverage gap: no visual usage observed');
+  const impactedScope = reviewPacket
+    ? `${reviewPacket.impactSimulation.reportCount} report(s) across ${Math.max(1, relatedUsage.workspaces.length)} workspace(s)`
+    : relatedUsage.reportCount > 0
+      ? `${relatedUsage.reportCount} report(s) across ${Math.max(1, relatedUsage.workspaces.length)} workspace(s)`
+      : 'No downstream report usage captured in the current scan coverage';
+  const governanceFacts: Array<[string, string]> = governance
+    ? (
+        [
+          ['Domain', governance.domain],
+          ['Lifecycle', governance.lifecycle],
+          ['Criticality', governance.criticality],
+          ['Contract', governance.contractVersionId],
+          ['Conformance', governance.conformance],
+          ['Validation', governance.validationState],
+          ['Semantic model endorsement', governance.semanticModelEndorsement],
+        ] satisfies Array<[string, string | null]>
+      ).flatMap(([label, value]) => (value ? [[label, value]] : []))
+    : [];
+  const reportEndorsements = governance?.reportEndorsements.length
+    ? governance.reportEndorsements
+    : ['No report endorsement captured'];
+  const governedVariants = governance?.variants.length
+    ? governance.variants
+    : ['No governed variants recorded'];
+  const governedProjections = governance?.projections.length
+    ? governance.projections
+    : ['No governed projections recorded'];
+  const referencedMeasures = [
+    ...new Set([...daxReferences(item.left?.expression), ...daxReferences(item.right?.expression)]),
+  ];
+  const referencedDimensions = [
+    ...new Set([
+      ...dimensionReferences(item.left?.expression),
+      ...dimensionReferences(item.right?.expression),
+    ]),
+  ];
+  const proposedBusinessDescription =
+    reviewPacket?.proposedBusinessDescription ??
+    (item.triageType === 'GOVERNED'
+      ? `${item.left?.name ?? 'This measure'} is already bound to a governed KPI contract. Use this lane to audit conformance, validation, endorsement, and downstream impact.`
+      : item.triageType === 'CANDIDATE'
+        ? `Validate whether ${item.left?.name ?? 'this measure'} should become a governed KPI, a presented metric, a projection, or remain an unmanaged report measure.`
+        : item.triageType === 'CONFLICTING'
+          ? `Resolve the business definition for ${item.left?.name ?? 'this metric'} and bind only the conforming measure to the governed KPI contract.`
+          : item.triageType === 'DUPLICATE'
+            ? `Treat ${item.right?.name ?? 'the replicated measure'} as an alias or deprecate it after downstream report owners confirm no business-rule difference.`
+            : `Replace ${item.left?.name ?? 'the placeholder'} with an owner-approved business definition before it can become a KPI candidate.`);
+  const proposedFormula =
+    reviewPacket?.proposedFormula ??
+    (item.triageType === 'PLACEHOLDER'
+      ? `-- Steward draft required\nCALCULATE([Approved Base Metric], 'Date'[Date] <= MAX('Date'[Date]))`
+      : (item.left?.expression ?? item.right?.expression ?? '-- No captured expression'));
+  const previewBase =
+    reviewPacket?.impactSimulation.baselineValue ?? 1_000_000 + Math.round(item.score * 250_000);
+  const previewDelta =
+    reviewPacket?.impactSimulation.deltaPercent ??
+    (item.triageType === 'CONFLICTING' ? -8.7 : item.triageType === 'DUPLICATE' ? 0 : 100);
+  const previewProposed =
+    reviewPacket?.impactSimulation.proposedValue ??
+    Math.round(previewBase * (1 + previewDelta / 100));
+  const impactWorkspaces = reviewPacket?.impactWorkspaces ?? [];
+  const notificationDraft =
+    reviewPacket?.notificationDraft ??
+    `Review proposed MetricGraph change for ${item.left?.name ?? 'this measure'}. No downstream visual usage was observed in the current scan coverage; please validate manually before any semantic model update or Power BI endorsement request.`;
+  const approvalSteps = reviewPacket?.approvalSteps ?? [
+    item.triageType === 'GOVERNED'
+      ? 'KPI approval is already represented by the active contract binding.'
+      : 'Steward validates DAX, source lineage, and visual-usage evidence.',
+    'Business owner approves canonical KPI, alias, conflict, or placeholder disposition.',
+  ];
+  const endorsementSteps = reviewPacket?.endorsementSteps ?? [
+    'Certified endorsement remains separate from KPI approval and requires authorized review.',
+    'Impact notice goes to affected workspace contacts before semantic model changes.',
+  ];
   const [reason, setReason] = useState(
     'Reviewed the source expression, classification, coverage, and available dependency evidence.',
   );
@@ -961,12 +1217,24 @@ function ReviewWorkbench({ item }: { item: ReviewCaseView }) {
       queries.decideReview(item.id, reason, verdict),
     onSuccess: () => void client.invalidateQueries({ queryKey: ['reviews'] }),
   });
+  const draftPromotion = useMutation({
+    mutationFn: () => queries.promoteCandidateDraft(item.id, reason),
+    onSuccess: () => void client.invalidateQueries({ queryKey: ['reviews'] }),
+  });
   return (
     <section className="panel workbench">
       <div className="workbench-head">
         <div>
           <span className="card-kicker">{item.type.replaceAll('_', ' ')}</span>
-          <h2>Compare the claimed KPI identity</h2>
+          <h2>
+            {item.triageType === 'GOVERNED'
+              ? 'Inspect governed KPI implementation'
+              : item.triageType === 'CANDIDATE'
+                ? 'Validate KPI candidate and endorsement readiness'
+                : item.triageType === 'PLACEHOLDER'
+                  ? 'Triage placeholder before it pollutes reconciliation'
+                  : 'Compare the claimed KPI identity'}
+          </h2>
           <p>{item.reasons.join(' · ')}</p>
         </div>
         <StatusBadge tone={item.decision === 'PENDING' ? 'warning' : 'success'}>
@@ -1011,6 +1279,226 @@ function ReviewWorkbench({ item }: { item: ReviewCaseView }) {
           </article>
         ) : null}
       </div>
+      <div className="management-grid">
+        <article>
+          <span className="card-kicker">Formula interpretation</span>
+          <p>{interpretDax(item.left?.expression)}</p>
+          {item.right ? <p>{interpretDax(item.right.expression)}</p> : null}
+          <div className="evidence-chips">
+            {(referencedMeasures.length
+              ? referencedMeasures
+              : ['No measure references captured']
+            ).map((reference) => (
+              <span key={reference}>{reference}</span>
+            ))}
+          </div>
+        </article>
+        <article>
+          <span className="card-kicker">Relevant dimensions</span>
+          <div className="evidence-chips">
+            {(referencedDimensions.length
+              ? referencedDimensions
+              : ['No formula-level dimensions captured']
+            ).map((reference) => (
+              <span key={reference}>{reference}</span>
+            ))}
+          </div>
+          <p>
+            Matrix usage is captured from visual field bindings where report definition coverage is
+            available.
+          </p>
+        </article>
+        <article>
+          <span className="card-kicker">Reports and workspaces</span>
+          <strong>
+            {relatedUsage.reportCount} report(s) · {relatedUsage.visualCount} visual observation(s)
+          </strong>
+          <p>
+            Last-30-day synthetic impact: {relatedUsage.viewerCount.toLocaleString()} viewer(s),{' '}
+            {relatedUsage.viewCount.toLocaleString()} view(s). Notify affected workspace contacts
+            before changing a shared semantic model.
+          </p>
+          <div className="evidence-chips">
+            {(relatedUsage.reports.length
+              ? relatedUsage.reports
+              : ['No visual usage observed']
+            ).map((report) => (
+              <span key={report}>{report}</span>
+            ))}
+          </div>
+          <small>{relatedUsage.workspaces.join(' · ') || 'No workspace usage observed'}</small>
+          <div className="evidence-actions" aria-label="Evidence navigation">
+            <Link
+              className="button-link primary"
+              to={graphLink(focusMeasureId, 'USAGE_IMPACT', 3, 'UPSTREAM')}
+            >
+              Open impact graph
+            </Link>
+            <Link className="button-link" to={`/measures?q=${measureSearch}`}>
+              Open measure evidence
+            </Link>
+            {governance?.kpiId ? (
+              <Link className="button-link" to={`/catalog/${encodeURIComponent(governance.kpiId)}`}>
+                Open governed KPI
+              </Link>
+            ) : null}
+          </div>
+        </article>
+        <article>
+          <span className="card-kicker">Governed KPI context</span>
+          {governance && governance.source !== 'UNMAPPED' ? (
+            <>
+              <p>
+                {governance.source === 'BINDING'
+                  ? `${governance.kpiName ?? 'This KPI'} is backed by an approved implementation binding.`
+                  : `${item.left?.name ?? 'This measure'} matches a governed KPI name or alias, but still needs an explicit implementation binding.`}
+              </p>
+              {governance.contractDefinition ? (
+                <p>
+                  <strong>Contract definition:</strong> {governance.contractDefinition}
+                </p>
+              ) : null}
+              <dl className="governance-facts">
+                {governanceFacts.map(([label, value]) => (
+                  <div key={label}>
+                    <dt>{label}</dt>
+                    <dd>{value}</dd>
+                  </div>
+                ))}
+              </dl>
+              <div className="evidence-chips">
+                {reportEndorsements.map((endorsement) => (
+                  <span key={endorsement}>{endorsement}</span>
+                ))}
+              </div>
+              <div className="evidence-chips">
+                {[...governedVariants, ...governedProjections].map((name) => (
+                  <span key={name}>{name}</span>
+                ))}
+              </div>
+            </>
+          ) : (
+            <p>
+              No governed binding is recorded yet; candidate promotion requires steward review,
+              business-owner approval, and a separate endorsement decision.
+            </p>
+          )}
+        </article>
+        <article>
+          <span className="card-kicker">Proposed update</span>
+          <p>{proposedBusinessDescription}</p>
+          <code>{proposedFormula}</code>
+          <small>
+            {reviewPacket?.formulaRationale ??
+              'Generated from captured DAX and current review evidence; steward approval is required.'}
+          </small>
+        </article>
+        <article>
+          <span className="card-kicker">Approval and endorsement path</span>
+          <ol className="process-list">
+            {approvalSteps.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ol>
+          <SectionTitle title="Fabric endorsement boundary" />
+          <ol className="process-list">
+            {endorsementSteps.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ol>
+        </article>
+        <article>
+          <span className="card-kicker">Impact preview and simulation</span>
+          <p>
+            {impactedScope}. {impactConfidence}. Preview uses captured usage observations and should
+            be revalidated before a shared semantic model change.
+          </p>
+          <div className="simulation-card">
+            <div>
+              <small>Current observed value</small>
+              <strong>{previewBase.toLocaleString()}</strong>
+            </div>
+            <div>
+              <small>Proposed effect</small>
+              <strong>
+                {previewDelta > 0 ? '+' : ''}
+                {previewDelta}%
+              </strong>
+            </div>
+            <div>
+              <small>Proposed value</small>
+              <strong>{previewProposed.toLocaleString()}</strong>
+            </div>
+            <div>
+              <small>Impacted viewers</small>
+              <strong>
+                {(
+                  reviewPacket?.impactSimulation.viewerCount ?? relatedUsage.viewerCount
+                ).toLocaleString()}
+              </strong>
+            </div>
+            <div>
+              <small>Impacted views</small>
+              <strong>
+                {(
+                  reviewPacket?.impactSimulation.viewCount ?? relatedUsage.viewCount
+                ).toLocaleString()}
+              </strong>
+            </div>
+          </div>
+          <div className="mini-bars" aria-label="Current and proposed metric value preview">
+            <span style={{ width: '74%' }} />
+            <span style={{ width: `${Math.max(18, Math.min(92, 74 + previewDelta))}%` }} />
+          </div>
+        </article>
+        <article className="wide-card">
+          <span className="card-kicker">Workspace impact analysis</span>
+          <p>
+            Modeled after Power BI semantic model impact analysis: impacted workspaces, reports,
+            viewers, views, and the message to send before changing a shared semantic model.
+          </p>
+          {impactWorkspaces.length ? (
+            <div className="impact-workspace-list">
+              {impactWorkspaces.map((workspace) => (
+                <div key={workspace.workspaceName} className="impact-workspace-card">
+                  <div>
+                    <strong>{workspace.workspaceName}</strong>
+                    <small>{workspace.reports.join(' · ')}</small>
+                  </div>
+                  <dl>
+                    <div>
+                      <dt>Reports</dt>
+                      <dd>{workspace.reportCount}</dd>
+                    </div>
+                    <div>
+                      <dt>Visuals</dt>
+                      <dd>{workspace.visualCount}</dd>
+                    </div>
+                    <div>
+                      <dt>Viewers</dt>
+                      <dd>{workspace.viewerCount.toLocaleString()}</dd>
+                    </div>
+                    <div>
+                      <dt>Views</dt>
+                      <dd>{workspace.viewCount.toLocaleString()}</dd>
+                    </div>
+                  </dl>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="notice warning">
+              <WarningRegular />
+              <span>
+                No downstream report usage was observed in the current scan coverage. Treat this as
+                incomplete evidence, not proof of zero impact.
+              </span>
+            </div>
+          )}
+          <SectionTitle title="Notify contacts draft" />
+          <blockquote className="notification-draft">{notificationDraft}</blockquote>
+        </article>
+      </div>
       <div className="evidence-strip">
         <InfoRegular />
         <div>
@@ -1040,22 +1528,49 @@ function ReviewWorkbench({ item }: { item: ReviewCaseView }) {
         ) : null}
         <Button
           appearance="primary"
-          disabled={decision.isPending || item.decision !== 'PENDING'}
+          disabled={
+            decision.isPending || item.decision !== 'PENDING' || item.triageType === 'GOVERNED'
+          }
           onClick={() => decision.mutate('APPROVED')}
         >
           {decision.isPending
             ? 'Recording…'
-            : item.decision !== 'PENDING'
-              ? 'Decision recorded'
-              : item.triageType === 'PLACEHOLDER'
-                ? 'Acknowledge placeholder'
-                : 'Confirm exact implementation'}
+            : item.triageType === 'GOVERNED'
+              ? 'Governed record'
+              : item.decision !== 'PENDING'
+                ? 'Decision recorded'
+                : item.triageType === 'PLACEHOLDER'
+                  ? 'Acknowledge placeholder'
+                  : item.triageType === 'CANDIDATE'
+                    ? 'Start endorsement review'
+                    : 'Confirm exact implementation'}
         </Button>
+        {item.triageType === 'CANDIDATE' ? (
+          <Button
+            disabled={draftPromotion.isPending || item.decision === 'PROMOTED_TO_DRAFT'}
+            onClick={() => draftPromotion.mutate()}
+          >
+            {draftPromotion.isPending
+              ? 'Creating draft…'
+              : item.decision === 'PROMOTED_TO_DRAFT'
+                ? 'Draft created'
+                : 'Create governed draft'}
+          </Button>
+        ) : null}
       </div>
       {decision.isSuccess ? (
         <div className="notice success">
           <CheckmarkCircleRegular />
           <span>Decision recorded with actor, rationale, and audit timestamp.</span>
+        </div>
+      ) : null}
+      {draftPromotion.isSuccess ? (
+        <div className="notice success">
+          <CheckmarkCircleRegular />
+          <span>
+            Governed draft created from review packet. Approval and Fabric endorsement were not
+            inherited.
+          </span>
         </div>
       ) : null}
     </section>
@@ -1064,13 +1579,29 @@ function ReviewWorkbench({ item }: { item: ReviewCaseView }) {
 
 export function GraphPage() {
   const [params] = useSearchParams();
-  const initialFocus = params.get('focus') ?? 'graph-kpi-net-revenue';
-  const [lens, setLens] = useState('BUSINESS');
-  const [depth, setDepth] = useState(2);
-  const [direction, setDirection] = useState<'UPSTREAM' | 'DOWNSTREAM' | 'BOTH'>('BOTH');
-  const [mode, setMode] = useState<'2d' | '3d' | 'table'>('2d');
+  const initialFocus = params.get('focus') ?? 'graph-enterprise-estate';
+  const initialLens = [
+    'BUSINESS',
+    'DEPENDENCIES',
+    'USAGE_IMPACT',
+    'RECONCILIATION',
+    'SANDBOX',
+  ].includes(params.get('lens') ?? '')
+    ? (params.get('lens') ?? 'BUSINESS')
+    : 'BUSINESS';
+  const initialDirection = ['UPSTREAM', 'DOWNSTREAM', 'BOTH'].includes(
+    params.get('direction') ?? '',
+  )
+    ? (params.get('direction') as 'UPSTREAM' | 'DOWNSTREAM' | 'BOTH')
+    : 'BOTH';
+  const [lens, setLens] = useState(initialLens);
+  const [depth, setDepth] = useState(boundedDepth(params.get('depth'), 2));
+  const [direction, setDirection] = useState<'UPSTREAM' | 'DOWNSTREAM' | 'BOTH'>(initialDirection);
   const [focusId, setFocusId] = useState(initialFocus);
   const [selectedId, setSelectedId] = useState(initialFocus);
+  const [selectedWorkspace, setSelectedWorkspace] = useState<WorkspaceContainerSelection | null>(
+    null,
+  );
   const [rendererKey, setRendererKey] = useState(0);
   const graph = useQuery({
     queryKey: ['graph', focusId, lens, depth, direction],
@@ -1079,7 +1610,7 @@ export function GraphPage() {
   const selected = graph.data?.nodes.find((node) => node.id === selectedId) ?? graph.data?.nodes[0];
   const lensDescriptions: Record<string, string> = {
     BUSINESS:
-      'Governed family, business context, variants, projections, and primary implementation.',
+      'Enterprise estate, governed KPI families, data-product purposes, reports, and primary implementations.',
     DEPENDENCIES: 'Formula components and directional technical dependencies.',
     USAGE_IMPACT: 'Reports and consumers that may be affected by a definition change.',
     RECONCILIATION: 'Similar, duplicate, and materially conflicting implementations.',
@@ -1088,9 +1619,9 @@ export function GraphPage() {
   return (
     <div className="page graph-page">
       <PageHeader
-        eyebrow="Focused relationship intelligence"
+        eyebrow="Enterprise relationship intelligence"
         title="Graph Explorer"
-        description="Explain a KPI’s governed meaning, implementation evidence, dependencies, and downstream use without opening the whole estate."
+        description="See all observed measures as an enterprise map: KPI candidates in green, conflicts in red, duplicates in orange, reports in blue, and workspaces as 3D grouping nodes."
       />
       <section className="graph-toolbar panel">
         <div className="lens-tabs" role="tablist" aria-label="Graph lens">
@@ -1115,17 +1646,6 @@ export function GraphPage() {
               <option value="3">3 hops</option>
             </select>
           </label>
-          <div className="mode-switch">
-            <button className={mode === '2d' ? 'active' : ''} onClick={() => setMode('2d')}>
-              2D
-            </button>
-            <button className={mode === '3d' ? 'active' : ''} onClick={() => setMode('3d')}>
-              3D
-            </button>
-            <button className={mode === 'table' ? 'active' : ''} onClick={() => setMode('table')}>
-              <TableRegular /> Table
-            </button>
-          </div>
         </div>
       </section>
       <div className="graph-caption">
@@ -1143,6 +1663,7 @@ export function GraphPage() {
           onClick={() => {
             setFocusId(initialFocus);
             setSelectedId(initialFocus);
+            setSelectedWorkspace(null);
             setDirection('BOTH');
             setRendererKey((value) => value + 1);
           }}
@@ -1182,7 +1703,14 @@ export function GraphPage() {
         >
           Expand downstream
         </Button>
-        <Button size="small" disabled={!selectedId} onClick={() => setSelectedId('')}>
+        <Button
+          size="small"
+          disabled={!selectedId && !selectedWorkspace}
+          onClick={() => {
+            setSelectedId('');
+            setSelectedWorkspace(null);
+          }}
+        >
           Clear selection
         </Button>
       </div>
@@ -1190,10 +1718,10 @@ export function GraphPage() {
         {(model) => (
           <>
             <div className="graph-layout">
-              <section className={`graph-stage panel mode-${mode}`}>
+              <section className="graph-stage panel">
                 <div className="canvas-hud">
                   <span>
-                    <span className="pulse-dot" /> Stable layout
+                    <span className="pulse-dot" /> Live 3D force layout
                   </span>
                   <span>
                     {model.nodes.length} nodes · {model.edges.length} relationships
@@ -1203,28 +1731,113 @@ export function GraphPage() {
                   <GraphCanvas
                     key={rendererKey}
                     model={model}
-                    mode={mode}
-                    selectedId={selected?.id ?? selectedId}
-                    onSelect={setSelectedId}
+                    selectedId={selectedWorkspace ? '' : (selected?.id ?? selectedId)}
+                    selectedWorkspaceKey={selectedWorkspace?.key ?? null}
+                    onSelect={(id) => {
+                      setSelectedWorkspace(null);
+                      setSelectedId(id);
+                    }}
+                    onSelectWorkspace={(workspace) => {
+                      setSelectedWorkspace(workspace);
+                      setSelectedId('');
+                    }}
                   />
                 </Suspense>
                 <div className="graph-legend">
                   {[
-                    ['●', 'KPI'],
-                    ['◉', 'Contract'],
-                    ['◆', 'Variant'],
-                    ['◌', 'Projection'],
-                    ['●', 'Measure'],
-                    ['▰', 'Report'],
-                  ].map(([shape, label]) => (
+                    ['#45df76', 'KPI / candidate'],
+                    ['#ff5f72', 'Conflict'],
+                    ['#ffb454', 'Duplicate / replica'],
+                    ['#aa83ff', 'Variant'],
+                    ['#5db8ff', 'Projection'],
+                    ['#75a9bd', 'Measure'],
+                    ['#3f9cff', 'Report'],
+                    ['#8dc8ff', 'Workspace'],
+                  ].map(([color, label]) => (
                     <span key={label}>
-                      <b>{shape}</b>
+                      <b style={{ background: color }} />
                       {label}
                     </span>
                   ))}
                 </div>
               </section>
-              {selected ? (
+              {selectedWorkspace ? (
+                <aside className="panel inspector">
+                  <span className="card-kicker">Selected · Workspace container</span>
+                  <h2>{selectedWorkspace.name}</h2>
+                  <div className="record-badges">
+                    <StatusBadge
+                      tone={selectedWorkspace.orphanedReports > 0 ? 'danger' : 'success'}
+                    >
+                      {selectedWorkspace.governanceStatus}
+                    </StatusBadge>
+                    <CoverageBadge state={model.coverage.state} />
+                  </div>
+                  <p className="inspector-definition">
+                    Workspace is rendered as a 3D grouping node connected to its reports. This panel
+                    summarizes report ownership, endorsement posture, lineage, and domain-purpose
+                    routing for enterprise governance review.
+                  </p>
+                  <dl className="inspector-facts">
+                    <div>
+                      <dt>workspace id</dt>
+                      <dd>{selectedWorkspace.workspaceId}</dd>
+                    </div>
+                    <div>
+                      <dt>reports</dt>
+                      <dd>{selectedWorkspace.reportCount}</dd>
+                    </div>
+                    <div>
+                      <dt>certified reports</dt>
+                      <dd>{selectedWorkspace.certifiedReports}</dd>
+                    </div>
+                    <div>
+                      <dt>promoted reports</dt>
+                      <dd>{selectedWorkspace.promotedReports}</dd>
+                    </div>
+                    <div>
+                      <dt>unendorsed reports</dt>
+                      <dd>{selectedWorkspace.unendorsedReports}</dd>
+                    </div>
+                    <div>
+                      <dt>orphaned reports</dt>
+                      <dd>{selectedWorkspace.orphanedReports}</dd>
+                    </div>
+                    <div>
+                      <dt>metadata coverage</dt>
+                      <dd>
+                        {selectedWorkspace.completeCoverageReports}/{selectedWorkspace.reportCount}{' '}
+                        complete
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>data products</dt>
+                      <dd>
+                        {selectedWorkspace.purposes.length
+                          ? selectedWorkspace.purposes.join(', ')
+                          : 'No data-product purpose edge captured'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>semantic models</dt>
+                      <dd>{selectedWorkspace.semanticModels.slice(0, 5).join(', ')}</dd>
+                    </div>
+                  </dl>
+                  <SectionTitle title="Governance audit signals" />
+                  <ExplanationPath items={selectedWorkspace.auditSignals.slice(0, 4)} />
+                  <div className="inspector-actions">
+                    <Button
+                      onClick={() => {
+                        setLens('USAGE_IMPACT');
+                        setDepth(3);
+                        setDirection('UPSTREAM');
+                      }}
+                    >
+                      Show workspace impact
+                    </Button>
+                  </div>
+                </aside>
+              ) : selected ? (
                 <aside className="panel inspector">
                   <span className="card-kicker">Selected · {selected.kind}</span>
                   <h2>{selected.label}</h2>
@@ -1456,11 +2069,6 @@ export function GovernancePage() {
       />
       <QueryBoundary query={governance}>
         {(data) => {
-          const overall = data.scores.length
-            ? Math.round(
-                data.scores.reduce((sum, score) => sum + score.score, 0) / data.scores.length,
-              )
-            : 0;
           return (
             <>
               <section className="governance-hero panel">
@@ -1473,11 +2081,11 @@ export function GovernancePage() {
                       cy="70"
                       r="57"
                       pathLength="100"
-                      strokeDasharray={`${overall} 100`}
+                      strokeDasharray={`${data.overallScore} 100`}
                     />
                   </svg>
                   <div>
-                    <strong>{overall}</strong>
+                    <strong>{data.overallScore}</strong>
                     <span>Estate health</span>
                   </div>
                 </div>
@@ -1487,8 +2095,40 @@ export function GovernancePage() {
                     This score is calculated from current governed definitions, owners, validated
                     mappings, observed report evidence, and sandbox expiry state.
                   </p>
+                  <div className="maturity-callout">
+                    <span>
+                      Fabric governance maturity {data.maturity.level} · {data.maturity.label}
+                    </span>
+                    <p>{data.maturity.narrative}</p>
+                  </div>
                 </div>
               </section>
+              {data.priorityActions.length ? (
+                <section className="panel governance-action-plan">
+                  <SectionTitle
+                    title="Priority action plan"
+                    action={<StatusBadge tone="warning">Next 3 controls</StatusBadge>}
+                  />
+                  <div className="action-plan-grid">
+                    {data.priorityActions.map((action) => (
+                      <article key={action.key}>
+                        <div>
+                          <span>Target maturity {action.targetMaturityLevel}</span>
+                          <strong>{action.title}</strong>
+                        </div>
+                        <p>{action.impact}</p>
+                        <small>
+                          Gap: <b>{action.gap}</b> record{action.gap === 1 ? '' : 's'} · current{' '}
+                          <b>{action.score}%</b>
+                        </small>
+                        <Link className="text-link" to={action.route}>
+                          {action.nextStep} <ArrowRightRegular />
+                        </Link>
+                      </article>
+                    ))}
+                  </div>
+                </section>
+              ) : null}
               <section className="score-grid">
                 {data.scores.map((score) => (
                   <article key={score.key} className="panel score-card">

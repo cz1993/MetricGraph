@@ -8,29 +8,23 @@ The prototype is an interaction and visual-design artifact. Its Fabric scan uses
 
 ## Validated behaviors
 
-### Screen-aligned graph marks
+### 3D force-directed graph
 
-- 3D drag changes projected node positions and depth only.
-- Node glyphs are rendered in screen space and remain upright.
-- Node labels and relationship labels keep a horizontal baseline at every tested orbit angle.
-- Orbit limits prevent the graph from collapsing into a nearly edge-on view.
+- 3D drag orbits the camera without selecting a node.
+- Hover reveals screen-aligned labels without adding persistent label clutter.
+- Directional arrows and active-link particles communicate relationship flow.
+- Node clicks and the keyboard node finder focus the camera and synchronize the inspector.
 - **Fit graph** restores the intended starting camera.
 
 Reference capture:
 
 ![Graph after a 3D orbit](../assets/ui-ux/metricgraph-graph-explorer-concept.png)
 
-### 2D mode
-
-- Switching to 2D removes the 3D perspective and prior camera rotation.
-- Selection, active lens, scope, and inspector context remain unchanged.
-- Returning to 3D restores the 3D renderer without rotating labels or glyphs.
-
 ### Pointer safety
 
 - A small pointer movement is treated as a click and selects a node.
 - A drag above the movement threshold changes the orbit without accidentally selecting a node.
-- The canvas exposes a synchronized inspector and relationship list for users who do not navigate spatially.
+- The canvas exposes a synchronized inspector and keyboard node finder for users who do not navigate spatially.
 
 ### Fabric workspace-scope onboarding
 
@@ -51,8 +45,8 @@ The browser-based validation exercised:
 
 1. initial Graph Explorer rendering;
 2. 3D pointer drag;
-3. screen-facing labels and node glyphs after drag;
-4. 2D/3D switching;
+3. hover labels and camera focus after drag;
+4. keyboard node finding and inspector synchronization;
 5. workspace-scope dialog opening and keyboard focus;
 6. workspace-name resolution;
 7. scan progress and completion;

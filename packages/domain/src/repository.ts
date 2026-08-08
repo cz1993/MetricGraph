@@ -30,6 +30,7 @@ export interface RegistryRepository {
   saveSandboxMetric(metric: SandboxMetric, audit: AuditEvent): Promise<void>;
   listSandboxMetrics(): Promise<SandboxMetric[]>;
   saveApproval(decision: ApprovalDecision, audit: AuditEvent): Promise<void>;
+  saveAuditEvent(event: AuditEvent): Promise<void>;
   listAuditEvents(subjectType?: string, subjectId?: string): Promise<AuditEvent[]>;
 }
 
@@ -139,6 +140,10 @@ export class InMemoryRegistryRepository implements RegistryRepository {
   async saveApproval(decision: ApprovalDecision, audit: AuditEvent): Promise<void> {
     this.approvals.set(decision.id, structuredClone(decision));
     this.auditEvents.push(structuredClone(audit));
+  }
+
+  async saveAuditEvent(event: AuditEvent): Promise<void> {
+    this.auditEvents.push(structuredClone(event));
   }
 
   async listAuditEvents(subjectType?: string, subjectId?: string): Promise<AuditEvent[]> {

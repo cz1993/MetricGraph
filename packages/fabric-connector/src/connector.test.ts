@@ -85,7 +85,7 @@ describe('synthetic Fabric provider', () => {
     expect(complete.coverage).toBe('COMPLETE');
     expect(complete.parts).not.toHaveLength(0);
     const blocked = syntheticEstate.reports.find(
-      ({ provenance }) => provenance.coverageState !== 'COMPLETE',
+      ({ provenance }) => provenance.coverageState === 'UNAVAILABLE',
     )!;
     expect(
       (await provider.getReportDefinition(blocked.workspaceId, blocked.id)).limitation,

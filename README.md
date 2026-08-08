@@ -34,8 +34,8 @@ Demo mode intentionally uses the in-memory registry. With demo mode disabled and
 - The complete relational registry schema and repository, temporal KPI contracts/variants, immutable approvals, sandbox trust boundaries, classifications, reconciliation cases, audit history, and database-backed resumable job leases.
 - Deterministic classification and reconciliation with human-readable evidence; no opaque model makes governance decisions.
 - Bounded graph queries, reachability, blast radius, shortest explanation path, connected components, topological ordering, and cycle detection.
-- A responsive Fluent UI business application with dark/light themes, KPI catalog/record, review workbench, sandbox, health, connections, and synchronized 2D/3D/table graph views.
-- Keyboard navigation, visible focus, reduced motion, screen-aligned 3D labels, bounded orbit, drag/click separation, and axe-checked WCAG 2.2 AA primary shell.
+- A responsive Fluent UI business application with dark/light themes, KPI catalog/record, review workbench, sandbox, health, connections, and a focused 3D force-directed Graph Explorer.
+- Keyboard node finding, visible focus, reduced motion, orbit/drag interaction, click-to-focus, and an axe-checked WCAG 2.2 AA primary shell.
 
 ## Architecture
 
@@ -82,13 +82,12 @@ npm audit --audit-level=high
 mkdir -p artifacts && npm run sbom
 ```
 
-The deterministic domain packages enforce at least 80% statement, branch, function, and line coverage. Browser tests cover catalog, onboarding/scan completion, reconciliation, sandbox promotion, graph 2D/3D/table behavior, post-orbit horizontal labels, axe accessibility, keyboard entry, reduced motion, and mobile layout.
+The deterministic domain packages enforce at least 80% statement, branch, function, and line coverage. Browser tests cover catalog, onboarding/scan completion, reconciliation, sandbox promotion, the 3D force-directed graph, orbit interaction, keyboard node finding, axe accessibility, reduced motion, and mobile layout.
 
 Primary visual evidence:
 
 - [Overview](output/playwright/overview-dark.png)
-- [2D Graph Explorer](output/playwright/graph-2d-dark.png)
-- [Graph after 3D orbit](output/playwright/graph-after-orbit.png)
+- [3D force-directed Graph Explorer](output/playwright/graph-3d-force.png)
 - [Completed workspace scan](output/playwright/connections-complete.png)
 - [Mobile overview](output/playwright/overview-mobile.png)
 
@@ -100,6 +99,7 @@ Read [SECURITY.md](SECURITY.md) and the [threat model](docs/security/THREAT_MODE
 
 ## Operations and demo
 
+- [Local portal runbook](docs/operations/LOCAL_PORTAL_RUNBOOK.md)
 - [End-to-end demo script](docs/DEMO_SCRIPT.md)
 - [Scan failure and retry runbook](docs/operations/SCAN_FAILURE_AND_RETRY.md)
 - [API guide](docs/api/README.md) and generated [OpenAPI document](docs/api/openapi.json)

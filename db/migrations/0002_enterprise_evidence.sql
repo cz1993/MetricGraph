@@ -26,6 +26,20 @@ CREATE TABLE placeholder_triage_decisions (
   UNIQUE (measure_id)
 );
 
+CREATE TABLE candidate_review_decisions (
+  id text PRIMARY KEY,
+  measure_id text NOT NULL REFERENCES observed_measures(id) ON DELETE CASCADE,
+  decision text NOT NULL CHECK (
+    decision IN ('PENDING', 'ENDORSEMENT_REVIEW_STARTED', 'REJECTED', 'PROMOTED_TO_DRAFT')
+  ),
+  reason text NOT NULL,
+  decided_by text,
+  decided_at timestamptz,
+  created_at timestamptz NOT NULL,
+  updated_at timestamptz NOT NULL,
+  UNIQUE (measure_id)
+);
+
 CREATE INDEX usage_observations_measure_idx
   ON usage_observations(measure_id, report_id, visual_id);
 CREATE INDEX dimension_usage_observations_dimension_idx
@@ -40,6 +54,8 @@ CREATE UNIQUE INDEX classification_results_current_measure_idx
   ON classification_results(measure_id);
 CREATE INDEX reconciliation_cases_queue_idx
   ON reconciliation_cases(decision, type, score DESC, id);
+CREATE INDEX candidate_review_decisions_queue_idx
+  ON candidate_review_decisions(decision, measure_id);
 
 INSERT INTO schema_migrations(version) VALUES ('0002_enterprise_evidence');
 COMMIT;

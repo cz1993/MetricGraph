@@ -59,6 +59,13 @@ export interface OverviewData {
     visualUsage: number;
     dependency: number;
     limitations: string[];
+    limitationSummary?: Array<{
+      reason: string;
+      count: number;
+      affectedSubjects: string[];
+      severity: 'info' | 'warning' | 'critical';
+      recommendedAction: string;
+    }>;
   };
   recentActivity: Array<{
     id: string;
@@ -83,7 +90,7 @@ export interface KPIRecordData {
 export interface ReviewCaseView {
   id: string;
   type: string;
-  triageType: 'CONFLICTING' | 'DUPLICATE' | 'PLACEHOLDER';
+  triageType: 'GOVERNED' | 'CANDIDATE' | 'CONFLICTING' | 'DUPLICATE' | 'PLACEHOLDER';
   leftMeasureId: string;
   rightMeasureId: string | null;
   score: number;
@@ -95,6 +102,64 @@ export interface ReviewCaseView {
   updatedAt: string;
   left: ObservedMeasure | null;
   right: ObservedMeasure | null;
+  leftUsage?: {
+    reportCount: number;
+    visualCount: number;
+    viewCount?: number;
+    viewerCount?: number;
+    reports: string[];
+    workspaces: string[];
+  } | null;
+  rightUsage?: {
+    reportCount: number;
+    visualCount: number;
+    viewCount?: number;
+    viewerCount?: number;
+    reports: string[];
+    workspaces: string[];
+  } | null;
+  governanceContext?: {
+    source: 'BINDING' | 'NAME_MATCH' | 'UNMAPPED';
+    kpiId: string | null;
+    kpiName: string | null;
+    domain: string | null;
+    lifecycle: string | null;
+    criticality: string | null;
+    contractVersionId: string | null;
+    contractDefinition: string | null;
+    conformance: string | null;
+    validationState: string | null;
+    semanticModelEndorsement: string | null;
+    reportEndorsements: string[];
+    variants: string[];
+    projections: string[];
+  } | null;
+  reviewPacket?: {
+    proposedBusinessDescription: string;
+    proposedFormula: string;
+    formulaRationale: string;
+    approvalSteps: string[];
+    endorsementSteps: string[];
+    impactSimulation: {
+      baselineValue: number;
+      proposedValue: number;
+      deltaPercent: number;
+      viewerCount: number;
+      viewCount: number;
+      reportCount: number;
+      visualCount: number;
+      confidence: string;
+    };
+    impactWorkspaces: Array<{
+      workspaceName: string;
+      reportCount: number;
+      visualCount: number;
+      viewerCount: number;
+      viewCount: number;
+      reports: string[];
+    }>;
+    notificationDraft: string;
+  } | null;
 }
 
 export interface MeasureView extends ObservedMeasure {
@@ -144,6 +209,23 @@ export interface GovernanceScore {
   score: number;
 }
 
+export interface GovernanceMaturity {
+  level: 100 | 200 | 300 | 400 | 500;
+  label: string;
+  narrative: string;
+}
+
+export interface GovernancePriorityAction {
+  key: string;
+  title: string;
+  score: number;
+  gap: number;
+  impact: string;
+  nextStep: string;
+  targetMaturityLevel: 200 | 300 | 400 | 500;
+  route: string;
+}
+
 export interface CapabilityView {
   capability: string;
   state: string;
@@ -187,7 +269,13 @@ export const queries = {
   search: (q: string) =>
     api<{ items: SearchResult[] }>(`/api/v1/search?q=${encodeURIComponent(q)}`),
   sandbox: () => api<{ items: SandboxView[] }>('/api/v1/sandbox'),
-  governance: () => api<{ scores: GovernanceScore[] }>('/api/v1/governance-health'),
+  governance: () =>
+    api<{
+      scores: GovernanceScore[];
+      overallScore: number;
+      maturity: GovernanceMaturity;
+      priorityActions: GovernancePriorityAction[];
+    }>('/api/v1/governance-health'),
   capabilities: () =>
     api<{ provider: string; capabilities: CapabilityView[]; liveTenantValidated: boolean }>(
       '/api/v1/connections/capabilities',
@@ -236,6 +324,19 @@ export const queries = {
         reason,
         evidenceLinks: [],
       }),
+    }),
+  promoteCandidateDraft: (reviewCaseId: string, rationale: string) =>
+    api<{
+      draft: {
+        concept: KPIConcept;
+        contractVersion: KPIContractVersion;
+        inheritedEndorsement: false;
+        sourceReviewCaseId: string;
+      };
+      rationale: string;
+    }>(`/api/v1/review-cases/${encodeURIComponent(reviewCaseId)}/promote-draft`, {
+      method: 'POST',
+      body: JSON.stringify({ rationale }),
     }),
   promoteSandbox: (sandboxMetricId: string, proposedName: string, rationale: string) =>
     api<{ draft: SandboxMetric; rationale: string }>('/api/v1/sandbox/promote', {

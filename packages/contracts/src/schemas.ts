@@ -80,6 +80,10 @@ export const promoteSandboxSchema = z.object({
   rationale: z.string().trim().min(10).max(2000),
 });
 
+export const promoteCandidateDraftSchema = z.object({
+  rationale: z.string().trim().min(10).max(2000),
+});
+
 export type WorkspaceNameListInput = z.infer<typeof workspaceNameListSchema>;
 export type ResolvedWorkspace = z.infer<typeof resolvedWorkspaceSchema>;
 export type ScopePreflight = z.infer<typeof scopePreflightSchema>;
@@ -88,3 +92,4 @@ export type StartScanInput = z.input<typeof startScanSchema>;
 export type GraphQueryInput = z.input<typeof graphQuerySchema>;
 export type ApprovalInput = z.input<typeof approvalInputSchema>;
 export type PromoteSandboxInput = z.input<typeof promoteSandboxSchema>;
+export type PromoteCandidateDraftInput = z.input<typeof promoteCandidateDraftSchema>;

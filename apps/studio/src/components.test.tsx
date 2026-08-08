@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { GraphViewModel } from '@metricgraph/contracts';
 import { graphEdges, graphNodes } from '@metricgraph/test-fixtures';
 import { CoverageBadge, ExplanationPath, StatusBadge } from './components.js';
-import { GraphTable, TwoGraph } from './GraphCanvas.js';
+import { GraphCanvas, graphNodeVolume } from './GraphCanvas.js';
 
 const model: GraphViewModel = {
   focusNodeId: 'graph-kpi-net-revenue',
@@ -41,19 +41,21 @@ describe('MetricGraph UI primitives', () => {
     expect(html).toContain('Executive Scorecard');
   });
 
-  it('renders keyboard-addressable 2D nodes and an equivalent relationship table', () => {
-    const map = renderToStaticMarkup(
-      <TwoGraph model={model} selectedId={model.focusNodeId} onSelect={() => undefined} />,
+  it('renders one keyboard-addressable 3D graph surface', () => {
+    const graph = renderToStaticMarkup(
+      <GraphCanvas model={model} selectedId={model.focusNodeId} onSelect={() => undefined} />,
     );
-    expect(map).toContain('Focused MetricGraph relationship map');
-    expect(map).toContain('tabindex="0"');
-    expect(map).toContain('Select Net Revenue, KPIConcept');
+    expect(graph).toContain('Interactive 3D MetricGraph');
+    expect(graph).toContain('<select>');
+    expect(graph).toContain('Net Revenue · KPIConcept');
+    expect(graph).not.toContain('<svg');
+  });
 
-    const table = renderToStaticMarkup(
-      <GraphTable model={model} selectedId={model.focusNodeId} onSelect={() => undefined} />,
-    );
-    expect(table).toContain('<table>');
-    expect(table).toContain('Relationship');
-    expect(table).toContain('Evidence');
+  it('keeps the required domain, report, and measure radius hierarchy', () => {
+    const domainRadius = Math.cbrt(graphNodeVolume('DataProduct'));
+    const reportRadius = Math.cbrt(graphNodeVolume('Report'));
+    const measureRadius = Math.cbrt(graphNodeVolume('ObservedMeasure'));
+    expect(reportRadius / domainRadius).toBe(0.5);
+    expect(measureRadius / reportRadius).toBe(0.5);
   });
 });

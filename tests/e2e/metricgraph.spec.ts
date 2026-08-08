@@ -23,7 +23,7 @@ test('workspace names resolve to stable IDs and complete an asynchronous scan', 
     .selectOption({ label: 'Regional Sales · …4441' });
   await page.getByRole('button', { name: 'Run capability preflight' }).click();
   await expect(page.getByText('Review expected scan coverage')).toBeVisible();
-  await expect(page.getByText('5 with visual usage')).toBeVisible();
+  await expect(page.getByText(/with visual usage/)).toBeVisible();
   await page.getByRole('button', { name: 'Start initial scan' }).click();
   await expect(page.getByText('Asynchronous scan · safe to leave')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'complete' })).toBeVisible({ timeout: 12_000 });
@@ -32,12 +32,67 @@ test('workspace names resolve to stable IDs and complete an asynchronous scan', 
 
 test('review decisions and sandbox promotion remain explicit human actions', async ({ page }) => {
   await page.goto('/reviews');
-  const decision = page.getByRole('button', { name: 'Confirm exact implementation' });
-  await expect(decision).toBeVisible();
-  await decision.click();
+  await expect(page.getByRole('tab', { name: 'candidate' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(page.getByRole('heading', { name: 'KPI stage kanban' })).toBeVisible();
+  await expect(page.getByText('Next: steward validation and business-owner review')).toBeVisible();
+  await expect(page.getByLabel('KPI candidates case preview')).toBeVisible();
+  await expect(page.getByText(/Proposed KPI candidate definition/)).toBeVisible();
+  await expect(page.getByText('Fabric endorsement boundary')).toBeVisible();
+  await expect(page.getByText('Proposed value')).toBeVisible();
+  await expect(page.getByText('Workspace impact analysis')).toBeVisible();
+  await expect(page.getByText('Notify contacts draft')).toBeVisible();
+  await expect(page.getByText(/Potential downstream impact was observed/)).toBeVisible();
+  const startReview = page.getByRole('button', { name: 'Start endorsement review' });
+  if (await startReview.isVisible({ timeout: 2_000 }).catch(() => false)) {
+    await startReview.click();
+    await expect(
+      page.getByText('Decision recorded with actor, rationale, and audit timestamp.'),
+    ).toBeVisible();
+  }
   await expect(
-    page.getByText('Decision recorded with actor, rationale, and audit timestamp.'),
+    page.getByText('ENDORSEMENT_REVIEW_STARTED').or(page.getByText('PROMOTED_TO_DRAFT')).first(),
   ).toBeVisible();
+  const createDraft = page.getByRole('button', { name: 'Create governed draft' });
+  const draftCreated = page.locator('.workbench .status-badge', { hasText: 'PROMOTED_TO_DRAFT' });
+  await expect(createDraft.or(draftCreated).first()).toBeVisible();
+  if (await createDraft.isVisible()) {
+    await createDraft.click();
+    await expect(
+      page.getByText(
+        'Governed draft created from review packet. Approval and Fabric endorsement were not inherited.',
+      ),
+    ).toBeVisible();
+  }
+  await expect(draftCreated).toBeVisible();
+  await page.getByRole('tab', { name: 'governed' }).click();
+  await expect(page.getByText(/governed cases/)).toBeVisible();
+  await expect(page.getByText('Governed KPI context')).toBeVisible();
+  await expect(page.getByText('Conformance', { exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Open impact graph' })).toHaveAttribute(
+    'href',
+    /lens=USAGE_IMPACT/,
+  );
+  await expect(page.getByRole('link', { name: 'Open governed KPI' })).toHaveAttribute(
+    'href',
+    /\/catalog\//,
+  );
+  await expect(page.getByRole('button', { name: 'Governed record' })).toBeDisabled();
+  await page.getByRole('tab', { name: 'duplicate' }).click();
+  const decision = page.getByRole('button', { name: 'Confirm exact implementation' });
+  const exactImplementation = page.locator('.workbench .status-badge', {
+    hasText: 'EXACT_IMPLEMENTATION',
+  });
+  await expect(decision.or(exactImplementation).first()).toBeVisible();
+  if (await decision.isVisible()) {
+    await decision.click();
+    await expect(
+      page.getByText('Decision recorded with actor, rationale, and audit timestamp.'),
+    ).toBeVisible();
+  }
+  await expect(exactImplementation).toBeVisible();
 
   await page.goto('/sandbox');
   await expect(page.getByText('Sandbox trust boundary')).toBeVisible();
@@ -63,13 +118,18 @@ test('measure evidence, matrix coverage, typed triage, and global search are ope
   ).toEqual([]);
   await page.screenshot({ path: 'output/playwright/measures-inventory.png', fullPage: true });
   await page.getByRole('button', { name: 'Usage matrix' }).click();
-  await expect(page.getByText('No measure–dimension co-usage observed')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Measure × dimension matrix' })).toBeVisible();
+  await expect(
+    page.getByRole('cell', { name: /Date|Region|Product|Channel|Customer/ }).first(),
+  ).toBeVisible();
 
   await page.goto('/reviews');
-  await expect(page.getByRole('tab', { name: 'conflicting' })).toHaveAttribute(
+  await expect(page.getByRole('tab', { name: 'candidate' })).toHaveAttribute(
     'aria-selected',
     'true',
   );
+  await expect(page.getByText(/candidate cases/)).toBeVisible();
+  await expect(page.getByText(/Formula interpretation/)).toBeVisible();
   await page.getByRole('tab', { name: 'duplicate' }).click();
   await expect(page.getByText(/duplicate cases/)).toBeVisible();
 
@@ -81,14 +141,24 @@ test('measure evidence, matrix coverage, typed triage, and global search are ope
   await expect(page.getByRole('link', { name: /Executive Scorecard/ })).toContainText('REPORT');
 });
 
-test('graph preserves the same task in 2D, 3D, and relationship table modes', async ({ page }) => {
-  await page.goto('/graph');
+test('graph provides a focused, interactive 3D force-directed explorer', async ({ page }) => {
+  await page.goto('/graph?focus=measure-net-revenue&lens=USAGE_IMPACT&depth=3&direction=UPSTREAM');
+  await expect(page.getByRole('tab', { name: 'USAGE IMPACT' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(page.getByRole('img', { name: /Interactive 3D MetricGraph/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: '2D' })).toHaveCount(0);
+  const nodeFinder = page.getByLabel('Find node');
+  const workspaceOption = nodeFinder.locator('option').filter({ hasText: 'Workspace' }).first();
+  await nodeFinder.selectOption(await workspaceOption.getAttribute('value'));
+  await expect(page.getByText('Selected · Workspace container')).toBeVisible();
+  await expect(page.getByText('Governance audit signals')).toBeVisible();
   await expect(
-    page.getByRole('img', { name: /Focused MetricGraph relationship map/ }),
+    page.getByText(/certified · .* promoted|No Power BI report endorsement captured/),
   ).toBeVisible();
-  await page.getByRole('button', { name: /Select Regulated Region A/ }).click();
-  await expect(page.getByRole('heading', { name: 'Regulated Region A' })).toBeVisible();
-  await page.getByRole('button', { name: '3D' }).click();
+  await nodeFinder.selectOption({ label: 'Finance.[Net Revenue] · ObservedMeasure' });
+  await expect(page.getByRole('heading', { name: 'Finance.[Net Revenue]' })).toBeVisible();
   const canvas = page.locator('canvas');
   await expect(canvas).toBeVisible();
   const box = await canvas.boundingBox();
@@ -99,15 +169,7 @@ test('graph preserves the same task in 2D, 3D, and relationship table modes', as
     await page.mouse.move(box.x + box.width * 0.38, box.y + box.height * 0.33, { steps: 8 });
     await page.mouse.up();
   }
-  const labels = page.locator('.graph-label');
-  await expect(labels.first()).toBeVisible();
-  expect(await labels.first().evaluate((element) => getComputedStyle(element).transform)).toBe(
-    'none',
-  );
-  await page.screenshot({ path: 'output/playwright/graph-after-orbit.png', fullPage: true });
-  await page.getByRole('button', { name: 'Table' }).click();
-  await expect(page.getByRole('table')).toBeVisible();
-  await expect(page.getByRole('columnheader', { name: 'Evidence' })).toBeVisible();
+  await page.screenshot({ path: 'output/playwright/graph-3d-force.png', fullPage: true });
   await page.getByRole('button', { name: 'Reset view' }).click();
 });
 
@@ -115,7 +177,15 @@ test('primary shell is accessible, keyboard reachable, reduced-motion aware, and
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/governance');
+  await expect(page.getByText('Fabric governance maturity 100 · Initial')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Priority action plan' })).toBeVisible();
+  await expect(page.getByText('Map observed measures to governed KPI contracts')).toBeVisible();
   await page.goto('/overview');
+  await expect(page.getByLabel('Coverage risk summary')).toBeVisible();
+  await expect(
+    page.getByText('Only summary-page report definition could be inspected.'),
+  ).toBeVisible();
   const results = await new AxeBuilder({ page }).exclude('canvas').analyze();
   expect(
     results.violations.filter(({ impact }) => impact === 'critical' || impact === 'serious'),

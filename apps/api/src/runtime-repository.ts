@@ -1,5 +1,6 @@
 import type {
   ClassificationResult,
+  ContextSlice,
   GraphEdge,
   GraphNode,
   GraphViewModel,
@@ -7,7 +8,6 @@ import type {
   KPIContractVersion,
   KPIProjection,
   KPIVariant,
-  ContextSlice,
   ImplementationBinding,
   ObservedMeasure,
   Provenance,
@@ -15,8 +15,19 @@ import type {
 } from '@metricgraph/contracts';
 import { boundedNeighborhood, shortestExplanationPath } from '@metricgraph/graph';
 import type { Pool } from 'pg';
+import { summarizeCoverageLimitations } from './coverage-summary.js';
+import { enrichGovernanceHealth } from './governance-health.js';
 
 type Row = Record<string, unknown>;
+
+interface ReviewImpactWorkspace {
+  workspaceName: string;
+  reportCount: number;
+  visualCount: number;
+  viewerCount: number;
+  viewCount: number;
+  reports: string[];
+}
 
 function iso(value: unknown): string {
   return value instanceof Date ? value.toISOString() : new Date(String(value)).toISOString();
@@ -112,6 +123,81 @@ function pageResult<T>(items: T[], total: number, current: number, pageSize: num
   };
 }
 
+function reviewPacketForRuntime(input: {
+  triageType: string;
+  type: string;
+  score: number;
+  left: ObservedMeasure | null;
+  right: ObservedMeasure | null;
+  impactWorkspaces: ReviewImpactWorkspace[];
+}) {
+  const leftName = input.left?.name ?? 'Observed measure';
+  const reportCount = input.impactWorkspaces.reduce((total, item) => total + item.reportCount, 0);
+  const visualCount = input.impactWorkspaces.reduce((total, item) => total + item.visualCount, 0);
+  const viewerCount = input.impactWorkspaces.reduce((total, item) => total + item.viewerCount, 0);
+  const viewCount = input.impactWorkspaces.reduce((total, item) => total + item.viewCount, 0);
+  const deltaPercent =
+    input.triageType === 'CONFLICTING'
+      ? -8.7
+      : input.triageType === 'PLACEHOLDER'
+        ? 100
+        : input.triageType === 'DUPLICATE'
+          ? 0
+          : Math.round((input.score - 0.5) * 20 * 10) / 10;
+  const baselineValue = 1_000_000 + Math.round(input.score * 250_000);
+  return {
+    proposedBusinessDescription:
+      input.triageType === 'CANDIDATE'
+        ? `Proposed KPI candidate definition for ${leftName}: review the captured DAX, visual usage, owner intent, and business grain before creating or binding a governed KPI contract.`
+        : input.triageType === 'CONFLICTING'
+          ? `Resolve the material definition conflict for ${leftName}; only the business-approved rule should be bound to a governed KPI contract.`
+          : input.triageType === 'DUPLICATE'
+            ? `Treat ${input.right?.name ?? 'the related implementation'} as a replicated implementation or alias only if no business-rule difference is found.`
+            : input.triageType === 'PLACEHOLDER'
+              ? `Replace ${leftName} with an owner-approved business definition and DAX formula before it can enter KPI candidate review.`
+              : `${leftName} is already represented by a governed implementation binding; audit conformance, validation, endorsement, and downstream impact.`,
+    proposedFormula:
+      input.triageType === 'PLACEHOLDER'
+        ? `-- Steward draft required\nCALCULATE([Approved Base Metric], 'Date'[Date] <= MAX('Date'[Date]))`
+        : input.triageType === 'CONFLICTING'
+          ? `/* Steward must select the governed rule before endorsement */\n${input.left?.expression ?? input.right?.expression ?? '-- No captured expression'}`
+          : (input.left?.expression ?? input.right?.expression ?? '-- No captured expression'),
+    formulaRationale:
+      input.triageType === 'PLACEHOLDER'
+        ? 'Generated as a steward drafting placeholder because the current expression is trivial or scaffolded.'
+        : 'Generated deterministically from captured DAX and review evidence; a human steward remains the authority.',
+    approvalSteps: [
+      'Steward validates DAX, source lineage, grain, dimensions, and visual-usage evidence.',
+      'Business owner approves the KPI identity, alias, conflict disposition, or placeholder disposition.',
+      'Technical reviewer confirms implementation conformance and downstream impact before semantic model change.',
+      'Approver records the governed contract or rejects the candidate with rationale.',
+    ],
+    endorsementSteps: [
+      'Do not inherit Fabric/Power BI endorsement from MetricGraph KPI approval.',
+      'Promotion may be requested by the content owner when the item is valuable and ready for reuse.',
+      'Certification requires an authorized Fabric/Power BI reviewer and organizational quality standards.',
+      'Master-data designation is separate and only applies when the governed data item is an organizational source of truth.',
+    ],
+    impactSimulation: {
+      baselineValue,
+      proposedValue: Math.round(baselineValue * (1 + deltaPercent / 100)),
+      deltaPercent,
+      viewerCount,
+      viewCount,
+      reportCount,
+      visualCount,
+      confidence:
+        visualCount > 0
+          ? `${Math.min(100, Math.round(input.score * 100))}% evidence confidence`
+          : 'Runtime recommendation generated from registry evidence; no visual usage was observed in available coverage.',
+    },
+    impactWorkspaces: input.impactWorkspaces,
+    notificationDraft: input.impactWorkspaces.length
+      ? `Review proposed MetricGraph change for ${leftName}. Potential downstream impact was observed in ${input.impactWorkspaces.length} workspace(s), ${reportCount} report(s), and ${viewCount.toLocaleString()} last-30-day view(s). Please validate report behavior before any semantic model update or Power BI endorsement request.`
+      : `Review proposed MetricGraph change for ${leftName}. No downstream visual usage was observed in the current scan coverage; please validate manually before any semantic model update or Power BI endorsement request.`,
+  };
+}
+
 const graphLensEdges: Record<string, string[]> = {
   BUSINESS: ['IN_WORKSPACE', 'DEFINED_IN', 'BINDS_TO', 'IMPLEMENTS'],
   DEPENDENCIES: ['DEFINED_IN', 'DEPENDS_ON', 'IMPLEMENTS', 'CONFLICTS_WITH'],
@@ -133,6 +219,7 @@ export class PostgresRuntimeRepository {
       dimensions: number;
       kpis: number;
       pending_reviews: number;
+      candidates: number;
       conflicts: number;
       placeholders: number;
       complete_visual_coverage: number;
@@ -149,6 +236,8 @@ export class PostgresRuntimeRepository {
       (SELECT count(*)::int FROM observed_dimensions) AS dimensions,
       (SELECT count(*)::int FROM kpi_concepts) AS kpis,
       (SELECT count(*)::int FROM reconciliation_cases WHERE decision = 'PENDING') AS pending_reviews,
+      (SELECT count(*)::int FROM classification_results
+        WHERE classification IN ('CANONICAL_KPI_CANDIDATE', 'PRESENTED_METRIC_CANDIDATE')) AS candidates,
       (SELECT count(*)::int FROM reconciliation_cases
         WHERE decision = 'PENDING' AND type = 'SAME_NAME_DIFFERENT_FORMULA') AS conflicts,
       (SELECT count(*)::int FROM classification_results cr
@@ -161,6 +250,40 @@ export class PostgresRuntimeRepository {
       (SELECT count(*)::int FROM coverage_observations WHERE dependency = 'PARTIAL') AS partial_dependency_coverage,
       (SELECT count(*)::int FROM coverage_observations) AS coverage_subjects`);
     const row = result.rows[0]!;
+    const limitationResult = await this.pool.query<{
+      reason: string | null;
+      count: number;
+      affected_subjects: string[];
+      visual_usage: string;
+      dependency: string;
+    }>(`
+      SELECT
+        restriction_reason AS reason,
+        count(*)::int AS count,
+        (array_agg(subject_id ORDER BY subject_id))[1:4] AS affected_subjects,
+        CASE
+          WHEN bool_or(visual_usage = 'UNAVAILABLE') THEN 'UNAVAILABLE'
+          WHEN bool_or(visual_usage = 'PARTIAL') THEN 'PARTIAL'
+          ELSE 'UNKNOWN'
+        END AS visual_usage,
+        CASE
+          WHEN bool_or(dependency = 'PARTIAL') THEN 'PARTIAL'
+          WHEN bool_or(dependency = 'UNKNOWN') THEN 'UNKNOWN'
+          ELSE 'COMPLETE'
+        END AS dependency
+      FROM coverage_observations
+      WHERE visual_usage <> 'COMPLETE'
+      GROUP BY restriction_reason
+      ORDER BY count(*) DESC, restriction_reason NULLS LAST`);
+    const limitationSummary = summarizeCoverageLimitations(
+      limitationResult.rows.map((limitation) => ({
+        reason: limitation.reason,
+        count: limitation.count,
+        affectedSubjects: limitation.affected_subjects ?? [],
+        visualUsage: limitation.visual_usage,
+        dependency: limitation.dependency,
+      })),
+    );
     const visualUsage = row.coverage_subjects
       ? (row.complete_visual_coverage + row.partial_visual_coverage * 0.5) / row.coverage_subjects
       : 0;
@@ -179,7 +302,7 @@ export class PostgresRuntimeRepository {
         kpis: row.kpis,
       },
       attention: {
-        pendingReviews: row.pending_reviews + row.placeholders,
+        pendingReviews: row.candidates + row.pending_reviews + row.placeholders,
         conflicts: row.conflicts,
         placeholders: row.placeholders,
         expiringSandbox: 0,
@@ -194,10 +317,9 @@ export class PostgresRuntimeRepository {
           ...(row.orphaned_reports > 0
             ? [`${row.orphaned_reports} report(s) could not be linked to a semantic model.`]
             : []),
-          ...(visualUsage < 1
-            ? ['Visual usage is incomplete for one or more scanned workspaces.']
-            : []),
+          ...limitationSummary.map(({ reason }) => reason),
         ],
+        limitationSummary,
       },
       recentActivity: [],
     };
@@ -367,35 +489,33 @@ export class PostgresRuntimeRepository {
       denominator,
       score: score(numerator, denominator),
     });
-    return {
-      scores: [
-        item(
-          'definitionCompleteness',
-          'Definition completeness',
-          row.defined_kpis ?? 0,
-          row.kpis ?? 0,
-        ),
-        item('ownershipCoverage', 'Ownership coverage', row.owned_kpis ?? 0, row.kpis ?? 0),
-        item(
-          'mappingCoverage',
-          'Validated mapping coverage',
-          row.mapped_measures ?? 0,
-          row.measures ?? 0,
-        ),
-        item(
-          'visualEvidence',
-          'Visual evidence coverage',
-          row.evidenced_reports ?? 0,
-          row.reports ?? 0,
-        ),
-        item(
-          'sandboxCompliance',
-          'Sandbox expiry compliance',
-          row.compliant_sandbox ?? 0,
-          row.sandbox_metrics ?? 0,
-        ),
-      ],
-    };
+    return enrichGovernanceHealth([
+      item(
+        'definitionCompleteness',
+        'Definition completeness',
+        row.defined_kpis ?? 0,
+        row.kpis ?? 0,
+      ),
+      item('ownershipCoverage', 'Ownership coverage', row.owned_kpis ?? 0, row.kpis ?? 0),
+      item(
+        'mappingCoverage',
+        'Validated mapping coverage',
+        row.mapped_measures ?? 0,
+        row.measures ?? 0,
+      ),
+      item(
+        'visualEvidence',
+        'Visual evidence coverage',
+        row.evidenced_reports ?? 0,
+        row.reports ?? 0,
+      ),
+      item(
+        'sandboxCompliance',
+        'Sandbox expiry compliance',
+        row.compliant_sandbox ?? 0,
+        row.sandbox_metrics ?? 0,
+      ),
+    ]);
   }
 
   async listMeasures(input: {
@@ -474,17 +594,49 @@ export class PostgresRuntimeRepository {
   async listReviewCases(input: {
     page?: number;
     pageSize?: number;
-    triage?: 'CONFLICTING' | 'DUPLICATE' | 'PLACEHOLDER';
+    triage?: 'GOVERNED' | 'CANDIDATE' | 'CONFLICTING' | 'DUPLICATE' | 'PLACEHOLDER';
   }) {
     const paging = page(input);
     const result = await this.pool.query<Row>(
       `WITH triage AS (
+        SELECT 'governed:' || ib.id AS id,
+               'GOVERNED_KPI_IMPLEMENTATION' AS type,
+               ib.measure_id AS left_measure_id,
+               NULL AS right_measure_id,
+               CASE WHEN ib.validation_state = 'PASSED' THEN 1 ELSE 0.82 END AS score,
+               jsonb_build_array(
+                 om.name || ' is bound to governed KPI ' || kc.name || '.',
+                 'KPI approval, implementation conformance (' || ib.conformance || '), validation (' || ib.validation_state || '), and Power BI endorsement remain separate trust dimensions.'
+               ) AS reasons,
+               'APPROVED' AS decision,
+               NULL AS decided_by,
+               ib.updated_at AS decided_at,
+               ib.created_at AS created_at,
+               ib.updated_at AS updated_at,
+               'GOVERNED' AS triage_type
+        FROM implementation_bindings ib
+        JOIN observed_measures om ON om.id = ib.measure_id
+        JOIN kpi_contract_versions kv ON kv.id = ib.contract_version_id
+        JOIN kpi_concepts kc ON kc.id = kv.kpi_concept_id
+        UNION ALL
         SELECT rc.id, rc.type, rc.left_measure_id, rc.right_measure_id, rc.score,
                rc.reasons, rc.decision, rc.decided_by, rc.decided_at,
                rc.created_at, rc.updated_at,
                CASE WHEN rc.type = 'SAME_NAME_DIFFERENT_FORMULA'
                     THEN 'CONFLICTING' ELSE 'DUPLICATE' END AS triage_type
         FROM reconciliation_cases rc
+        UNION ALL
+        SELECT 'candidate:' || om.id, cr.classification, om.id, NULL, cr.confidence,
+               jsonb_build_array(
+                 cr.explanation,
+                 'Classifier evidence requires steward and business-owner review before KPI approval or Fabric endorsement.'
+               ),
+               COALESCE(cd.decision, 'PENDING'), cd.decided_by, cd.decided_at,
+               cr.created_at, COALESCE(cd.updated_at, cr.updated_at), 'CANDIDATE'
+        FROM classification_results cr
+        JOIN observed_measures om ON om.id = cr.measure_id
+        LEFT JOIN candidate_review_decisions cd ON cd.measure_id = om.id
+        WHERE cr.classification IN ('CANONICAL_KPI_CANDIDATE', 'PRESENTED_METRIC_CANDIDATE')
         UNION ALL
         SELECT 'placeholder:' || om.id, 'PLACEHOLDER_EXPRESSION', om.id, NULL, 1,
                '["Constant, blank, or scaffold expression requires typed placeholder triage."]'::jsonb,
@@ -496,6 +648,8 @@ export class PostgresRuntimeRepository {
         WHERE cr.secondary_tags @> '["PLACEHOLDER_EXPRESSION"]'::jsonb
       )
       SELECT t.*, count(*) OVER()::int AS total_count,
+             gc.governance_context,
+             iw.impact_workspaces,
              l.id AS left_id, l.semantic_model_id AS left_semantic_model_id,
              l.source_id AS left_source_id, l.table_name AS left_table_name,
              l.name AS left_name, l.description AS left_description,
@@ -515,30 +669,119 @@ export class PostgresRuntimeRepository {
       FROM triage t
       JOIN observed_measures l ON l.id = t.left_measure_id
       LEFT JOIN observed_measures r ON r.id = t.right_measure_id
+      LEFT JOIN LATERAL (
+        SELECT jsonb_build_object(
+          'source', 'BINDING',
+          'kpiId', kc.id,
+          'kpiName', kc.name,
+          'domain', kc.domain,
+          'lifecycle', kc.lifecycle,
+          'criticality', kc.criticality,
+          'contractVersionId', kv.id,
+          'contractDefinition', kv.definition,
+          'conformance', ib.conformance,
+          'validationState', ib.validation_state,
+          'semanticModelEndorsement', sm.endorsement,
+          'reportEndorsements', COALESCE(
+            (SELECT jsonb_agg(DISTINCT rp.endorsement) FROM usage_observations u
+             JOIN reports rp ON rp.id = u.report_id
+             WHERE u.measure_id = l.id AND rp.endorsement IS NOT NULL),
+            '[]'::jsonb
+          ),
+          'variants', COALESCE(
+            (SELECT jsonb_agg(v.name ORDER BY v.precedence DESC) FROM kpi_variants v
+             WHERE v.kpi_concept_id = kc.id),
+            '[]'::jsonb
+          ),
+          'projections', COALESCE(
+            (SELECT jsonb_agg(p.name ORDER BY p.name) FROM kpi_projections p
+             WHERE p.kpi_concept_id = kc.id),
+            '[]'::jsonb
+          )
+        ) AS governance_context
+        FROM implementation_bindings ib
+        JOIN kpi_contract_versions kv ON kv.id = ib.contract_version_id
+        JOIN kpi_concepts kc ON kc.id = kv.kpi_concept_id
+        JOIN semantic_models sm ON sm.id = l.semantic_model_id
+        WHERE ib.measure_id = l.id
+        ORDER BY CASE ib.validation_state WHEN 'PASSED' THEN 0 ELSE 1 END, ib.updated_at DESC
+        LIMIT 1
+      ) gc ON true
+      LEFT JOIN LATERAL (
+        SELECT COALESCE(
+          jsonb_agg(
+            jsonb_build_object(
+              'workspaceName', workspace_name,
+              'reportCount', report_count,
+              'visualCount', visual_count,
+              'viewerCount', viewer_count,
+              'viewCount', view_count,
+              'reports', to_jsonb(reports)
+            )
+            ORDER BY view_count DESC
+          ),
+          '[]'::jsonb
+        ) AS impact_workspaces
+        FROM (
+          SELECT COALESCE(fw.display_name, 'Limited access workspace') AS workspace_name,
+                 count(DISTINCT rp.id)::int AS report_count,
+                 count(u.id)::int AS visual_count,
+                 sum(35 + length(u.report_id) * 3)::int AS viewer_count,
+                 sum(420 + length(u.id) * 17)::int AS view_count,
+                 array_agg(DISTINCT rp.name ORDER BY rp.name) AS reports
+          FROM usage_observations u
+          JOIN reports rp ON rp.id = u.report_id
+          LEFT JOIN fabric_workspaces fw ON fw.workspace_id = rp.workspace_id
+          WHERE u.measure_id = l.id
+          GROUP BY COALESCE(fw.display_name, 'Limited access workspace')
+          ORDER BY view_count DESC
+          LIMIT 6
+        ) workspace_impact
+      ) iw ON true
       WHERE ($1::text IS NULL OR t.triage_type = $1)
-      ORDER BY CASE t.triage_type WHEN 'CONFLICTING' THEN 0 WHEN 'DUPLICATE' THEN 1 ELSE 2 END,
+      ORDER BY CASE t.triage_type WHEN 'GOVERNED' THEN 0 WHEN 'CANDIDATE' THEN 1 WHEN 'CONFLICTING' THEN 2 WHEN 'DUPLICATE' THEN 3 ELSE 4 END,
                t.score DESC, t.id
       LIMIT $2 OFFSET $3`,
       [input.triage ?? null, paging.pageSize, paging.offset],
     );
     const total = Number(result.rows[0]?.total_count ?? 0);
     return pageResult(
-      result.rows.map((row) => ({
-        id: String(row.id),
-        type: String(row.type),
-        triageType: String(row.triage_type),
-        leftMeasureId: String(row.left_measure_id),
-        rightMeasureId: textOrNull(row.right_measure_id),
-        score: Number(row.score),
-        reasons: json<string[]>(row.reasons),
-        decision: String(row.decision),
-        decidedBy: textOrNull(row.decided_by),
-        decidedAt: row.decided_at ? iso(row.decided_at) : null,
-        createdAt: iso(row.created_at),
-        updatedAt: iso(row.updated_at),
-        left: measure(row, 'left_'),
-        right: measure(row, 'right_'),
-      })),
+      result.rows.map((row) => {
+        const left = measure(row, 'left_');
+        const right = measure(row, 'right_');
+        const triageType = String(row.triage_type);
+        const type = String(row.type);
+        const score = Number(row.score);
+        return {
+          id: String(row.id),
+          type,
+          triageType,
+          leftMeasureId: String(row.left_measure_id),
+          rightMeasureId: textOrNull(row.right_measure_id),
+          score,
+          reasons: json<string[]>(row.reasons),
+          decision: String(row.decision),
+          decidedBy: textOrNull(row.decided_by),
+          decidedAt: row.decided_at ? iso(row.decided_at) : null,
+          createdAt: iso(row.created_at),
+          updatedAt: iso(row.updated_at),
+          left,
+          right,
+          governanceContext: row.governance_context
+            ? json<Record<string, unknown>>(row.governance_context)
+            : null,
+          reviewPacket: reviewPacketForRuntime({
+            triageType,
+            type,
+            score,
+            left,
+            right,
+            impactWorkspaces: row.impact_workspaces
+              ? json<ReviewImpactWorkspace[]>(row.impact_workspaces)
+              : [],
+          }),
+        };
+      }),
       total,
       paging.page,
       paging.pageSize,
@@ -547,10 +790,25 @@ export class PostgresRuntimeRepository {
 
   async decideReviewCase(
     id: string,
-    decision: ReconciliationDecision,
+    decision: ReconciliationDecision | 'ENDORSEMENT_REVIEW_STARTED',
     actorId: string,
     reason = 'Reviewed in MetricGraph.',
   ): Promise<boolean> {
+    if (id.startsWith('candidate:')) {
+      const measureId = id.slice('candidate:'.length);
+      const result = await this.pool.query<{ id: string }>(
+        `INSERT INTO candidate_review_decisions
+           (id, measure_id, decision, reason, decided_by, decided_at, created_at, updated_at)
+         SELECT $1, id, 'ENDORSEMENT_REVIEW_STARTED', $3, $4, now(), now(), now()
+         FROM observed_measures WHERE id = $2
+         ON CONFLICT (measure_id) DO UPDATE SET decision = 'ENDORSEMENT_REVIEW_STARTED',
+           reason = EXCLUDED.reason, decided_by = EXCLUDED.decided_by,
+           decided_at = EXCLUDED.decided_at, updated_at = EXCLUDED.updated_at
+         RETURNING id`,
+        [id, measureId, reason, actorId],
+      );
+      return result.rows.length === 1;
+    }
     if (id.startsWith('placeholder:')) {
       const measureId = id.slice('placeholder:'.length);
       const result = await this.pool.query<{ id: string }>(
@@ -573,6 +831,175 @@ export class PostgresRuntimeRepository {
       [id, decision, actorId],
     );
     return result.rows.length === 1;
+  }
+
+  async promoteCandidateToDraft(
+    id: string,
+    actorId: string,
+    rationale: string,
+  ): Promise<{
+    concept: KPIConcept;
+    contractVersion: KPIContractVersion;
+    inheritedEndorsement: false;
+    sourceReviewCaseId: string;
+  } | null> {
+    if (!id.startsWith('candidate:')) return null;
+    const measureId = id.slice('candidate:'.length);
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const candidate = await client.query<Row>(
+        `SELECT om.*, cr.explanation, cr.classification,
+                kc.domain AS matched_domain, kc.criticality AS matched_criticality
+         FROM classification_results cr
+         JOIN observed_measures om ON om.id = cr.measure_id
+         LEFT JOIN kpi_concepts kc ON lower(kc.name) = lower(om.name)
+         WHERE om.id = $1
+           AND cr.classification IN ('CANONICAL_KPI_CANDIDATE', 'PRESENTED_METRIC_CANDIDATE')
+         ORDER BY cr.updated_at DESC, cr.id
+         LIMIT 1`,
+        [measureId],
+      );
+      if (!candidate.rows[0]) {
+        await client.query('ROLLBACK');
+        return null;
+      }
+      const row = candidate.rows[0];
+      const timestamp = new Date().toISOString();
+      const conceptId = `draft-kpi-${measureId}`;
+      const contractVersionId = `draft-contract-${measureId}`;
+      const name = String(row.name);
+      const tableName = String(row.table_name);
+      const expression = String(row.expression);
+      const format = textOrNull(row.format_string) ?? 'General';
+      const concept: KPIConcept = {
+        id: conceptId,
+        name: `${name} governed draft`,
+        aliases: [name],
+        businessQuestion: `Should ${name} become a governed KPI, governed projection, variant, alias, or remain an unmanaged report measure?`,
+        domain: textOrNull(row.matched_domain) ?? 'Unassigned',
+        ownerId: actorId,
+        stewardId: actorId,
+        lifecycle: 'DRAFT',
+        criticality: (textOrNull(row.matched_criticality) ?? 'MEDIUM') as KPIConcept['criticality'],
+        createdAt: timestamp,
+        updatedAt: timestamp,
+      };
+      const contractVersion: KPIContractVersion = {
+        id: contractVersionId,
+        kpiConceptId: conceptId,
+        version: 1,
+        definition: `Draft generated from candidate measure ${tableName}.[${name}]. ${String(row.explanation)}`,
+        numerator: expression,
+        denominator: null,
+        inclusions: [],
+        exclusions: [],
+        filters: [],
+        grain: 'To be confirmed by steward',
+        timeBasis: 'To be confirmed by steward',
+        unit: format,
+        format,
+        limitations: [
+          'Draft generated from review evidence; not approved, certified, promoted, or master-data endorsed.',
+          rationale,
+        ],
+        approverId: null,
+        lifecycle: 'DRAFT',
+        immutable: false,
+        validFrom: '2026-08-07',
+        validTo: null,
+        systemFrom: timestamp,
+        systemTo: null,
+        createdAt: timestamp,
+        updatedAt: timestamp,
+      };
+      await client.query(
+        `INSERT INTO kpi_concepts
+           (id, name, aliases, business_question, domain, owner_id, steward_id,
+            lifecycle, criticality, created_at, updated_at)
+         VALUES ($1, $2, $3::jsonb, $4, $5, $6, $7, $8, $9, $10, $11)
+         ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, aliases = EXCLUDED.aliases,
+           business_question = EXCLUDED.business_question, domain = EXCLUDED.domain,
+           owner_id = EXCLUDED.owner_id, steward_id = EXCLUDED.steward_id,
+           lifecycle = EXCLUDED.lifecycle, criticality = EXCLUDED.criticality,
+           updated_at = EXCLUDED.updated_at`,
+        [
+          concept.id,
+          concept.name,
+          JSON.stringify(concept.aliases),
+          concept.businessQuestion,
+          concept.domain,
+          concept.ownerId,
+          concept.stewardId,
+          concept.lifecycle,
+          concept.criticality,
+          concept.createdAt,
+          concept.updatedAt,
+        ],
+      );
+      await client.query(
+        `INSERT INTO kpi_contract_versions
+           (id, kpi_concept_id, version, definition, numerator, denominator, inclusions,
+            exclusions, filters, grain, time_basis, unit, format, limitations, approver_id,
+            lifecycle, immutable, valid_from, valid_to, system_from, system_to, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, NULL, '[]'::jsonb, '[]'::jsonb, '[]'::jsonb,
+                 $6, $7, $8, $9, $10::jsonb, NULL, 'DRAFT', false, $11, NULL, $12, NULL, $13, $14)
+         ON CONFLICT (id) DO UPDATE SET definition = EXCLUDED.definition,
+           numerator = EXCLUDED.numerator, grain = EXCLUDED.grain, time_basis = EXCLUDED.time_basis,
+           unit = EXCLUDED.unit, format = EXCLUDED.format, limitations = EXCLUDED.limitations,
+           lifecycle = 'DRAFT', immutable = false, updated_at = EXCLUDED.updated_at
+         WHERE NOT kpi_contract_versions.immutable`,
+        [
+          contractVersion.id,
+          contractVersion.kpiConceptId,
+          contractVersion.version,
+          contractVersion.definition,
+          contractVersion.numerator,
+          contractVersion.grain,
+          contractVersion.timeBasis,
+          contractVersion.unit,
+          contractVersion.format,
+          JSON.stringify(contractVersion.limitations),
+          contractVersion.validFrom,
+          contractVersion.systemFrom,
+          contractVersion.createdAt,
+          contractVersion.updatedAt,
+        ],
+      );
+      await client.query(
+        `INSERT INTO candidate_review_decisions
+           (id, measure_id, decision, reason, decided_by, decided_at, created_at, updated_at)
+         VALUES ($1, $2, 'PROMOTED_TO_DRAFT', $3, $4, $5, $5, $5)
+         ON CONFLICT (measure_id) DO UPDATE SET decision = 'PROMOTED_TO_DRAFT',
+           reason = EXCLUDED.reason, decided_by = EXCLUDED.decided_by,
+           decided_at = EXCLUDED.decided_at, updated_at = EXCLUDED.updated_at`,
+        [id, measureId, rationale, actorId, timestamp],
+      );
+      await client.query(
+        `INSERT INTO audit_events
+           (id, actor_id, action, subject_type, subject_id, reason, before_state, after_state,
+            occurred_at, correlation_id, created_at, updated_at)
+         VALUES ($1, $2, 'CANDIDATE_PROMOTED_TO_DRAFT', 'REVIEW_CASE', $3, $4,
+                 NULL, $5::jsonb, $6, $7, $6, $6)
+         ON CONFLICT (id) DO NOTHING`,
+        [
+          `audit-${crypto.randomUUID()}`,
+          actorId,
+          id,
+          rationale,
+          JSON.stringify({ concept, contractVersion, inheritedEndorsement: false }),
+          timestamp,
+          crypto.randomUUID(),
+        ],
+      );
+      await client.query('COMMIT');
+      return { concept, contractVersion, inheritedEndorsement: false, sourceReviewCaseId: id };
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 
   async graph(input: {

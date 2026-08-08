@@ -3,6 +3,8 @@ import type {
   ApprovalDecision,
   AuditEvent,
   ClassificationResult,
+  KPIConcept,
+  KPIContractVersion,
   ReconciliationCase,
   ScanJob,
   WorkspaceScope,
@@ -19,6 +21,24 @@ import { syntheticEstate, type SyntheticEstate } from '@metricgraph/test-fixture
 import type { PostgresRuntimeRepository } from './runtime-repository.js';
 
 const now = '2026-08-04T05:00:00.000Z';
+
+export interface ReviewWorkflowDecision {
+  id: string;
+  subjectId: string;
+  decision: string;
+  reason: string;
+  decidedBy: string;
+  decidedAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CandidateDraftPromotion {
+  concept: KPIConcept;
+  contractVersion: KPIContractVersion;
+  inheritedEndorsement: false;
+  sourceReviewCaseId: string;
+}
 
 export function createAuditEvent(input: {
   actorId: string;
@@ -49,18 +69,34 @@ function classifications(): ClassificationResult[] {
   const visualCoverage =
     syntheticEstate.reports.filter(({ provenance }) => provenance.coverageState === 'COMPLETE')
       .length / syntheticEstate.reports.length;
+  const usageByMeasureId = new Map<string, typeof syntheticEstate.usageObservations>();
+  for (const usage of syntheticEstate.usageObservations) {
+    const observations = usageByMeasureId.get(usage.measureId) ?? [];
+    observations.push(usage);
+    usageByMeasureId.set(usage.measureId, observations);
+  }
+  const inboundDependencyCountByName = new Map<string, number>();
+  for (const measure of syntheticEstate.observedMeasures) {
+    for (const match of measure.expression.matchAll(/\[([^\]]+)\]/g)) {
+      const referencedName = match[1]!;
+      inboundDependencyCountByName.set(
+        referencedName,
+        (inboundDependencyCountByName.get(referencedName) ?? 0) + 1,
+      );
+    }
+  }
+  const semanticModelById = new Map(
+    syntheticEstate.semanticModels.map((model) => [model.id, model]),
+  );
   return syntheticEstate.observedMeasures.map((measure) =>
     classifyMeasure({
       measure,
-      usage: syntheticEstate.usageObservations.filter(({ measureId }) => measureId === measure.id),
-      inboundDependencyCount: syntheticEstate.observedMeasures.filter(({ expression }) =>
-        expression.includes(`[${measure.name}]`),
-      ).length,
+      usage: usageByMeasureId.get(measure.id) ?? [],
+      inboundDependencyCount: inboundDependencyCountByName.get(measure.name) ?? 0,
       outboundDependencyCount: (measure.expression.match(/\[[^\]]+\]/g) ?? []).length,
       dependencyDepth: measure.hidden ? 2 : 1,
       containingModelEndorsement:
-        syntheticEstate.semanticModels.find(({ id }) => id === measure.semanticModelId)
-          ?.endorsement ?? null,
+        semanticModelById.get(measure.semanticModelId)?.endorsement ?? null,
       reportDefinitionCoverage: visualCoverage,
       targetRelationships: /target|plan|budget/i.test(measure.name) ? 1 : 0,
     }),
@@ -76,6 +112,7 @@ export class ApplicationState {
   readonly classifications: ClassificationResult[];
   readonly reconciliationCases: ReconciliationCase[];
   private scanPolls = new Map<string, number>();
+  private readonly reviewWorkflowDecisions = new Map<string, ReviewWorkflowDecision>();
 
   constructor(
     repository: RegistryRepository = new InMemoryRegistryRepository(),
@@ -348,6 +385,140 @@ export class ApplicationState {
         after: decision,
       }),
     );
+  }
+
+  getReviewWorkflowDecision(subjectId: string): ReviewWorkflowDecision | null {
+    return this.reviewWorkflowDecisions.get(subjectId) ?? null;
+  }
+
+  recordReviewWorkflowDecision(input: {
+    subjectId: string;
+    decision: string;
+    actorId: string;
+    reason: string;
+  }): ReviewWorkflowDecision {
+    const timestamp = new Date().toISOString();
+    const existing = this.reviewWorkflowDecisions.get(input.subjectId);
+    const decision: ReviewWorkflowDecision = {
+      id: existing?.id ?? `review-workflow-${crypto.randomUUID()}`,
+      subjectId: input.subjectId,
+      decision: input.decision,
+      reason: input.reason,
+      decidedBy: input.actorId,
+      decidedAt: timestamp,
+      createdAt: existing?.createdAt ?? timestamp,
+      updatedAt: timestamp,
+    };
+    this.reviewWorkflowDecisions.set(input.subjectId, decision);
+    void this.repository.saveAuditEvent(
+      createAuditEvent({
+        actorId: input.actorId,
+        action: 'REVIEW_WORKFLOW_DECISION_RECORDED',
+        subjectType: 'REVIEW_CASE',
+        subjectId: input.subjectId,
+        reason: input.reason,
+        before: existing,
+        after: decision,
+      }),
+    );
+    return decision;
+  }
+
+  async promoteCandidateToDraft(
+    reviewCaseId: string,
+    actorId: string,
+    rationale: string,
+  ): Promise<CandidateDraftPromotion | null> {
+    if (!reviewCaseId.startsWith('candidate:')) return null;
+    const measureId = reviewCaseId.slice('candidate:'.length);
+    const classification = this.classifications.find(
+      ({ measureId: candidateMeasureId, classification: candidateClass }) =>
+        candidateMeasureId === measureId &&
+        ['CANONICAL_KPI_CANDIDATE', 'PRESENTED_METRIC_CANDIDATE'].includes(candidateClass),
+    );
+    const measure = this.estate.observedMeasures.find(({ id }) => id === measureId);
+    if (!classification || !measure) return null;
+    const timestamp = new Date().toISOString();
+    const conceptId = `draft-kpi-${measure.id}`;
+    const contractVersionId = `draft-contract-${measure.id}`;
+    const matchingConcept = this.estate.kpiConcepts.find(({ name, aliases }) =>
+      [name, ...aliases].some((alias) => alias.toLowerCase() === measure.name.toLowerCase()),
+    );
+    const concept: KPIConcept = {
+      id: conceptId,
+      name: `${measure.name} governed draft`,
+      aliases: [measure.name],
+      businessQuestion: `Should ${measure.name} become a governed KPI, governed projection, variant, alias, or remain an unmanaged report measure?`,
+      domain: matchingConcept?.domain ?? 'Unassigned',
+      ownerId: actorId,
+      stewardId: actorId,
+      lifecycle: 'DRAFT',
+      criticality: matchingConcept?.criticality ?? 'MEDIUM',
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    };
+    const contractVersion: KPIContractVersion = {
+      id: contractVersionId,
+      kpiConceptId: conceptId,
+      version: 1,
+      definition: `Draft generated from candidate measure ${measure.tableName}.[${measure.name}]. ${classification.explanation}`,
+      numerator: measure.expression,
+      denominator: null,
+      inclusions: [],
+      exclusions: [],
+      filters: [],
+      grain: 'To be confirmed by steward',
+      timeBasis: 'To be confirmed by steward',
+      unit: measure.formatString ?? 'Metric',
+      format: measure.formatString ?? 'General',
+      limitations: [
+        'Draft generated from review evidence; not approved, certified, promoted, or master-data endorsed.',
+        rationale,
+      ],
+      approverId: null,
+      lifecycle: 'DRAFT',
+      immutable: false,
+      validFrom: '2026-08-07',
+      validTo: null,
+      systemFrom: timestamp,
+      systemTo: null,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    };
+    await this.repository.saveKpiConcept(
+      concept,
+      createAuditEvent({
+        actorId,
+        action: 'CANDIDATE_DRAFT_KPI_CREATED',
+        subjectType: 'KPI_CONCEPT',
+        subjectId: concept.id,
+        reason: rationale,
+        after: concept,
+      }),
+    );
+    await this.repository.saveContractVersion(
+      contractVersion,
+      createAuditEvent({
+        actorId,
+        action: 'CANDIDATE_DRAFT_CONTRACT_CREATED',
+        subjectType: 'KPI_CONTRACT_VERSION',
+        subjectId: contractVersion.id,
+        reason: rationale,
+        after: contractVersion,
+      }),
+    );
+    this.recordReviewWorkflowDecision({
+      subjectId: reviewCaseId,
+      decision: 'PROMOTED_TO_DRAFT',
+      actorId,
+      reason: rationale,
+    });
+    return {
+      concept,
+      contractVersion,
+      inheritedEndorsement: false,
+      sourceReviewCaseId: reviewCaseId,
+    };
   }
 
   async closeSandboxMetric(

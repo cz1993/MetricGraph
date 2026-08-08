@@ -144,7 +144,13 @@ describe('Postgres enterprise runtime', () => {
       const runtime = new PostgresRuntimeRepository(pool);
       await expect(runtime.overview()).resolves.toMatchObject({
         estate: { measures: 3, dimensions: 1, reports: 1, orphanedReports: 0 },
-        attention: { conflicts: 1, placeholders: 1 },
+        attention: { pendingReviews: 3, conflicts: 1, placeholders: 1 },
+        coverage: { limitations: [], limitationSummary: [] },
+      });
+      await expect(runtime.governance()).resolves.toMatchObject({
+        overallScore: expect.any(Number),
+        maturity: expect.objectContaining({ level: expect.any(Number), label: expect.any(String) }),
+        priorityActions: expect.any(Array),
       });
       const firstPage = await runtime.listMeasures({ page: 1, pageSize: 2 });
       expect(firstPage).toMatchObject({ total: 3, page: 1, pageSize: 2, totalPages: 2 });
@@ -152,6 +158,74 @@ describe('Postgres enterprise runtime', () => {
 
       const conflicts = await runtime.listReviewCases({ triage: 'CONFLICTING' });
       expect(conflicts).toMatchObject({ total: 1 });
+      const candidates = await runtime.listReviewCases({ triage: 'CANDIDATE' });
+      expect(candidates.items[0]).toMatchObject({
+        triageType: 'CANDIDATE',
+        right: null,
+        decision: 'PENDING',
+        reviewPacket: expect.objectContaining({
+          proposedBusinessDescription: expect.stringContaining('Proposed KPI candidate definition'),
+          endorsementSteps: expect.arrayContaining([
+            expect.stringContaining('Do not inherit Fabric/Power BI endorsement'),
+          ]),
+          impactSimulation: expect.objectContaining({
+            reportCount: 1,
+            visualCount: 1,
+            viewerCount: expect.any(Number),
+            viewCount: expect.any(Number),
+          }),
+          impactWorkspaces: [
+            expect.objectContaining({
+              workspaceName: 'Finance',
+              reportCount: 1,
+              reports: ['Board report'],
+            }),
+          ],
+          notificationDraft: expect.stringContaining('Potential downstream impact'),
+        }),
+      });
+      expect(
+        await runtime.decideReviewCase(
+          candidates.items[0]!.id,
+          'ENDORSEMENT_REVIEW_STARTED',
+          'tester',
+          'Open KPI candidate review without granting endorsement.',
+        ),
+      ).toBe(true);
+      await expect(runtime.listReviewCases({ triage: 'CANDIDATE' })).resolves.toMatchObject({
+        items: [
+          expect.objectContaining({
+            decision: 'ENDORSEMENT_REVIEW_STARTED',
+            decidedBy: 'tester',
+          }),
+        ],
+      });
+      await expect(
+        runtime.promoteCandidateToDraft(
+          candidates.items[0]!.id,
+          'tester',
+          'Create a governed draft for steward and business-owner review.',
+        ),
+      ).resolves.toMatchObject({
+        inheritedEndorsement: false,
+        sourceReviewCaseId: candidates.items[0]!.id,
+        concept: expect.objectContaining({
+          lifecycle: 'DRAFT',
+          stewardId: 'tester',
+        }),
+        contractVersion: expect.objectContaining({
+          lifecycle: 'DRAFT',
+          immutable: false,
+        }),
+      });
+      await expect(runtime.listReviewCases({ triage: 'CANDIDATE' })).resolves.toMatchObject({
+        items: [
+          expect.objectContaining({
+            decision: 'PROMOTED_TO_DRAFT',
+            decidedBy: 'tester',
+          }),
+        ],
+      });
       const placeholders = await runtime.listReviewCases({ triage: 'PLACEHOLDER' });
       expect(placeholders.items[0]).toMatchObject({
         triageType: 'PLACEHOLDER',

@@ -37,7 +37,7 @@ const nav = [
   { to: '/overview', label: 'Overview', icon: HomeRegular },
   { to: '/catalog', label: 'KPI Catalog', icon: BookDatabaseRegular },
   { to: '/measures', label: 'Measures', icon: DatabaseSearchRegular },
-  { to: '/reviews', label: 'Review Queue', icon: AppsListDetailRegular },
+  { to: '/reviews', label: 'KPI Management', icon: AppsListDetailRegular },
   { to: '/graph', label: 'Graph Explorer', icon: GridRegular },
   { to: '/sandbox', label: 'Sandbox', icon: BeakerRegular },
   { to: '/governance', label: 'Governance Health', icon: HeartPulseRegular },

@@ -11,6 +11,7 @@
   "dependencies": {
     "@metricgraph/contracts": "*",
     "@metricgraph/test-fixtures": "*",
-    "@metricgraph/ui": "*"
+    "@metricgraph/ui": "*",
+    "3d-force-graph": "^1.80.0"
   }
 }

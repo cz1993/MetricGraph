@@ -603,6 +603,12 @@ export class PostgresRegistryRepository implements RegistryRepository {
     });
   }
 
+  async saveAuditEvent(event: AuditEvent): Promise<void> {
+    await this.transaction(async (client) => {
+      await insertAudit(client, event);
+    });
+  }
+
   async listAuditEvents(subjectType?: string, subjectId?: string): Promise<AuditEvent[]> {
     const clauses: string[] = [];
     const parameters: string[] = [];

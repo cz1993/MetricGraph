@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import { enterpriseFixtureProfile, syntheticEstate } from '@metricgraph/test-fixtures';
 import { createApp } from './app.js';
 
 let app: FastifyInstance;
@@ -23,27 +24,243 @@ describe('MetricGraph API', () => {
     const session = json(await app.inject({ method: 'GET', url: '/api/v1/session' }));
     expect(session.actor).toEqual(expect.objectContaining({ mode: 'development' }));
     const overview = json(await app.inject({ method: 'GET', url: '/api/v1/overview' }));
-    expect(overview.estate).toEqual(expect.objectContaining({ measures: 22, reports: 9 }));
+    expect(overview.estate).toEqual(
+      expect.objectContaining({
+        workspaces: enterpriseFixtureProfile.workspaces,
+        reports: enterpriseFixtureProfile.reports,
+        measures: enterpriseFixtureProfile.observedMeasures,
+        kpis: enterpriseFixtureProfile.kpiConcepts,
+      }),
+    );
+    expect(overview.coverage).toEqual(
+      expect.objectContaining({
+        limitations: [
+          'Only summary-page report definition could be inspected.',
+          'Encrypted sensitivity label or legacy export path blocked report-definition retrieval.',
+        ],
+        limitationSummary: [
+          expect.objectContaining({
+            reason: 'Only summary-page report definition could be inspected.',
+            count: syntheticEstate.reports.filter(
+              ({ provenance }) => provenance.coverageState === 'PARTIAL',
+            ).length,
+            severity: 'warning',
+            affectedSubjects: expect.arrayContaining([expect.stringContaining('report-')]),
+            recommendedAction: expect.stringContaining('Expand report-definition retrieval'),
+          }),
+          expect.objectContaining({
+            reason:
+              'Encrypted sensitivity label or legacy export path blocked report-definition retrieval.',
+            count: syntheticEstate.reports.filter(
+              ({ provenance }) => provenance.coverageState === 'UNAVAILABLE',
+            ).length,
+            severity: 'critical',
+            recommendedAction: expect.stringContaining('service principal'),
+          }),
+        ],
+      }),
+    );
     const catalog = json(await app.inject({ method: 'GET', url: '/api/v1/kpis' }));
-    expect(catalog.items).toHaveLength(3);
+    expect(catalog.items).toHaveLength(enterpriseFixtureProfile.kpiConcepts);
     const record = json(await app.inject({ method: 'GET', url: '/api/v1/kpis/kpi-net-revenue' }));
     expect(record.concept).toEqual(expect.objectContaining({ name: 'Net Revenue' }));
     expect((await app.inject({ method: 'GET', url: '/api/v1/kpis/missing' })).statusCode).toBe(404);
+    const graph = json(
+      await app.inject({
+        method: 'GET',
+        url: '/api/v1/graph/graph-enterprise-estate?lens=USAGE_IMPACT&depth=3&direction=BOTH&limit=120',
+      }),
+    );
+    const graphNodes = graph.nodes as Array<{
+      kind: string;
+      properties: { status?: string; classification?: string; candidateEvidence?: string };
+    }>;
+    const measureNodes = graphNodes.filter(({ kind }) => kind === 'ObservedMeasure');
+    const measureStatuses = measureNodes.map(({ properties }) => properties.status);
+    expect(graphNodes).toHaveLength(120);
+    expect(graph.coverage).toEqual(expect.objectContaining({ capped: true, nodeCount: 120 }));
+    expect(measureStatuses).toEqual(expect.arrayContaining(['GOVERNED_KPI']));
+    expect(measureStatuses).toEqual(expect.arrayContaining(['KPI_CANDIDATE_MEASURE']));
+    expect(measureStatuses).toEqual(expect.arrayContaining(['CONFLICTING_MEASURE']));
+    expect(measureStatuses).toEqual(expect.arrayContaining(['REPLICATED_MEASURE']));
+    expect(
+      measureNodes.filter(({ properties }) =>
+        ['CANONICAL_KPI_CANDIDATE', 'PRESENTED_METRIC_CANDIDATE'].includes(
+          properties.classification ?? '',
+        ),
+      ).length,
+    ).toBeGreaterThan(0);
+    expect(measureNodes.map(({ properties }) => properties.candidateEvidence)).toEqual(
+      expect.arrayContaining(['KPI candidate evidence present']),
+    );
   });
 
   it('exposes classified measures, reconciliation work, sandbox, and governance scores', async () => {
     const measures = json(await app.inject({ method: 'GET', url: '/api/v1/measures' }));
-    expect(measures.items).toHaveLength(22);
+    expect(measures).toEqual(
+      expect.objectContaining({ total: enterpriseFixtureProfile.observedMeasures, pageSize: 25 }),
+    );
+    expect(measures.items).toHaveLength(25);
     const reviews = json(await app.inject({ method: 'GET', url: '/api/v1/review-cases' }));
     expect((reviews.items as unknown[]).length).toBeGreaterThan(3);
+    const governed = json(
+      await app.inject({ method: 'GET', url: '/api/v1/review-cases?triage=GOVERNED&pageSize=1' }),
+    );
+    expect(governed).toEqual(
+      expect.objectContaining({ total: enterpriseFixtureProfile.kpiConcepts }),
+    );
+    expect(governed.items).toEqual([
+      expect.objectContaining({
+        triageType: 'GOVERNED',
+        decision: 'APPROVED',
+        governanceContext: expect.objectContaining({
+          source: 'BINDING',
+          kpiName: expect.any(String),
+          conformance: expect.any(String),
+          validationState: expect.any(String),
+          reportEndorsements: expect.any(Array),
+          variants: expect.any(Array),
+          projections: expect.any(Array),
+        }),
+      }),
+    ]);
+    const candidates = json(
+      await app.inject({ method: 'GET', url: '/api/v1/review-cases?triage=CANDIDATE&pageSize=1' }),
+    );
+    expect(candidates).toEqual(expect.objectContaining({ total: expect.any(Number) }));
+    expect(candidates.items).toEqual([
+      expect.objectContaining({
+        triageType: 'CANDIDATE',
+        right: null,
+        governanceContext: expect.objectContaining({
+          source: expect.stringMatching(/BINDING|NAME_MATCH|UNMAPPED/),
+        }),
+        reviewPacket: expect.objectContaining({
+          proposedBusinessDescription: expect.stringContaining('Proposed KPI candidate definition'),
+          proposedFormula: expect.any(String),
+          approvalSteps: expect.arrayContaining([expect.stringContaining('Steward validates DAX')]),
+          endorsementSteps: expect.arrayContaining([
+            expect.stringContaining('Do not inherit Fabric/Power BI endorsement'),
+          ]),
+          impactSimulation: expect.objectContaining({
+            baselineValue: expect.any(Number),
+            proposedValue: expect.any(Number),
+            confidence: expect.any(String),
+          }),
+          impactWorkspaces: expect.arrayContaining([
+            expect.objectContaining({
+              workspaceName: expect.any(String),
+              reportCount: expect.any(Number),
+              viewerCount: expect.any(Number),
+              viewCount: expect.any(Number),
+              reports: expect.any(Array),
+            }),
+          ]),
+          notificationDraft: expect.stringContaining('Potential downstream impact'),
+        }),
+      }),
+    ]);
+    const firstCandidate = (candidates.items as Array<{ id: string }>)[0]!;
+    const started = await app.inject({
+      method: 'POST',
+      url: `/api/v1/review-cases/${firstCandidate.id}/decision`,
+      payload: {
+        subjectType: 'REVIEW_CASE',
+        subjectId: firstCandidate.id,
+        decision: 'APPROVED',
+        reason:
+          'Open an internal KPI candidate review without implying Power BI certification or endorsement.',
+        evidenceLinks: [],
+      },
+    });
+    expect(started.statusCode).toBe(200);
+    const refreshedCandidate = json(
+      await app.inject({ method: 'GET', url: '/api/v1/review-cases?triage=CANDIDATE&pageSize=1' }),
+    );
+    expect(refreshedCandidate.items).toEqual([
+      expect.objectContaining({
+        id: firstCandidate.id,
+        decision: 'ENDORSEMENT_REVIEW_STARTED',
+        decidedBy: 'development-user',
+        decidedAt: expect.any(String),
+      }),
+    ]);
+    const draft = await app.inject({
+      method: 'POST',
+      url: `/api/v1/review-cases/${encodeURIComponent(firstCandidate.id)}/promote-draft`,
+      payload: {
+        rationale:
+          'Create a governed draft for steward and business-owner review without inheriting endorsement.',
+      },
+    });
+    expect(draft.statusCode).toBe(201);
+    expect(json(draft).draft).toEqual(
+      expect.objectContaining({
+        inheritedEndorsement: false,
+        sourceReviewCaseId: firstCandidate.id,
+        concept: expect.objectContaining({
+          lifecycle: 'DRAFT',
+          name: expect.stringContaining('governed draft'),
+        }),
+        contractVersion: expect.objectContaining({
+          lifecycle: 'DRAFT',
+          immutable: false,
+        }),
+      }),
+    );
+    const promotedCandidate = json(
+      await app.inject({ method: 'GET', url: '/api/v1/review-cases?triage=CANDIDATE&pageSize=1' }),
+    );
+    expect(promotedCandidate.items).toEqual([
+      expect.objectContaining({
+        id: firstCandidate.id,
+        decision: 'PROMOTED_TO_DRAFT',
+        decidedBy: 'development-user',
+      }),
+    ]);
     const sandbox = json(await app.inject({ method: 'GET', url: '/api/v1/sandbox' }));
-    expect(sandbox.items).toHaveLength(2);
+    expect(sandbox.items).toHaveLength(enterpriseFixtureProfile.sandboxMetrics);
     const governance = json(await app.inject({ method: 'GET', url: '/api/v1/governance-health' }));
     expect(governance.scores).toHaveLength(5);
+    expect(governance).toEqual(
+      expect.objectContaining({
+        overallScore: 43,
+        maturity: expect.objectContaining({
+          level: 100,
+          label: 'Initial',
+          narrative: expect.stringContaining('undocumented practice'),
+        }),
+        priorityActions: [
+          expect.objectContaining({
+            key: 'mappingCoverage',
+            title: 'Map observed measures to governed KPI contracts',
+            gap: enterpriseFixtureProfile.observedMeasures - enterpriseFixtureProfile.kpiConcepts,
+            targetMaturityLevel: 200,
+            route: '/reviews',
+          }),
+          expect.objectContaining({
+            key: 'ownershipCoverage',
+            title: 'Assign owners and stewards',
+            gap: enterpriseFixtureProfile.kpiConcepts - 55,
+            route: '/catalog',
+          }),
+          expect.objectContaining({
+            key: 'visualEvidence',
+            title: 'Expand visual usage evidence',
+            gap: syntheticEstate.reports.filter(
+              ({ provenance }) => provenance.coverageState !== 'COMPLETE',
+            ).length,
+            route: '/connections',
+          }),
+        ],
+      }),
+    );
   });
 
   it('enforces roles and validates governed review decisions', async () => {
-    const reviews = json(await app.inject({ method: 'GET', url: '/api/v1/review-cases' }));
+    const reviews = json(
+      await app.inject({ method: 'GET', url: '/api/v1/review-cases?triage=CONFLICTING' }),
+    );
     const first = (reviews.items as Array<{ id: string }>)[0];
     expect(first).toBeDefined();
     const forbidden = await app.inject({
@@ -65,6 +282,14 @@ describe('MetricGraph API', () => {
       payload: { decision: 'APPROVED' },
     });
     expect(invalid.statusCode).toBe(400);
+    const notCandidateDraft = await app.inject({
+      method: 'POST',
+      url: `/api/v1/review-cases/${encodeURIComponent(first!.id)}/promote-draft`,
+      payload: {
+        rationale: 'Attempting to create a draft from a non-candidate case must be rejected.',
+      },
+    });
+    expect(notCandidateDraft.statusCode).toBe(409);
     const accepted = await app.inject({
       method: 'POST',
       url: `/api/v1/review-cases/${first!.id}/decision`,
@@ -216,7 +441,7 @@ describe('MetricGraph API', () => {
     const graph = json(
       await app.inject({
         method: 'GET',
-        url: '/api/v1/graph/graph-kpi-net-revenue?lens=USAGE_IMPACT&depth=3&limit=120',
+        url: '/api/v1/graph/graph-kpi-net-revenue?lens=USAGE_IMPACT&depth=1&limit=120',
       }),
     );
     expect((graph.nodes as unknown[]).length).toBeGreaterThan(1);

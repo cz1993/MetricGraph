@@ -264,7 +264,7 @@ export class SyntheticFabricProvider
         limitation: report.provenance.coverageLimitations[0] ?? 'Definition unavailable.',
       };
     }
-    const usages = syntheticEstate.usageObservations
+    const measureUsages = syntheticEstate.usageObservations
       .filter(({ reportId: candidate }) => candidate === reportId)
       .map(({ measureId, visualRole }) => {
         const measure = syntheticEstate.observedMeasures.find(({ id }) => id === measureId);
@@ -276,14 +276,26 @@ export class SyntheticFabricProvider
           },
         };
       });
+    const dimensionUsages = syntheticEstate.dimensionUsageObservations
+      .filter(({ reportId: candidate }) => candidate === reportId)
+      .map(({ dimensionId, visualRole }) => {
+        const dimension = syntheticEstate.observedDimensions.find(({ id }) => id === dimensionId);
+        return {
+          role: visualRole,
+          Column: {
+            Expression: { SourceRef: { Entity: dimension?.tableName ?? 'Unknown' } },
+            Property: dimension?.columnName ?? dimensionId,
+          },
+        };
+      });
     return {
       format: format ?? report.format,
       parts: [
         {
           path: 'definition/pages/Summary/visuals/metricgraph/visual.json',
-          payload: Buffer.from(JSON.stringify({ query: { projections: usages } })).toString(
-            'base64',
-          ),
+          payload: Buffer.from(
+            JSON.stringify({ query: { projections: [...measureUsages, ...dimensionUsages] } }),
+          ).toString('base64'),
           payloadType: 'InlineBase64',
         },
       ],
