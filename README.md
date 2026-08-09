@@ -4,6 +4,8 @@ MetricGraph is a business-facing KPI discovery, reconciliation, governance, expe
 
 The initial product runs end to end with a deterministic synthetic estate and includes a configuration-ready, metadata-only Microsoft Fabric connector. Live tenant validation is pending authorized credentials; no live Fabric test is claimed by this repository.
 
+The next planned enterprise increment adds delegated-user DAX execution, `INFO.VIEW` metadata probes, SemPy validation, safe result/visual previews, approved AI providers, and generated documentation/Skill/MCP artifacts. Those capabilities are documented but are **not yet implemented**. Read the canonical [white paper](docs/WHITEPAPER.md), [execution plan](docs/implementation/ENTERPRISE_CONNECTIVITY_AGENTIC_EXECUTION_PLAN.md), and [trust-plane ADR](docs/architecture/ADR-004-enterprise-query-and-agent-trust-planes.md).
+
 ## Run the product
 
 Prerequisites: Node.js 22 or newer and npm 11 or newer. PostgreSQL 17 is needed only for the persistent worker profile; the complete demo uses an in-memory registry.
@@ -93,7 +95,9 @@ Primary visual evidence:
 
 ## Security boundary
 
-MetricGraph stores metadata and governance evidence, never business fact rows. The initial connector is read-only toward production Fabric/Power BI content. It has no DAX, report, semantic-model, certification, endorsement, deletion, or deployment write-back. Human action is required for review decisions, approvals, variant precedence, sandbox promotion, and publication.
+The implemented runtime stores metadata and governance evidence, never business fact rows. Its connector is read-only toward production Fabric/Power BI content. It has no live DAX execution, report/semantic-model modification, certification, endorsement, deletion, or deployment write-back. Human action is required for review decisions, approvals, variant precedence, sandbox promotion, and publication.
+
+The planned query/agent increment preserves that baseline by separating metadata scanning, delegated-user DAX, AI inference, ephemeral result values, and optional publication into independent trust planes and identities. Do not infer those planned capabilities from the current configuration surface.
 
 Read [SECURITY.md](SECURITY.md) and the [threat model](docs/security/THREAT_MODEL.md) before enterprise deployment.
 

@@ -1,5 +1,7 @@
 # MetricGraph Initial Product Implementation Plan
 
+> **Status:** Delivered baseline and historical implementation record. Current product direction for live DAX, INFO metadata, SemPy, AI providers, generated documentation/Skill/MCP artifacts, and simulation is defined in the [white paper](../WHITEPAPER.md) and [enterprise execution plan](ENTERPRISE_CONNECTIVITY_AGENTIC_EXECUTION_PLAN.md). Requirements in this file such as the former multi-renderer graph plan do not override the current 3D-only product.
+
 ## Objective
 
 Deliver one production-shaped vertical slice that runs locally with deterministic synthetic data, exposes a configuration-ready read-only Microsoft Fabric connector, and proves workspace onboarding, scanning, classification, reconciliation, KPI governance, sandbox lifecycle, graph projection/query, and accessible business workflows.

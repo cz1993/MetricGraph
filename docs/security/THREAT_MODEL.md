@@ -4,6 +4,8 @@
 
 Protected assets are Entra credentials/tokens, Fabric tenant metadata, KPI definitions, approval decisions, audit history, and workspace scope. Browser traffic crosses into the MetricGraph API; the API crosses into PostgreSQL and Microsoft APIs; the worker claims database-leased jobs and calls the same provider boundary. The graph is a derived projection and is never authoritative.
 
+The implemented runtime is metadata-only. The planned enterprise increment adds more sensitive assets: DAX query text, ephemeral business-data results, SemPy notebook evidence, prompts/completions, AI provider configuration, generated documentation/Skill/MCP artifacts, and optional PBIR publication. These capabilities must use separate metadata, semantic-query, agent/artifact, and publication trust planes as defined by [ADR-004](../architecture/ADR-004-enterprise-query-and-agent-trust-planes.md). They are not enabled merely by configuring the current connector.
+
 ## Primary threats and controls
 
 | Threat | Control |
@@ -19,6 +21,29 @@ Protected assets are Entra credentials/tokens, Fabric tenant metadata, KPI defin
 | Misleading incomplete evidence | Coverage state and limitations accompany classifications/edges; absent visual usage never becomes negative KPI evidence. |
 | Dependency compromise | Lockfile, local-first build/tests, zero-high `npm audit` gate, SBOM generation, minimal runtime image recommendation. |
 
+## Planned query and agent threats
+
+These controls are release gates for the planned capabilities, not claims about the current runtime.
+
+| Threat | Required control |
+|---|---|
+| Scanner identity becomes an unrestricted data proxy | Separate app roles/identities; user-visible DAX uses Entra OBO; query routes reject scanner tokens. |
+| Service-principal query bypasses RLS | Block application identity for user-visible or RLS/SSO models by default; prove behavior with distinct tenant test users. |
+| Cross-tenant/workspace/model substitution | Bind every model ID to tenant, workspace, saved scope, caller, and capability snapshot; never accept an arbitrary endpoint. |
+| DAX injection or resource exhaustion | Parse/allowlist query shapes; query-scoped measures only; server row/value/memory/time limits; concurrency, cancellation, and rate controls. |
+| Result leakage through persistence or telemetry | Tenant/user-bound short-lived encrypted result leases; no result values in registry, graph, logs, traces, errors, or screenshots by default. |
+| Result replay by another user | Opaque lease IDs, same-caller authorization, short TTL, single-purpose download policy, revocation, and audit. |
+| INFO metadata overreach | Separate selected-model identity; record partial coverage when blocked; do not broaden the scanner or require tenant-wide write permission. |
+| Documentation drift causes unsafe INFO execution | Versioned reviewed allowlist; documentation monitoring creates a finding; schema/permission/storage-mode contract tests before enablement. |
+| Prompt injection from report text or model descriptions | Treat all source content as quoted untrusted evidence; system/tool policy is immutable; validate structured model output. |
+| AI chooses a different model or sensitive dimension | Server fixes tenant/model from authorization; sensitive dimensions require explicit selection; agent arguments are policy-validated. |
+| Metadata/result leaves the approved compliance boundary | Per-provider data-class and residency policy, endpoint/egress allowlist, private networking where required, and provider kill switch. |
+| Custom API key disclosure | Store only a Key Vault/equivalent reference; managed-identity retrieval; rotation/revocation; never return key to browser or prompt. |
+| MCP tool escalation or confused deputy | Read-oriented initial tool allowlist; MetricGraph authorization on every call; human confirmation and separate identity for writes. |
+| Generated artifact becomes stale or falsely authoritative | Source snapshot hashes, provenance, AI-draft labels, evaluator/reviewer state, expiry, staleness, signature, and revocation. |
+| AI writes a production measure | Default to ephemeral `DEFINE MEASURE`; persistent changes require a separate governed publication workflow. |
+| Generated report overwrites trusted content | PBIR schema/binding/render validation, new test item by default, separate publisher identity, explicit target approval, and recovery proof. |
+
 ## Assumptions and residual risks
 
 - Tenant administrators correctly configure a bounded read-only scanner identity and do not grant unnecessary API permissions.
@@ -26,3 +51,4 @@ Protected assets are Entra credentials/tokens, Fabric tenant metadata, KPI defin
 - Development auth is unsafe for shared or Internet-accessible deployment and must never be enabled there.
 - The initial relational implementation does not encrypt individual metadata fields; production relies on database/storage encryption, TLS, backups, and platform access controls.
 - A live Fabric tenant smoke test was not possible in the implementation environment. Provider correctness is supported by official contracts, mocks, and synthetic E2E evidence, not claimed tenant proof.
+- No planned query or agent capability is production-ready until the live identity, RLS/OLS, sensitivity, provider-residency, capacity, and failure matrix in the [enterprise execution plan](../implementation/ENTERPRISE_CONNECTIVITY_AGENTIC_EXECUTION_PLAN.md) passes.

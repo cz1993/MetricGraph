@@ -615,6 +615,8 @@ Example capability record:
 
 When Microsoft introduces a read-only report-definition or visual-metadata API, the connector should adopt it behind the same `REPORT_VISUAL_BINDINGS` capability without changing the KPI registry, scope IDs, or user workflow.
 
+The same principle applies to DAX INFO functions. MetricGraph monitors the official INFO index for change, but production execution uses a versioned, reviewed allowlist rather than executing newly documented functions automatically. The current friendly baseline is `INFO.VIEW.TABLES()`, `INFO.VIEW.COLUMNS()`, `INFO.VIEW.MEASURES()`, and `INFO.VIEW.RELATIONSHIPS()`. `INFO.VIEW.MEASURES()` is mandatory only for a `FULL_INFO_COVERAGE` claim. An unavailable privileged probe produces explicit partial coverage and never causes the broad scanner identity to acquire write permission.
+
 ## 14. Hosting and runtime
 
 The workspace-scope workflow is part of the MetricGraph web application.
@@ -653,6 +655,8 @@ The initial connector deliverable includes:
 
 Direct DAX modification, report modification, semantic-model deployment, and automatic KPI approval are excluded.
 
+Live DAX **evaluation**, SemPy validation, generated agent artifacts, and optional report publication are planned as a separate increment. They do not expand this metadata connector's identity or data boundary. See the [enterprise execution plan](../implementation/ENTERPRISE_CONNECTIVITY_AGENTIC_EXECUTION_PLAN.md) and [ADR-004](../architecture/ADR-004-enterprise-query-and-agent-trust-planes.md). The query plane uses delegated user identity by default; the optional publication plane uses a separately approved identity.
+
 ## 16. Acceptance criteria
 
 The connector is ready for pilot when:
@@ -684,6 +688,9 @@ The connector is ready for pilot when:
 | Report public definition | Fabric Get Report Definition | PBIR/PBIR-Legacy definition; current API requires read/write permission. Optional deep usage enrichment. |
 | Report file structure | PBIR documented schemas | `visual.json` contains visual metadata and query information. |
 | Technical validation | SemPy / Semantic Link | Later validation evidence, not initial discovery authority. |
+| Native agent schema/report context | Remote Power BI MCP server | Preview and feature flagged; useful for model schema, report metadata/text, query generation, and execution; not the sole production provider. |
+| Mandatory full-INFO measure probe | `INFO.VIEW.MEASURES()` over an authorized XMLA/SemPy path | Ordinary Power BI `executeQueries` does not support INFO functions; permission and expression visibility are reported separately. |
+| Interactive semantic query | Power BI Execute DAX Queries (Arrow) or Execute Queries (JSON) | Delegated-user identity by default; provider chosen by capacity/capability and result requirements. |
 
 ## 18. References
 
@@ -700,3 +707,8 @@ The connector is ready for pilot when:
 - Microsoft Learn, **Items - Get Semantic Model Definition**: <https://learn.microsoft.com/en-us/rest/api/fabric/semanticmodel/items/get-semantic-model-definition>
 - Microsoft Learn, **Items - Get Report Definition**: <https://learn.microsoft.com/en-us/rest/api/fabric/report/items/get-report-definition>
 - Microsoft Learn, **Power BI Desktop project report folder / PBIR**: <https://learn.microsoft.com/en-us/power-bi/developer/projects/projects-report>
+- Microsoft Learn, **DAX INFO functions**: <https://learn.microsoft.com/en-us/dax/info-functions-dax>
+- Microsoft Learn, **INFO.VIEW.MEASURES**: <https://learn.microsoft.com/en-us/dax/info-view-measures-function-dax>
+- Microsoft Learn, **Execute DAX Queries (Arrow)**: <https://learn.microsoft.com/en-us/power-bi/developer/execute-dax-queries-arrow/overview>
+- Microsoft Learn, **Remote Power BI MCP server**: <https://learn.microsoft.com/en-us/power-bi/developer/mcp/remote-mcp-server-get-started>
+- Microsoft Learn, **Power BI connectivity with Semantic Link**: <https://learn.microsoft.com/en-us/fabric/data-science/semantic-link-power-bi>

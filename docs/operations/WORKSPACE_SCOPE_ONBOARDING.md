@@ -10,3 +10,5 @@
 The saved IDs—not mutable names—define root scope. A thin report may cause a referenced external semantic model to be read as evidence only. Its hosting workspace does not join governed root scope until an administrator explicitly adds it and creates an audited scope revision.
 
 The synthetic demo intentionally includes two `Regional Sales` workspaces to prove disambiguation and an encrypted/partial report to prove honest coverage behavior.
+
+The planned live-query increment reuses this saved scope as the outer model allowlist, but authorization remains per user and per semantic model. Adding a workspace to scan scope does not automatically grant DAX, `INFO.VIEW`, SemPy, AI-result access, or report publication. See the [enterprise execution plan](../implementation/ENTERPRISE_CONNECTIVITY_AGENTIC_EXECUTION_PLAN.md).

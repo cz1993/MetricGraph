@@ -106,3 +106,4 @@ Rejected because it changes the user's governance and security boundary without 
 - create a capability-preflight screen;
 - validate the Measure Killer integration path;
 - revisit the permission model when Microsoft provides read-only public-definition or visual-metadata APIs.
+- keep live DAX, privileged INFO metadata, AI inference, ephemeral results, and publication outside the scanner identity; their proposed trust planes are defined in [ADR-004](ADR-004-enterprise-query-and-agent-trust-planes.md).

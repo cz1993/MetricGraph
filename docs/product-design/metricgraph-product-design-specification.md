@@ -2,6 +2,8 @@
 
 ## KPI discovery, classification, variants, sandbox, and graph architecture
 
+The canonical product direction for live semantic execution and agent-ready artifacts is the [MetricGraph white paper](../WHITEPAPER.md). Its execution sequence and security gates are defined in the [enterprise connectivity, agentic KPI, and simulation plan](../implementation/ENTERPRISE_CONNECTIVITY_AGENTIC_EXECUTION_PLAN.md). This specification remains authoritative for the KPI, graph, usage, variant, and sandbox domain model.
+
 | Field | Value |
 |---|---|
 | Status | Initial product design |
@@ -1156,6 +1158,10 @@ Fabric notebooks and SemPy can evaluate measures and compare implementations und
 - runtime metadata;
 - evidence link.
 
+SemPy belongs to the planned semantic-query trust plane, not the broad metadata scanner. The Semantic Link Python SDK is the preferred forward path; new core behavior should not depend on the Semantic Link Spark native connector that entered deprecation mode in October 2025. Query results remain short-lived and outside the KPI registry; MetricGraph persists only the validation definition, result summary/hash, runtime identity, and evidence reference.
+
+Interactive user-visible DAX should normally run through a delegated-user query gateway. `INFO.VIEW.MEASURES()` requires a separately authorized XMLA/SemPy metadata path because the ordinary Power BI Execute Queries REST API does not support INFO functions. Full metadata coverage and normal DAX-query availability are therefore separate capabilities.
+
 ### 10.7 Fabric endorsement
 
 Fabric endorsement remains item-level trust. MetricGraph shows it as one signal and does not convert it into KPI approval.
@@ -1185,6 +1191,8 @@ The governed contract remains authoritative. An ontology, semantic model, data a
 ### 11.1 Metadata-only default
 
 MetricGraph stores metadata, formulas, identifiers, relationships, decisions, and validation evidence. It should not ingest unrestricted business-row data into the registry.
+
+The planned simulation experience can return bounded business-data results through a short-lived, tenant/user-bound result lease. Those results do not become registry or graph records and are not sent to an AI provider unless an approved data-class policy explicitly allows it.
 
 ### 11.2 Role separation
 
@@ -1250,6 +1258,9 @@ They cannot autonomously:
 | Graph query service | Impact, paths, clusters, centrality, and bounded subgraphs |
 | Validation workers | SemPy/notebook test execution and evidence publication |
 | Notification and expiry worker | Review tasks, variant expiry, sandbox TTL, drift and stale-scan alerts |
+| Semantic query gateway (planned) | Delegated-user DAX, provider routing, limits, cancellation, typed ephemeral results, and audit |
+| Agent context and artifact services (planned) | Bounded graph/model/report retrieval plus documentation, Skill, and MCP generation |
+| Report publisher (optional, planned) | Separately authorized validation and publication of reviewed PBIR artifacts |
 
 The Rayfin/Fabric App deployment remains the preferred internal pilot shell. The portable open-source edition can use a standard web runtime, PostgreSQL, and a pluggable graph provider.
 
@@ -1326,6 +1337,20 @@ Deliver:
 Success question:
 
 > Does the graph materially improve classification, reconciliation, impact analysis, and AI retrieval compared with flat catalog tables?
+
+### Next increment - semantic execution and agent-ready artifacts
+
+The follow-on increment is intentionally sequenced after the deterministic domain foundation:
+
+1. delegated identity, capability probes, and bounded DAX query gateway;
+2. mandatory `INFO.VIEW.MEASURES()` full-coverage probe plus reviewed dynamic INFO catalog;
+3. SemPy validation and ephemeral result/visual plane;
+4. approved Foundry/custom AI provider and bounded graph context;
+5. user-selectable documentation, Skill, and read-oriented MCP artifacts;
+6. natural-language-to-DAX Sandbox simulation;
+7. optional PBIR artifact generation and separately gated test-workspace publication.
+
+The complete milestones, acceptance gates, risks, and test matrix are in the [enterprise execution plan](../implementation/ENTERPRISE_CONNECTIVITY_AGENTIC_EXECUTION_PLAN.md).
 
 ---
 
@@ -1499,3 +1524,8 @@ The following sources informed the implementation assumptions. Product adapters 
 14. Measure Killer, **Docs and use cases**: <https://measurekiller.com/docs>
 15. GitHub, **codebase-memory-mcp**: <https://github.com/DeusData/codebase-memory-mcp>
 16. GitHub, **codegraph**: <https://github.com/colbymchenry/codegraph>
+17. Microsoft Learn, **Execute Queries REST API**: <https://learn.microsoft.com/en-us/rest/api/power-bi/datasets/execute-queries>
+18. Microsoft Learn, **Execute DAX Queries (Arrow)**: <https://learn.microsoft.com/en-us/power-bi/developer/execute-dax-queries-arrow/overview>
+19. Microsoft Learn, **Remote Power BI MCP server**: <https://learn.microsoft.com/en-us/power-bi/developer/mcp/remote-mcp-server-get-started>
+20. Microsoft Learn, **Power BI connectivity with Semantic Link**: <https://learn.microsoft.com/en-us/fabric/data-science/semantic-link-power-bi>
+21. Microsoft Learn, **Foundry authentication and authorization**: <https://learn.microsoft.com/en-us/azure/foundry/concepts/authentication-authorization-foundry>

@@ -33,3 +33,41 @@ METRICGRAPH_AUTH_MODE=entra
 - [Get semantic model definition](https://learn.microsoft.com/en-us/rest/api/fabric/semanticmodel/items/get-semantic-model-definition)
 
 After configuration, run a read-only smoke test against one non-production workspace, inspect audit/coverage output, confirm no fact rows exist, and only then expand the approved scope.
+
+## Planned enterprise query and agent profiles
+
+The capabilities below belong to the proposed [enterprise execution plan](../implementation/ENTERPRISE_CONNECTIVITY_AGENTIC_EXECUTION_PLAN.md). They are not supported by the current environment variables and must not be enabled by broadening the scanner identity.
+
+| Profile | Identity and minimum intent | Important boundary |
+|---|---|---|
+| Interactive DAX | Signed-in user, exchanged by Entra On-Behalf-Of, with Build/Read and tenant settings required by the chosen Power BI query API | Default for user-visible values so Power BI applies the user's security context |
+| Background scanner | Existing managed identity or service principal | Metadata only; never substituted for interactive queries |
+| INFO metadata | Separately approved user/workload identity with the model-admin/write rights required to return `INFO.VIEW.MEASURES()` expressions on selected models | Failure produces partial coverage; do not grant tenant-wide write access for convenience |
+| SemPy validation | Fabric notebook user/identity or portable worker with access to the selected model and approved runtime | May retrieve business data and consume capacity; raw rows do not enter the registry |
+| AI provider | Managed identity with least-privilege Foundry RBAC, or an approved custom-provider key retrieved from a vault | Model provider receives only data classes allowed by policy |
+| Report publisher | Separate development/test publisher identity with explicit report-item write access | Disabled by default and never reused for discovery/query |
+
+### Additional tenant decisions
+
+Before the first non-production probe, administrators must decide and record:
+
+1. whether **Dataset Execute Queries REST API** is enabled and for which groups;
+2. whether XMLA endpoints are enabled on the relevant capacities/workspaces;
+3. whether the preview **Power BI MCP server endpoint** may be used;
+4. which test models cover non-RLS, RLS, OLS, SSO, and relevant storage modes;
+5. which selected models can authorize the mandatory INFO probe;
+6. the approved Foundry project/deployment/region/network policy and whether API keys are forbidden;
+7. result TTL, download, logging, sensitivity-label, and prompt/result egress policy;
+8. whether report generation stops at an offline PBIR artifact or can publish to a named test workspace.
+
+Run identity-specific smoke tests. A successful service-principal query is not evidence that delegated-user RLS is correct, and a successful scanner response is not evidence that `INFO.VIEW.MEASURES()` or SemPy is authorized.
+
+Additional official references:
+
+- [Power BI Execute Queries REST API](https://learn.microsoft.com/en-us/rest/api/power-bi/datasets/execute-queries)
+- [Execute DAX Queries (Arrow) overview](https://learn.microsoft.com/en-us/power-bi/developer/execute-dax-queries-arrow/overview)
+- [DAX INFO functions](https://learn.microsoft.com/en-us/dax/info-functions-dax)
+- [Power BI connectivity with Semantic Link](https://learn.microsoft.com/en-us/fabric/data-science/semantic-link-power-bi)
+- [Remote Power BI MCP server](https://learn.microsoft.com/en-us/power-bi/developer/mcp/remote-mcp-server-get-started)
+- [Microsoft Foundry authentication and authorization](https://learn.microsoft.com/en-us/azure/foundry/concepts/authentication-authorization-foundry)
+- [Microsoft Entra On-Behalf-Of flow](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-on-behalf-of-flow)
