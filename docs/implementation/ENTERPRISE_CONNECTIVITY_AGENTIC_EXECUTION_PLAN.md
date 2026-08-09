@@ -2,9 +2,12 @@
 
 ## Status and authority
 
-**Status:** Proposed, execution-ready roadmap  
-**Prepared:** 2026-08-08  
-**Product direction:** [`../WHITEPAPER.md`](../WHITEPAPER.md)  
+**Status:** Proposed, execution-ready roadmap
+
+**Prepared:** 2026-08-08
+
+**Product direction:** [`../WHITEPAPER.md`](../WHITEPAPER.md)
+
 **Architecture decision:** [`../architecture/ADR-004-enterprise-query-and-agent-trust-planes.md`](../architecture/ADR-004-enterprise-query-and-agent-trust-planes.md)
 
 This plan begins from the implemented MetricGraph baseline. It does not reopen the delivered graph, registry, workspace-scope, classification, reconciliation, or sandbox foundations unless a new contract requires a bounded extension.

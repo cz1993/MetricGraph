@@ -2,8 +2,10 @@
 
 ## Governed KPI intelligence, live semantic execution, and agent-ready context for Microsoft Fabric and Power BI
 
-**Status:** Canonical product direction  
-**Evidence review:** 2026-08-08  
+**Status:** Canonical product direction
+
+**Evidence review:** 2026-08-08
+
 **Execution plan:** [Enterprise connectivity, agentic KPI, and simulation plan](implementation/ENTERPRISE_CONNECTIVITY_AGENTIC_EXECUTION_PLAN.md)
 
 ## Executive thesis

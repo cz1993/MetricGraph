@@ -118,4 +118,3 @@ Rejected because Microsoft Copilot experiences are product channels or specializ
 - execute the phases in [`../implementation/ENTERPRISE_CONNECTIVITY_AGENTIC_EXECUTION_PLAN.md`](../implementation/ENTERPRISE_CONNECTIVITY_AGENTIC_EXECUTION_PLAN.md);
 - extend the threat model and administrator prerequisites before any live query;
 - resolve the ADR after Phase 0 tenant probes confirm or amend the provider and identity choices.
-
