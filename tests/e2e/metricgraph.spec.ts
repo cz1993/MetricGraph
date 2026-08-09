@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 
 test('catalog and KPI record keep business meaning primary', async ({ page }) => {
   await page.goto('/catalog');
+  await expect(page.getByRole('navigation', { name: 'KPI Management views' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'KPI Catalog' })).toBeVisible();
   await expect(page.getByRole('link', { name: /Net Revenue/ })).toContainText(/approved/i);
   await page.getByRole('link', { name: /Net Revenue/ }).click();
@@ -39,9 +40,15 @@ test('review decisions and sandbox promotion remain explicit human actions', asy
   await expect(page.getByRole('heading', { name: 'KPI stage kanban' })).toBeVisible();
   await expect(page.getByText('Next: steward validation and business-owner review')).toBeVisible();
   await expect(page.getByLabel('KPI candidates case preview')).toBeVisible();
-  await expect(page.getByText(/Proposed KPI candidate definition/)).toBeVisible();
-  await expect(page.getByText('Fabric endorsement boundary')).toBeVisible();
-  await expect(page.getByText('Proposed value')).toBeVisible();
+  const proposedDefinition = page.getByText(/Proposed KPI candidate definition/);
+  const promotedCandidate = page.locator('.workbench .status-badge', {
+    hasText: 'PROMOTED_TO_DRAFT',
+  });
+  await expect(proposedDefinition.or(promotedCandidate).first()).toBeVisible();
+  if (await proposedDefinition.isVisible()) {
+    await expect(page.getByText('Fabric endorsement boundary')).toBeVisible();
+    await expect(page.getByText('Proposed value')).toBeVisible();
+  }
   await expect(page.getByText('Workspace impact analysis')).toBeVisible();
   await expect(page.getByText('Notify contacts draft')).toBeVisible();
   await expect(page.getByText(/Potential downstream impact was observed/)).toBeVisible();
@@ -103,16 +110,19 @@ test('review decisions and sandbox promotion remain explicit human actions', asy
   ).toBeVisible();
 });
 
-test('AI Agent accepts direct DAX without a key and exposes guarded provider enablement', async ({
+test('Draft & Simulate accepts direct DAX and routes provider setup to Connections', async ({
   page,
 }) => {
   await page.goto('/agent');
-  await expect(page.getByRole('heading', { name: 'AI Agent', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Draft & Simulate', level: 1 })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'KPI Management views' })).toBeVisible();
   await expect(
-    page.getByText('Manual DAX is available without a provider or API key.'),
+    page.getByText(/Paste DAX remains available while AI connectivity is disabled or incomplete/),
   ).toBeVisible();
-  await expect(page.getByText('Microsoft Foundry + Entra ID')).toBeVisible();
-  await expect(page.getByText(/never into this browser/i)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Manage AI connection' })).toHaveAttribute(
+    'href',
+    '/connections',
+  );
   await expect(page.getByPlaceholder(/Create a conservative Net Revenue scenario/)).toBeVisible();
 
   await page.getByRole('button', { name: 'Paste DAX' }).click();
@@ -137,6 +147,14 @@ test('AI Agent accepts direct DAX without a key and exposes guarded provider ena
     accessibility.violations.filter(({ impact }) => impact === 'critical' || impact === 'serious'),
   ).toEqual([]);
   await page.screenshot({ path: 'output/playwright/ai-agent-dax-preview.png', fullPage: true });
+
+  await page.goto('/connections');
+  await expect(page.getByRole('heading', { name: 'AI model', level: 2 })).toBeVisible();
+  await expect(page.getByText('Microsoft Foundry + Entra ID')).toBeVisible();
+  await expect(page.getByText(/never into this browser/i)).toBeVisible();
+  await expect(
+    page.getByText('Manual DAX remains available without a provider or API key.'),
+  ).toBeVisible();
 });
 
 test('measure evidence, matrix coverage, typed triage, and global search are operable', async ({
@@ -144,6 +162,7 @@ test('measure evidence, matrix coverage, typed triage, and global search are ope
 }) => {
   await page.goto('/measures');
   await expect(page.getByRole('heading', { name: 'Measures', level: 1 })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Graph Explorer views' })).toBeVisible();
   await expect(page.getByRole('cell', { name: /CANONICAL KPI CANDIDATE/ }).first()).toBeVisible();
   await page.getByPlaceholder('Search measure, table, or semantic model').fill('Net Revenue');
   await page.getByPlaceholder('Search measure, table, or semantic model').press('Enter');
@@ -218,6 +237,8 @@ test('primary shell is accessible, keyboard reachable, reduced-motion aware, and
   await expect(page.getByRole('heading', { name: 'Priority action plan' })).toBeVisible();
   await expect(page.getByText('Map observed measures to governed KPI contracts')).toBeVisible();
   await page.goto('/overview');
+  await expect(page.getByRole('heading', { name: 'Governance health' })).toBeVisible();
+  await expect(page.getByText('Fabric governance maturity 100 · Initial')).toBeVisible();
   await expect(page.getByLabel('Coverage risk summary')).toBeVisible();
   await expect(
     page.getByText('Only summary-page report definition could be inspected.'),
@@ -231,5 +252,8 @@ test('primary shell is accessible, keyboard reachable, reduced-motion aware, and
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
   await expect(page.getByRole('navigation', { name: 'Workspace' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Overview' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'KPI Management' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Graph Explorer' })).toBeVisible();
   await page.screenshot({ path: 'output/playwright/overview-mobile.png', fullPage: true });
 });

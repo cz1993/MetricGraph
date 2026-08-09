@@ -113,14 +113,17 @@ export function Link({ to, onClick, children, ...props }: LinkProps) {
 
 export function NavLink({
   to,
+  activeFor,
   className,
   children,
   ...props
 }: Omit<LinkProps, 'className'> & {
+  activeFor?: string[];
   className?: string | ((state: { isActive: boolean }) => string);
 }) {
   const { pathname } = useLocation();
-  const isActive = pathname === to || pathname.startsWith(`${to}/`);
+  const activePaths = activeFor ?? [to];
+  const isActive = activePaths.some((path) => pathname === path || pathname.startsWith(`${path}/`));
   return (
     <Link
       {...props}

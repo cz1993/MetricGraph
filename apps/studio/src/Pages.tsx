@@ -20,7 +20,7 @@ import {
 import { Button, ProgressBar, Tab, TabList, Textarea } from '@fluentui/react-components';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { lazy, Suspense, useState } from 'react';
-import { Link, useParams, useSearchParams } from './router.js';
+import { Link, NavLink, useParams, useSearchParams } from './router.js';
 import type { DaxPreviewRequest, KPIConcept, ScanJob } from '@metricgraph/contracts';
 import { queries, type MeasureView, type ResolutionView, type ReviewCaseView } from './api.js';
 import {
@@ -60,6 +60,40 @@ function QueryBoundary<T>({
   return children(query.data);
 }
 
+const kpiManagementViews = [
+  { to: '/reviews', label: 'Work Queue' },
+  { to: '/catalog', label: 'KPI Catalog' },
+  { to: '/agent', label: 'Draft & Simulate' },
+  { to: '/sandbox', label: 'Sandbox' },
+];
+
+function KpiManagementNav() {
+  return (
+    <nav className="workspace-subnav" aria-label="KPI Management views">
+      <span>KPI Management</span>
+      {kpiManagementViews.map(({ to, label }) => (
+        <NavLink key={to} to={to} className={({ isActive }) => (isActive ? 'active' : '')}>
+          {label}
+        </NavLink>
+      ))}
+    </nav>
+  );
+}
+
+function GraphExplorerNav() {
+  return (
+    <nav className="workspace-subnav" aria-label="Graph Explorer views">
+      <span>Graph Explorer</span>
+      <NavLink to="/graph" className={({ isActive }) => (isActive ? 'active' : '')}>
+        3D Graph
+      </NavLink>
+      <NavLink to="/measures" className={({ isActive }) => (isActive ? 'active' : '')}>
+        Measures (2D)
+      </NavLink>
+    </nav>
+  );
+}
+
 function propertyText(value: unknown): string {
   if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean')
     return String(value);
@@ -72,6 +106,91 @@ function formatDate(value: string) {
     day: 'numeric',
     year: 'numeric',
   }).format(new Date(value));
+}
+
+function OverviewGovernanceSection() {
+  const governance = useQuery({ queryKey: ['governance'], queryFn: queries.governance });
+  return (
+    <section
+      id="governance-health"
+      className="overview-governance"
+      aria-labelledby="governance-heading"
+    >
+      <div className="overview-section-heading">
+        <div>
+          <span className="eyebrow">Measurable governance</span>
+          <h2 id="governance-heading">Governance health</h2>
+          <p>Control coverage, maturity, and the highest-value actions for this KPI scope.</p>
+        </div>
+        <Link className="text-link" to="/governance">
+          Open detailed controls <ArrowRightRegular />
+        </Link>
+      </div>
+      <QueryBoundary query={governance}>
+        {(data) => (
+          <div className="overview-governance-grid">
+            <article className="panel overview-governance-score">
+              <div className="estate-score compact">
+                <svg viewBox="0 0 140 140" aria-hidden>
+                  <circle cx="70" cy="70" r="57" />
+                  <circle
+                    className="progress"
+                    cx="70"
+                    cy="70"
+                    r="57"
+                    pathLength="100"
+                    strokeDasharray={`${data.overallScore} 100`}
+                  />
+                </svg>
+                <div>
+                  <strong>{data.overallScore}</strong>
+                  <span>Estate health</span>
+                </div>
+              </div>
+              <div>
+                <span className="card-kicker">Current maturity</span>
+                <h3>
+                  Fabric governance maturity {data.maturity.level} · {data.maturity.label}
+                </h3>
+                <p>{data.maturity.narrative}</p>
+              </div>
+            </article>
+            <article className="panel overview-governance-actions">
+              <SectionTitle
+                title="Priority control actions"
+                action={<StatusBadge tone="warning">Top 3</StatusBadge>}
+              />
+              {data.priorityActions.slice(0, 3).map((action) => (
+                <Link key={action.key} className="governance-action-row" to={action.route}>
+                  <span>
+                    <strong>{action.title}</strong>
+                    <small>{action.impact}</small>
+                  </span>
+                  <span>
+                    {action.score}% <ArrowRightRegular />
+                  </span>
+                </Link>
+              ))}
+            </article>
+            <article className="panel overview-control-scores">
+              <SectionTitle title="Control coverage" />
+              {data.scores.slice(0, 5).map((score) => (
+                <div key={score.key}>
+                  <span>{score.label}</span>
+                  <ProgressBar
+                    value={score.score / 100}
+                    color={score.score < 60 ? 'warning' : 'brand'}
+                    aria-label={`${score.label}: ${score.score}%`}
+                  />
+                  <strong>{score.score}%</strong>
+                </div>
+              ))}
+            </article>
+          </div>
+        )}
+      </QueryBoundary>
+    </section>
+  );
 }
 
 function Pagination({
@@ -271,6 +390,7 @@ export function OverviewPage() {
           </>
         )}
       </QueryBoundary>
+      <OverviewGovernanceSection />
     </div>
   );
 }
@@ -326,8 +446,9 @@ export function CatalogPage() {
   );
   return (
     <div className="page">
+      <KpiManagementNav />
       <PageHeader
-        eyebrow="Trusted business definitions"
+        eyebrow="KPI Management · trusted definitions"
         title="KPI Catalog"
         description="Find the approved definition, owner, active context, and conforming implementations to use."
       />
@@ -401,8 +522,9 @@ export function MeasuresPage() {
   });
   return (
     <div className="page">
+      <GraphExplorerNav />
       <PageHeader
-        eyebrow="Observed technical estate"
+        eyebrow="Graph Explorer · 2D evidence"
         title="Measures"
         description="Inspect every observed measure, its explainable classification, usage evidence, dependencies, and coverage. A KPI candidate is not a governed KPI."
       />
@@ -621,6 +743,7 @@ export function KpiRecordPage() {
   const [tab, setTab] = useState('summary');
   return (
     <div className="page">
+      <KpiManagementNav />
       <QueryBoundary query={record}>
         {(data) => {
           const version = data.versions[0];
@@ -1005,9 +1128,10 @@ export function ReviewPage() {
     reviews.data?.items.find((item) => item.id === selectedId) ?? reviews.data?.items[0];
   return (
     <div className="page review-page">
+      <KpiManagementNav />
       <PageHeader
         eyebrow="KPI governance operations"
-        title="KPI Management"
+        title="Work Queue"
         description="Kanban triage for KPI candidates, conflicting definitions, replicated measures, placeholders, approvals, endorsement, and impact review."
       />
       <section className="kanban-summary panel" aria-labelledby="kanban-title">
@@ -1618,6 +1742,7 @@ export function GraphPage() {
   };
   return (
     <div className="page graph-page">
+      <GraphExplorerNav />
       <PageHeader
         eyebrow="Enterprise relationship intelligence"
         title="Graph Explorer"
@@ -1945,8 +2070,9 @@ export function SandboxPage() {
   });
   return (
     <div className="page">
+      <KpiManagementNav />
       <PageHeader
-        eyebrow="Controlled experimentation"
+        eyebrow="KPI Management · controlled experimentation"
         title="Sandbox"
         description="Test temporary definitions without confusing experimental metrics with trusted KPI contracts."
       />
@@ -2075,6 +2201,74 @@ const agentInputModes: Array<{
   },
 ];
 
+function AgentConnectionDetails({
+  config,
+}: {
+  config: Awaited<ReturnType<typeof queries.agentConfiguration>>;
+}) {
+  return (
+    <section className="agent-status-grid" aria-label="AI model connection">
+      <article className="panel agent-provider-card">
+        <div className="agent-card-heading">
+          <div>
+            <span className="card-kicker">AI model connection</span>
+            <h2>{config.provider.state.replaceAll('_', ' ')}</h2>
+          </div>
+          <StatusBadge tone={config.provider.state === 'READY' ? 'teal' : 'amber'}>
+            {config.provider.kind.replaceAll('_', ' ')}
+          </StatusBadge>
+        </div>
+        <dl className="agent-facts">
+          <div>
+            <dt>Authentication</dt>
+            <dd>{config.provider.authMode.replaceAll('_', ' ')}</dd>
+          </div>
+          <div>
+            <dt>Model</dt>
+            <dd>{config.provider.model ?? 'Not configured'}</dd>
+          </div>
+          <div>
+            <dt>Credential</dt>
+            <dd>{config.provider.credentialConfigured ? 'Server-side' : 'Not configured'}</dd>
+          </div>
+          <div>
+            <dt>Live validation</dt>
+            <dd>{config.provider.liveValidated ? 'Validated' : 'Not claimed'}</dd>
+          </div>
+        </dl>
+        {config.provider.limitations.map((limitation) => (
+          <div className="notice warning" key={limitation}>
+            <WarningRegular />
+            <span>{limitation}</span>
+          </div>
+        ))}
+        <div className="notice success">
+          <CheckmarkCircleRegular />
+          <span>Manual DAX remains available without a provider or API key.</span>
+        </div>
+      </article>
+      <article className="panel agent-provider-card">
+        <span className="card-kicker">Secure enablement</span>
+        <h2>Bring your model securely</h2>
+        <div className="provider-option recommended">
+          <strong>Microsoft Foundry + Entra ID</strong>
+          <span>Recommended · managed identity or workload credentials</span>
+          <code>{config.setup.foundry.requiredServerSettings.join(' · ')}</code>
+        </div>
+        <div className="provider-option">
+          <strong>OpenAI-compatible endpoint</strong>
+          <span>Inject the API key into the server secret store—never into this browser.</span>
+          <code>{config.setup.custom.requiredServerSettings.join(' · ')}</code>
+        </div>
+        <p className="agent-config-note">
+          Endpoint hosts must be allowlisted. Context is bounded to the confirmed model;
+          credentials, raw result rows, and publication tools are excluded.
+        </p>
+      </article>
+    </section>
+  );
+}
+
 export function AgentPage() {
   const configuration = useQuery({
     queryKey: ['agent-configuration'],
@@ -2101,76 +2295,30 @@ export function AgentPage() {
 
   return (
     <div className="page agent-page">
+      <KpiManagementNav />
       <PageHeader
-        eyebrow="Guarded DAX drafting"
-        title="AI Agent"
-        description="Draft from a description when a server-side model is configured, or paste mature DAX directly. Both paths stay query-scoped, validated, ephemeral, and outside the production semantic model."
+        eyebrow="KPI Management · controlled experimentation"
+        title="Draft & Simulate"
+        description="Describe a KPI variant or paste mature DAX, then validate and preview it without changing the production semantic model."
       />
       <QueryBoundary query={configuration}>
         {(config) => (
           <>
-            <section className="agent-status-grid" aria-label="AI provider configuration">
-              <article className="panel agent-provider-card">
-                <div className="agent-card-heading">
-                  <div>
-                    <span className="card-kicker">Provider status</span>
-                    <h2>{config.provider.state.replaceAll('_', ' ')}</h2>
-                  </div>
-                  <StatusBadge tone={config.provider.state === 'READY' ? 'teal' : 'amber'}>
-                    {config.provider.kind.replaceAll('_', ' ')}
-                  </StatusBadge>
-                </div>
-                <dl className="agent-facts">
-                  <div>
-                    <dt>Authentication</dt>
-                    <dd>{config.provider.authMode.replaceAll('_', ' ')}</dd>
-                  </div>
-                  <div>
-                    <dt>Model</dt>
-                    <dd>{config.provider.model ?? 'Not configured'}</dd>
-                  </div>
-                  <div>
-                    <dt>Credential</dt>
-                    <dd>
-                      {config.provider.credentialConfigured ? 'Server-side' : 'Not configured'}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Live validation</dt>
-                    <dd>{config.provider.liveValidated ? 'Validated' : 'Not claimed'}</dd>
-                  </div>
-                </dl>
-                {config.provider.limitations.map((limitation) => (
-                  <div className="notice warning" key={limitation}>
-                    <WarningRegular />
-                    <span>{limitation}</span>
-                  </div>
-                ))}
-                <div className="notice success">
-                  <CheckmarkCircleRegular />
-                  <span>Manual DAX is available without a provider or API key.</span>
-                </div>
-              </article>
-              <article className="panel agent-provider-card">
-                <span className="card-kicker">Enablement</span>
-                <h2>Bring your model securely</h2>
-                <div className="provider-option recommended">
-                  <strong>Microsoft Foundry + Entra ID</strong>
-                  <span>Recommended · managed identity or workload credentials</span>
-                  <code>{config.setup.foundry.requiredServerSettings.join(' · ')}</code>
-                </div>
-                <div className="provider-option">
-                  <strong>OpenAI-compatible endpoint</strong>
-                  <span>
-                    Inject the API key into the server secret store—never into this browser.
-                  </span>
-                  <code>{config.setup.custom.requiredServerSettings.join(' · ')}</code>
-                </div>
-                <p className="agent-config-note">
-                  Endpoint hosts must be allowlisted. Context is bounded to the confirmed model;
-                  credentials, raw result rows, and publication tools are excluded.
-                </p>
-              </article>
+            <section className="panel agent-runtime-strip" aria-label="AI runtime status">
+              <div>
+                <span className="card-kicker">Optional drafting assistance</span>
+                <strong>
+                  AI provider {config.provider.state.replaceAll('_', ' ').toLocaleLowerCase()}
+                </strong>
+                <small>
+                  {config.naturalLanguageAvailable
+                    ? `${config.provider.model} is available for descriptive prompts.`
+                    : 'Paste DAX remains available while AI connectivity is disabled or incomplete.'}
+                </small>
+              </div>
+              <Link className="button-link" to="/connections">
+                Manage AI connection <ArrowRightRegular />
+              </Link>
             </section>
 
             <section className="panel agent-workbench">
@@ -2472,6 +2620,10 @@ export function GovernancePage() {
 
 export function ConnectionsPage() {
   const capabilities = useQuery({ queryKey: ['capabilities'], queryFn: queries.capabilities });
+  const agentConfiguration = useQuery({
+    queryKey: ['agent-configuration'],
+    queryFn: queries.agentConfiguration,
+  });
   const [workspaceText, setWorkspaceText] = useState(
     'Corporate Finance\nExecutive Analytics\nRegional Sales',
   );
@@ -2532,10 +2684,15 @@ export function ConnectionsPage() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow="Administration · Fabric"
+        eyebrow="Administration · integrations"
         title="Connections"
-        description="Define a durable workspace scope from friendly names, verify access, and scan metadata without writing to the Fabric estate."
+        description="Configure and verify the infrastructure connections used for Fabric metadata, semantic queries, and optional AI-assisted DAX drafting."
       />
+      <section className="connection-section-heading">
+        <span className="card-kicker">Data estate</span>
+        <h2>Microsoft Fabric</h2>
+        <p>Resolve the governed workspace scope and inspect read-only capability coverage.</p>
+      </section>
       <QueryBoundary query={capabilities}>
         {(data) => (
           <div className="connection-layout">
@@ -2816,6 +2973,14 @@ export function ConnectionsPage() {
           </div>
         </section>
       ) : null}
+      <section className="connection-section-heading ai-connection-heading">
+        <span className="card-kicker">Drafting infrastructure</span>
+        <h2>AI model</h2>
+        <p>Configure the optional model connection separately from KPI drafting and simulation.</p>
+      </section>
+      <QueryBoundary query={agentConfiguration}>
+        {(config) => <AgentConnectionDetails config={config} />}
+      </QueryBoundary>
     </div>
   );
 }

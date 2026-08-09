@@ -1,17 +1,13 @@
 import {
   AppsListDetailRegular,
   ArrowSyncRegular,
-  BeakerRegular,
-  BookDatabaseRegular,
   DataAreaRegular,
   DatabaseSearchRegular,
   GridRegular,
-  HeartPulseRegular,
   HomeRegular,
   PersonCircleRegular,
   SearchRegular,
   SettingsRegular,
-  SparkleRegular,
   WeatherMoonRegular,
   WeatherSunnyRegular,
 } from '@fluentui/react-icons';
@@ -36,19 +32,34 @@ import {
 } from './Pages.js';
 
 const nav = [
-  { to: '/overview', label: 'Overview', icon: HomeRegular },
-  { to: '/catalog', label: 'KPI Catalog', icon: BookDatabaseRegular },
-  { to: '/measures', label: 'Measures', icon: DatabaseSearchRegular },
-  { to: '/agent', label: 'AI Agent', icon: SparkleRegular },
-  { to: '/reviews', label: 'KPI Management', icon: AppsListDetailRegular },
-  { to: '/graph', label: 'Graph Explorer', icon: GridRegular },
-  { to: '/sandbox', label: 'Sandbox', icon: BeakerRegular },
-  { to: '/governance', label: 'Governance Health', icon: HeartPulseRegular },
+  {
+    to: '/overview',
+    label: 'Overview',
+    icon: HomeRegular,
+    activeFor: ['/overview', '/governance'],
+  },
+  {
+    to: '/reviews',
+    label: 'KPI Management',
+    icon: AppsListDetailRegular,
+    activeFor: ['/reviews', '/catalog', '/agent', '/sandbox'],
+  },
+  {
+    to: '/graph',
+    label: 'Graph Explorer',
+    icon: GridRegular,
+    activeFor: ['/graph', '/measures'],
+  },
 ];
 
 const adminNav = [
-  { to: '/connections', label: 'Connections', icon: DatabaseSearchRegular },
-  { to: '/settings', label: 'Settings', icon: SettingsRegular },
+  {
+    to: '/connections',
+    label: 'Connections',
+    icon: DatabaseSearchRegular,
+    activeFor: ['/connections'],
+  },
+  { to: '/settings', label: 'Settings', icon: SettingsRegular, activeFor: ['/settings'] },
 ];
 
 function Sidebar() {
@@ -65,10 +76,12 @@ function Sidebar() {
       </div>
       <nav aria-label="Workspace">
         <span className="nav-heading">Workspace</span>
-        {nav.map(({ to, label, icon: Icon }) => (
+        {nav.map(({ to, label, icon: Icon, activeFor }) => (
           <NavLink
             key={to}
             to={to}
+            activeFor={activeFor}
+            aria-label={label}
             className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
           >
             <Icon aria-hidden />
@@ -80,6 +93,7 @@ function Sidebar() {
           <NavLink
             key={to}
             to={to}
+            aria-label={label}
             className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
           >
             <Icon aria-hidden />
@@ -114,7 +128,11 @@ function AppHeader({
   const activeScope = scopes.data?.items.find(({ status }) => status === 'ACTIVE');
   const actor = session.data?.actor;
   const title =
-    [...nav, ...adminNav].find(({ to }) => location.pathname.startsWith(to))?.label ?? 'KPI Record';
+    [...nav, ...adminNav].find(({ to, activeFor }) =>
+      (activeFor ?? [to]).some(
+        (path) => location.pathname === path || location.pathname.startsWith(`${path}/`),
+      ),
+    )?.label ?? 'KPI Record';
   return (
     <header className="app-header">
       <div className="breadcrumb">

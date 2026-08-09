@@ -163,14 +163,20 @@ The primary navigation is deliberately small:
 ```text
 Workspace
 ├── Overview
-├── KPI Catalog
-├── Review Queue
-├── Graph Explorer
-├── Sandbox
-└── Governance Health
+│   └── Governance health
+├── KPI Management
+│   ├── Work Queue
+│   ├── KPI Catalog
+│   ├── Draft & Simulate
+│   └── Sandbox
+└── Graph Explorer
+    ├── 3D Graph
+    └── Measures (2D)
 
 Administration
 ├── Connections
+│   ├── Microsoft Fabric
+│   └── AI model
 └── Settings
 ```
 
@@ -206,7 +212,7 @@ Change Request
 
 ### 7.1 Left navigation
 
-The left navigation contains the seven primary destinations, a visible count for pending review work, and connector-health status at the bottom. Labels remain visible by default; icon-only navigation is not the primary desktop mode.
+The left navigation contains three task-oriented workspace destinations and two administration destinations, with connector-health status at the bottom. Contextual subnavigation exposes each workspace's distinct views and trust boundaries. Labels remain visible by default; icon-only navigation is not the primary desktop mode.
 
 ### 7.2 Global header
 

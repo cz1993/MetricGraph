@@ -37,11 +37,11 @@ Demo mode intentionally uses the in-memory registry. With demo mode disabled and
 - Entra client-credential and managed-identity token providers, throttling, pagination, `Retry-After`, LRO polling, secret-safe logging, and explicit coverage gaps.
 - Plane-specific identity-policy contracts, a fixed-scope delegated Power BI OBO broker, user/tenant/scope-partitioned in-memory MSAL caches, saved-scope capability probes, and explicit scanner/query/AI/publisher identity diagnostics.
 - A server-only AI-provider framework with Microsoft Foundry/Entra and allowlisted OpenAI-compatible profiles, versioned bounded context and instructions, a minimal skill/tool allowlist, prompt-injection checks, structured-output validation, and a provider-free pasted-DAX path.
-- A Studio AI Agent workbench that requires semantic-model confirmation, validates model references and forbidden operations, and returns only ephemeral synthetic demo previews with explicit evidence warnings and no production write.
+- A KPI Management workspace that groups the Work Queue, KPI Catalog, Draft & Simulate, and Sandbox. Draft & Simulate requires semantic-model confirmation, validates model references and forbidden operations, and returns only ephemeral synthetic demo previews with explicit evidence warnings and no production write.
 - The complete relational registry schema and repository, temporal KPI contracts/variants, immutable approvals, sandbox trust boundaries, classifications, reconciliation cases, audit history, and database-backed resumable job leases.
 - Deterministic classification and reconciliation with human-readable evidence; no opaque model makes governance decisions.
 - Bounded graph queries, reachability, blast radius, shortest explanation path, connected components, topological ordering, and cycle detection.
-- A responsive Fluent UI business application with dark/light themes, KPI catalog/record, review workbench, sandbox, health, connections, and a focused 3D force-directed Graph Explorer.
+- A responsive Fluent UI business application with dark/light themes and three task-oriented workspaces: Overview with governance health, KPI Management with catalog/drafting/sandbox workflows, and Graph Explorer with focused 3D exploration plus a 2D measures inventory/matrix. Fabric and optional AI infrastructure are configured together under Connections.
 - Keyboard node finding, visible focus, reduced motion, orbit/drag interaction, click-to-focus, and an axe-checked WCAG 2.2 AA primary shell.
 
 ## Architecture
@@ -96,7 +96,7 @@ The deterministic domain packages enforce at least 80% statement, branch, functi
 Primary visual evidence:
 
 - [GitHub Pages demo build](output/playwright/github-pages-demo.png)
-- [AI Agent provider setup and pasted-DAX preview](output/playwright/ai-agent-dax-preview.png)
+- [Draft & Simulate pasted-DAX preview](output/playwright/ai-agent-dax-preview.png)
 - [Overview](output/playwright/overview-dark.png)
 - [3D force-directed Graph Explorer](output/playwright/graph-3d-force.png)
 - [Completed workspace scan](output/playwright/connections-complete.png)

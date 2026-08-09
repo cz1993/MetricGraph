@@ -1,11 +1,13 @@
-# AI Agent provider setup
+# AI model provider setup
 
-MetricGraph accepts two inputs in the AI Agent workbench:
+MetricGraph accepts two inputs in the KPI Management **Draft & Simulate** workbench:
 
 1. **Describe a variant** asks an approved server-side model to draft query-scoped DAX.
 2. **Paste DAX** validates and previews user-written DAX without an AI provider or API key.
 
 The provider is disabled by default. The GitHub Pages demo cannot hold a server secret, so it exposes the complete configuration and prompt surface while keeping natural-language generation unavailable. Its pasted-DAX preview uses representative synthetic values and performs no tenant query or production write.
+
+Provider state and secure enablement guidance live under **Connections → AI model**. Draft & Simulate shows only the runtime state and a link back to Connections, keeping infrastructure configuration separate from the KPI-authoring task.
 
 ## Recommended: Microsoft Foundry with Entra ID
 
