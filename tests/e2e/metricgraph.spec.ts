@@ -103,6 +103,42 @@ test('review decisions and sandbox promotion remain explicit human actions', asy
   ).toBeVisible();
 });
 
+test('AI Agent accepts direct DAX without a key and exposes guarded provider enablement', async ({
+  page,
+}) => {
+  await page.goto('/agent');
+  await expect(page.getByRole('heading', { name: 'AI Agent', level: 1 })).toBeVisible();
+  await expect(
+    page.getByText('Manual DAX is available without a provider or API key.'),
+  ).toBeVisible();
+  await expect(page.getByText('Microsoft Foundry + Entra ID')).toBeVisible();
+  await expect(page.getByText(/never into this browser/i)).toBeVisible();
+  await expect(page.getByPlaceholder(/Create a conservative Net Revenue scenario/)).toBeVisible();
+
+  await page.getByRole('button', { name: 'Paste DAX' }).click();
+  const measureSelect = page.getByLabel('Source KPI / measure');
+  const netRevenueOption = measureSelect
+    .locator('option')
+    .filter({ hasText: 'Net Revenue' })
+    .first();
+  await measureSelect.selectOption(await netRevenueOption.getAttribute('value'));
+  await page.getByPlaceholder('Example: [Net Revenue] * 1.05').fill('[Net Revenue] * 1.05');
+  await page.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Validate and preview' }).click();
+  await expect(page.getByText('Validation passed')).toBeVisible();
+  await expect(page.getByText('Illustrative preview')).toBeVisible();
+  await expect(
+    page.getByText('No production semantic model or report was modified.'),
+  ).toBeVisible();
+  await expect(page.getByText(/DEFINE/).first()).toBeVisible();
+
+  const accessibility = await new AxeBuilder({ page }).analyze();
+  expect(
+    accessibility.violations.filter(({ impact }) => impact === 'critical' || impact === 'serious'),
+  ).toEqual([]);
+  await page.screenshot({ path: 'output/playwright/ai-agent-dax-preview.png', fullPage: true });
+});
+
 test('measure evidence, matrix coverage, typed triage, and global search are operable', async ({
   page,
 }) => {

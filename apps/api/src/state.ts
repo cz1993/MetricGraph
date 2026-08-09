@@ -1,4 +1,8 @@
 import { classifyMeasure } from '@metricgraph/classification';
+import {
+  createAgentCompletionProvider,
+  type AgentCompletionProvider,
+} from '@metricgraph/agent-harness';
 import type {
   ApprovalDecision,
   AuditEvent,
@@ -114,6 +118,7 @@ export class ApplicationState {
   readonly classifications: ClassificationResult[];
   readonly reconciliationCases: ReconciliationCase[];
   readonly identityPolicies: IdentityPolicy[];
+  readonly agent: AgentCompletionProvider;
   private scanPolls = new Map<string, number>();
   private readonly reviewWorkflowDecisions = new Map<string, ReviewWorkflowDecision>();
 
@@ -154,8 +159,10 @@ export class ApplicationState {
     this.classifications = workflowMode === 'inline-demo' ? classifications() : [];
     this.reconciliationCases =
       workflowMode === 'inline-demo' ? reconcileMeasures(syntheticEstate.observedMeasures) : [];
+    this.agent = createAgentCompletionProvider();
     this.identityPolicies = defaultIdentityPolicies(
       process.env.AZURE_TENANT_ID ?? 'synthetic-tenant',
+      this.agent.profile.state === 'READY',
     );
   }
 

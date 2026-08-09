@@ -1,0 +1,12 @@
+{
+  "name": "@metricgraph/agent-harness",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@azure/identity": "^4.13.1",
+    "@metricgraph/contracts": "*",
+    "openai": "^7.4.0"
+  }
+}

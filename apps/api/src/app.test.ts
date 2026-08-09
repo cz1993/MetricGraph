@@ -7,7 +7,11 @@ let app: FastifyInstance;
 beforeAll(async () => {
   process.env.LOG_LEVEL = 'fatal';
   process.env.METRICGRAPH_AUTH_MODE = 'development';
+  process.env.METRICGRAPH_AI_ENABLED = 'false';
+  process.env.METRICGRAPH_AI_PROVIDER = 'DISABLED';
+  process.env.METRICGRAPH_AI_API_KEY = 'not-returned-test-secret';
   app = await createApp();
+  delete process.env.METRICGRAPH_AI_API_KEY;
 });
 
 afterAll(async () => {
@@ -19,6 +23,93 @@ function json(response: { payload: string }): Record<string, unknown> {
 }
 
 describe('MetricGraph API', () => {
+  it('supports provider-free DAX preview and keeps AI credentials server-side', async () => {
+    const configurationResponse = await app.inject({
+      method: 'GET',
+      url: '/api/v1/agent/configuration',
+    });
+    expect(configurationResponse.statusCode).toBe(200);
+    expect(configurationResponse.payload).not.toContain('not-returned-test-secret');
+    const configuration = json(configurationResponse);
+    expect(configuration).toEqual(
+      expect.objectContaining({
+        manualDaxAvailable: true,
+        naturalLanguageAvailable: false,
+        provider: expect.objectContaining({ state: 'DISABLED', credentialConfigured: false }),
+        harness: expect.objectContaining({
+          toolAllowlist: ['draft_dax_query'],
+          excludedDataClasses: expect.arrayContaining(['API keys and access tokens']),
+        }),
+      }),
+    );
+
+    const source = syntheticEstate.observedMeasures[0]!;
+    const manual = await app.inject({
+      method: 'POST',
+      url: '/api/v1/agent/dax/preview',
+      payload: {
+        inputMode: 'DAX',
+        input: `[${source.name}] * 1.05`,
+        sourceMeasureId: source.id,
+        semanticModelId: source.semanticModelId,
+        confirmedModel: true,
+      },
+    });
+    expect(manual.statusCode).toBe(200);
+    expect(json(manual)).toEqual(
+      expect.objectContaining({
+        generatedBy: 'USER',
+        validation: expect.objectContaining({ state: 'PASSED' }),
+        execution: expect.objectContaining({
+          state: 'SYNTHETIC_PREVIEW',
+          evidenceBoundary: 'SYNTHETIC',
+          rows: expect.any(Array),
+        }),
+        provenance: expect.objectContaining({
+          warnings: expect.arrayContaining([
+            'No production semantic model or report was modified.',
+          ]),
+        }),
+      }),
+    );
+    expect(manual.payload).toContain('DEFINE');
+
+    const naturalLanguage = await app.inject({
+      method: 'POST',
+      url: '/api/v1/agent/dax/preview',
+      payload: {
+        inputMode: 'NATURAL_LANGUAGE',
+        input: 'Apply a conservative five percent downside scenario.',
+        sourceMeasureId: source.id,
+        semanticModelId: source.semanticModelId,
+        confirmedModel: true,
+      },
+    });
+    expect(naturalLanguage.statusCode).toBe(409);
+    expect(json(naturalLanguage)).toEqual(
+      expect.objectContaining({ error: 'AI_PROVIDER_REQUIRED' }),
+    );
+
+    const outsideModel = await app.inject({
+      method: 'POST',
+      url: '/api/v1/agent/dax/preview',
+      payload: {
+        inputMode: 'DAX',
+        input: '[Secret Measure] * 2',
+        sourceMeasureId: source.id,
+        semanticModelId: source.semanticModelId,
+        confirmedModel: true,
+      },
+    });
+    expect(outsideModel.statusCode).toBe(200);
+    expect(json(outsideModel)).toEqual(
+      expect.objectContaining({
+        validation: expect.objectContaining({ state: 'FAILED' }),
+        execution: expect.objectContaining({ state: 'NOT_EXECUTED' }),
+      }),
+    );
+  });
+
   it('serves health, session, overview, catalog, and KPI records', async () => {
     expect((await app.inject({ method: 'GET', url: '/healthz' })).statusCode).toBe(200);
     const session = json(await app.inject({ method: 'GET', url: '/api/v1/session' }));

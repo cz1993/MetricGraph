@@ -509,6 +509,81 @@ export interface GraphViewModel {
   explanationPaths: Array<{ nodeIds: Identifier[]; edgeIds: Identifier[]; narrative: string }>;
 }
 
+export type AgentProviderKind = 'MICROSOFT_FOUNDRY' | 'OPENAI_COMPATIBLE' | 'DISABLED';
+export type AgentProviderState = 'READY' | 'DISABLED' | 'CONFIGURATION_REQUIRED' | 'POLICY_BLOCKED';
+
+export interface AgentProviderProfile {
+  kind: AgentProviderKind;
+  state: AgentProviderState;
+  authMode: 'ENTRA_ID' | 'API_KEY' | 'NONE';
+  endpointHost: string | null;
+  model: string | null;
+  endpointConfigured: boolean;
+  credentialConfigured: boolean;
+  hostAllowlisted: boolean;
+  liveValidated: boolean;
+  dataPolicy: 'METADATA_AND_DAX_ONLY' | 'METADATA_ONLY';
+  limitations: string[];
+}
+
+export interface AgentHarnessManifest {
+  contextVersion: string;
+  instructionVersion: string;
+  skills: Array<{ id: string; description: string }>;
+  toolAllowlist: string[];
+  safeguards: string[];
+  excludedDataClasses: string[];
+  maxContextCharacters: number;
+}
+
+export interface DaxValidationIssue {
+  code: string;
+  severity: 'ERROR' | 'WARNING';
+  message: string;
+}
+
+export interface DaxPreviewRequest {
+  inputMode: 'NATURAL_LANGUAGE' | 'DAX';
+  input: string;
+  sourceMeasureId: Identifier;
+  semanticModelId: Identifier;
+  confirmedModel: boolean;
+  dimensionId?: Identifier;
+}
+
+export interface DaxPreviewResponse {
+  inputMode: DaxPreviewRequest['inputMode'];
+  generatedBy: 'USER' | 'AI_PROVIDER';
+  providerKind: AgentProviderKind;
+  sourceMeasureId: Identifier;
+  semanticModelId: Identifier;
+  proposedName: string;
+  measureExpression: string;
+  daxQuery: string;
+  explanation: string;
+  assumptions: string[];
+  confidence: number;
+  validation: {
+    state: 'PASSED' | 'WARNING' | 'FAILED';
+    issues: DaxValidationIssue[];
+    referencedObjects: string[];
+  };
+  execution: {
+    state: 'SYNTHETIC_PREVIEW' | 'NOT_EXECUTED';
+    evidenceBoundary: 'SYNTHETIC' | 'CONFIGURATION_ONLY';
+    columns: Array<{ name: string; dataType: 'STRING' | 'NUMBER' }>;
+    rows: Array<Record<string, string | number>>;
+    resultHash: string | null;
+    expiresAt: string | null;
+  };
+  provenance: {
+    contextVersion: string;
+    instructionVersion: string;
+    sourceSnapshotAt: string;
+    warnings: string[];
+  };
+}
+
 export type RegistryEntity =
   | WorkspaceScope
   | WorkspaceScopeEntry

@@ -4,6 +4,8 @@ import { resolve } from 'node:path';
 process.env.LOG_LEVEL = 'fatal';
 process.env.METRICGRAPH_DEMO_MODE = 'true';
 process.env.METRICGRAPH_AUTH_MODE = 'development';
+process.env.METRICGRAPH_AI_ENABLED = 'false';
+process.env.METRICGRAPH_AI_PROVIDER = 'DISABLED';
 
 const [{ createApp }, { syntheticEstate }] = await Promise.all([
   import('../apps/api/src/app.js'),
@@ -39,6 +41,7 @@ const kpis = await request<{ items: Array<{ id: string }> }>({ url: '/api/v1/kpi
 const sandbox = await request({ url: '/api/v1/sandbox' });
 const governance = await request({ url: '/api/v1/governance-health' });
 const capabilities = await request({ url: '/api/v1/connections/capabilities' });
+const agentConfiguration = await request({ url: '/api/v1/agent/configuration' });
 const scopes = await request<{ items: Array<{ id: string }> }>({ url: '/api/v1/scopes' });
 const matrix = await request({ url: '/api/v1/matrix' });
 const resolutionExamples = await request({
@@ -129,6 +132,7 @@ await Promise.all([
     sandbox,
     governance,
     capabilities,
+    agentConfiguration,
     scopes,
     matrix,
     resolutionExamples,

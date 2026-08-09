@@ -10,7 +10,7 @@ export const POWER_BI_DELEGATED_SCOPE = `${POWER_BI_AUDIENCE}/.default`;
 
 const timestamp = '2026-08-09T00:00:00.000Z';
 
-export function defaultIdentityPolicies(tenantId: string): IdentityPolicy[] {
+export function defaultIdentityPolicies(tenantId: string, agentEnabled = false): IdentityPolicy[] {
   const policy = (
     trustPlane: TrustPlane,
     allowedIdentityClasses: IdentityClass[],
@@ -52,7 +52,7 @@ export function defaultIdentityPolicies(tenantId: string): IdentityPolicy[] {
       'PRESERVE_USER_CONTEXT',
       true,
     ),
-    policy('AGENT_ARTIFACT', ['AI_WORKLOAD'], null, [], false, 'NOT_APPLICABLE', false),
+    policy('AGENT_ARTIFACT', ['AI_WORKLOAD'], null, [], false, 'NOT_APPLICABLE', agentEnabled),
     policy(
       'PUBLICATION',
       ['PUBLISHER_WORKLOAD'],

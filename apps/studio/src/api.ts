@@ -1,6 +1,10 @@
 import type {
+  AgentHarnessManifest,
+  AgentProviderProfile,
   ClassificationResult,
   ContextSlice,
+  DaxPreviewRequest,
+  DaxPreviewResponse,
   GraphViewModel,
   KPIConcept,
   KPIContractVersion,
@@ -248,6 +252,30 @@ export interface IdentityPolicyView {
   enabled: boolean;
 }
 
+export interface AgentConfigurationView {
+  provider: AgentProviderProfile;
+  harness: AgentHarnessManifest;
+  setup: {
+    foundry: {
+      recommended: boolean;
+      authMode: string;
+      requiredServerSettings: string[];
+      credentialSource: string;
+      tokenScope: string;
+    };
+    custom: {
+      recommended: boolean;
+      authMode: string;
+      requiredServerSettings: string[];
+      credentialSource: string;
+      tokenScope: null;
+    };
+  };
+  manualDaxAvailable: boolean;
+  naturalLanguageAvailable: boolean;
+  evidenceBoundary: string;
+}
+
 export type ResolutionView = ResolvedWorkspace;
 
 export const queries = {
@@ -298,6 +326,12 @@ export const queries = {
       identityPolicies: IdentityPolicyView[];
       liveTenantValidated: boolean;
     }>('/api/v1/connections/capabilities'),
+  agentConfiguration: () => api<AgentConfigurationView>('/api/v1/agent/configuration'),
+  previewDax: (input: DaxPreviewRequest) =>
+    api<DaxPreviewResponse>('/api/v1/agent/dax/preview', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
   scopes: () => api<{ items: WorkspaceScope[] }>('/api/v1/scopes'),
   graph: (
     focus: string,

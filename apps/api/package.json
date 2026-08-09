@@ -11,6 +11,7 @@
     "start": "node dist/apps/api/src/index.js"
   },
   "dependencies": {
+    "@metricgraph/agent-harness": "*",
     "@metricgraph/contracts": "*",
     "@metricgraph/classification": "*",
     "@metricgraph/domain": "*",

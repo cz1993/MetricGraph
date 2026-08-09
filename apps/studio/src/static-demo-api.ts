@@ -1,4 +1,6 @@
 import type {
+  DaxPreviewRequest,
+  DaxPreviewResponse,
   GraphViewModel,
   KPIConcept,
   ScanJob,
@@ -6,6 +8,7 @@ import type {
   WorkspaceScope,
 } from '@metricgraph/contracts';
 import type {
+  AgentConfigurationView,
   KPIRecordData,
   MeasureView,
   Paginated,
@@ -29,12 +32,133 @@ interface CoreData {
   sandbox: { items: SandboxView[] };
   governance: unknown;
   capabilities: unknown;
+  agentConfiguration: AgentConfigurationView;
   scopes: { items: WorkspaceScope[] };
   matrix: unknown;
   resolutionExamples: { items: Array<Record<string, unknown> & { inputName: string }> };
   preflight: ScopePreflight;
   scope: WorkspaceScope;
   scan: { item: ScanJob };
+}
+
+function stableHash(value: string): string {
+  let hash = 2166136261;
+  for (const character of value) {
+    hash ^= character.charCodeAt(0);
+    hash = Math.imul(hash, 16777619);
+  }
+  return Math.abs(hash >>> 0)
+    .toString(16)
+    .padStart(8, '0')
+    .repeat(8);
+}
+
+function staticDaxPreview(input: DaxPreviewRequest, measures: MeasureView[]): DaxPreviewResponse {
+  if (input.inputMode === 'NATURAL_LANGUAGE') {
+    throw new Error(
+      'Natural-language DAX generation requires a configured server-side AI provider. Paste DAX to preview without one.',
+    );
+  }
+  if (!input.confirmedModel)
+    throw new Error('Confirm the selected semantic model before previewing DAX.');
+  const source = measures.find(
+    ({ id, semanticModelId }) =>
+      id === input.sourceMeasureId && semanticModelId === input.semanticModelId,
+  );
+  if (!source) throw new Error('The selected measure is outside the confirmed semantic model.');
+  const proposedName = `${source.name} preview`;
+  const expression = input.input.trim();
+  const daxQuery = /\b(EVALUATE|DEFINE)\b/i.test(expression)
+    ? expression
+    : `DEFINE\n  MEASURE '${source.tableName.replaceAll("'", "''")}'[${proposedName}] = ${expression}\nEVALUATE\n  ROW("${proposedName}", [${proposedName}])`;
+  const forbidden =
+    /\b(CREATE|ALTER|DROP|DELETE|INSERT|UPDATE|PROCESS|REFRESH|OPENROWSET|WEBSERVICE)\b/i.test(
+      expression,
+    );
+  const allowedNames = new Set(
+    measures
+      .filter(({ semanticModelId }) => semanticModelId === source.semanticModelId)
+      .map(({ name }) => name)
+      .concat(proposedName),
+  );
+  const unknown = [
+    ...new Set([...daxQuery.matchAll(/\[([^\]]+)\]/g)].map((match) => match[1]!.trim())),
+  ].filter((name) => !allowedNames.has(name));
+  const issues = [
+    ...(forbidden
+      ? [
+          {
+            code: 'DAX_WRITE_OPERATION',
+            severity: 'ERROR' as const,
+            message: 'Write or external-access DAX is not allowed.',
+          },
+        ]
+      : []),
+    ...unknown.map((name) => ({
+      code: 'UNKNOWN_MODEL_OBJECT',
+      severity: 'ERROR' as const,
+      message: `The DAX references an object outside the selected model: [${name}].`,
+    })),
+  ];
+  const resultHash = stableHash(daxQuery);
+  const seed = Number.parseInt(resultHash.slice(0, 8), 16);
+  const baseline = 850_000 + (seed % 300_000);
+  const proposed = Math.round(baseline * (1 + ((seed % 1801) - 900) / 10_000));
+  const failed = issues.some(({ severity }) => severity === 'ERROR');
+  return {
+    inputMode: 'DAX',
+    generatedBy: 'USER',
+    providerKind: 'DISABLED',
+    sourceMeasureId: source.id,
+    semanticModelId: source.semanticModelId,
+    proposedName,
+    measureExpression: expression,
+    daxQuery,
+    explanation: 'User-supplied DAX retained for governed validation and preview.',
+    assumptions: ['The selected semantic model and source measure are confirmed by the user.'],
+    confidence: 1,
+    validation: {
+      state: failed ? 'FAILED' : 'PASSED',
+      issues,
+      referencedObjects: [
+        ...new Set([...daxQuery.matchAll(/\[([^\]]+)\]/g)].map((match) => match[1]!.trim())),
+      ].toSorted(),
+    },
+    execution: failed
+      ? {
+          state: 'NOT_EXECUTED',
+          evidenceBoundary: 'CONFIGURATION_ONLY',
+          columns: [],
+          rows: [],
+          resultHash: null,
+          expiresAt: null,
+        }
+      : {
+          state: 'SYNTHETIC_PREVIEW',
+          evidenceBoundary: 'SYNTHETIC',
+          columns: [
+            { name: 'Definition', dataType: 'STRING' },
+            { name: 'Illustrative value', dataType: 'NUMBER' },
+          ],
+          rows: [
+            { Definition: source.name, 'Illustrative value': baseline },
+            { Definition: proposedName, 'Illustrative value': proposed },
+          ],
+          resultHash,
+          expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+        },
+    provenance: {
+      contextVersion: 'metricgraph-context-1.0.0',
+      instructionVersion: 'metricgraph-dax-draft-1.0.0',
+      sourceSnapshotAt: source.provenance.lastObservedAt,
+      warnings: [
+        failed
+          ? 'DAX failed validation and was not executed.'
+          : 'Illustrative synthetic values are not live semantic-model query results.',
+        'No production semantic model or report was modified.',
+      ],
+    },
+  };
 }
 
 const fileCache = new Map<DemoFile, Promise<unknown>>();
@@ -106,6 +230,7 @@ export async function staticDemoApi<T>(path: string, init?: RequestInit): Promis
   if (url.pathname === '/api/v1/kpis') return core.kpis as T;
   if (url.pathname === '/api/v1/governance-health') return core.governance as T;
   if (url.pathname === '/api/v1/connections/capabilities') return core.capabilities as T;
+  if (url.pathname === '/api/v1/agent/configuration') return core.agentConfiguration as T;
   if (url.pathname === '/api/v1/scopes' && !init?.method) return core.scopes as T;
   if (url.pathname === '/api/v1/matrix') return core.matrix as T;
 
@@ -133,6 +258,11 @@ export async function staticDemoApi<T>(path: string, init?: RequestInit): Promis
         classification ? item.classification?.classification === classification : true,
       );
     return paginate(items, url.searchParams) as T;
+  }
+
+  if (url.pathname === '/api/v1/agent/dax/preview') {
+    const data = await loadFile<{ items: MeasureView[] }>('measures.json');
+    return staticDaxPreview(body<DaxPreviewRequest>(init), data.items) as T;
   }
 
   if (url.pathname === '/api/v1/review-cases') {

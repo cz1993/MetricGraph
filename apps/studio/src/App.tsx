@@ -11,6 +11,7 @@ import {
   PersonCircleRegular,
   SearchRegular,
   SettingsRegular,
+  SparkleRegular,
   WeatherMoonRegular,
   WeatherSunnyRegular,
 } from '@fluentui/react-icons';
@@ -22,6 +23,7 @@ import { NavLink, useLocation, useNavigate } from './router.js';
 import {
   CatalogPage,
   ConnectionsPage,
+  AgentPage,
   GovernancePage,
   GraphPage,
   KpiRecordPage,
@@ -37,6 +39,7 @@ const nav = [
   { to: '/overview', label: 'Overview', icon: HomeRegular },
   { to: '/catalog', label: 'KPI Catalog', icon: BookDatabaseRegular },
   { to: '/measures', label: 'Measures', icon: DatabaseSearchRegular },
+  { to: '/agent', label: 'AI Agent', icon: SparkleRegular },
   { to: '/reviews', label: 'KPI Management', icon: AppsListDetailRegular },
   { to: '/graph', label: 'Graph Explorer', icon: GridRegular },
   { to: '/sandbox', label: 'Sandbox', icon: BeakerRegular },
@@ -217,6 +220,7 @@ function RouteContent() {
         '/search',
         '/graph',
         '/sandbox',
+        '/agent',
         '/governance',
         '/connections',
         '/settings',
@@ -232,6 +236,7 @@ function RouteContent() {
   if (pathname === '/search') return <SearchPage />;
   if (pathname === '/graph') return <GraphPage />;
   if (pathname === '/sandbox') return <SandboxPage />;
+  if (pathname === '/agent') return <AgentPage />;
   if (pathname === '/governance') return <GovernancePage />;
   if (pathname === '/connections') return <ConnectionsPage />;
   if (pathname === '/settings') return <SettingsPage />;

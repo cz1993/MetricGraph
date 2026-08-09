@@ -22,6 +22,7 @@ import {
 import { isTrivialExpression } from '@metricgraph/reconciliation';
 import { Pool } from 'pg';
 import { registerAuthentication, requireRole } from './auth.js';
+import { registerAgentRoutes } from './agent-routes.js';
 import { summarizeCoverageLimitations } from './coverage-summary.js';
 import { enrichGovernanceHealth } from './governance-health.js';
 import { ApplicationState } from './state.js';
@@ -109,6 +110,7 @@ export async function createApp(providedState?: ApplicationState) {
   });
   await app.register(swaggerUi, { routePrefix: '/documentation' });
   await registerAuthentication(app);
+  await registerAgentRoutes(app, state);
 
   app.setErrorHandler(async (error, request, reply) => {
     const apiError = error instanceof Error ? error : new Error('Unknown request error.');

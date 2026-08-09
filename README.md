@@ -4,7 +4,7 @@ MetricGraph is a business-facing KPI discovery, reconciliation, governance, expe
 
 The initial product runs end to end with a deterministic synthetic estate and includes a configuration-ready, metadata-only Microsoft Fabric connector. Live tenant validation is pending authorized credentials; no live Fabric test is claimed by this repository.
 
-The enterprise increment is now in implementation. Its first delivered foundation models the four trust planes, fixes interactive Power BI queries to a delegated-user identity policy, provides an MSAL-backed OBO broker boundary, exposes scope-bound capability diagnostics, and persists identity/capability contracts. DAX adapters, `INFO.VIEW` probes, SemPy execution, AI providers, generated artifacts, and report publication remain incomplete and are reported as unavailable rather than simulated as live. Read the canonical [white paper](docs/WHITEPAPER.md), [execution plan](docs/implementation/ENTERPRISE_CONNECTIVITY_AGENTIC_EXECUTION_PLAN.md), and [trust-plane ADR](docs/architecture/ADR-004-enterprise-query-and-agent-trust-planes.md).
+The enterprise increment is now in implementation. Its delivered foundation models the four trust planes, fixes interactive Power BI queries to a delegated-user identity policy, provides an MSAL-backed OBO broker boundary, exposes scope-bound capability diagnostics, and persists identity/capability contracts. It now also includes a disabled-by-default AI-provider harness and a query-scoped DAX preview flow: users may describe a variant when an approved provider is configured or paste mature DAX without any provider. Live semantic-model execution, `INFO.VIEW` probes, SemPy execution, generated artifacts, and report publication remain incomplete and are reported as unavailable rather than simulated as live. Read the canonical [white paper](docs/WHITEPAPER.md), [execution plan](docs/implementation/ENTERPRISE_CONNECTIVITY_AGENTIC_EXECUTION_PLAN.md), and [trust-plane ADR](docs/architecture/ADR-004-enterprise-query-and-agent-trust-planes.md).
 
 ## Run the product
 
@@ -36,6 +36,8 @@ Demo mode intentionally uses the in-memory registry. With demo mode disabled and
 - Synthetic and real replaceable Fabric providers for workspace directory, Admin Scanner inventory, report/semantic definitions, PBIR visual usage, endorsements, lineage, and capability state.
 - Entra client-credential and managed-identity token providers, throttling, pagination, `Retry-After`, LRO polling, secret-safe logging, and explicit coverage gaps.
 - Plane-specific identity-policy contracts, a fixed-scope delegated Power BI OBO broker, user/tenant/scope-partitioned in-memory MSAL caches, saved-scope capability probes, and explicit scanner/query/AI/publisher identity diagnostics.
+- A server-only AI-provider framework with Microsoft Foundry/Entra and allowlisted OpenAI-compatible profiles, versioned bounded context and instructions, a minimal skill/tool allowlist, prompt-injection checks, structured-output validation, and a provider-free pasted-DAX path.
+- A Studio AI Agent workbench that requires semantic-model confirmation, validates model references and forbidden operations, and returns only ephemeral synthetic demo previews with explicit evidence warnings and no production write.
 - The complete relational registry schema and repository, temporal KPI contracts/variants, immutable approvals, sandbox trust boundaries, classifications, reconciliation cases, audit history, and database-backed resumable job leases.
 - Deterministic classification and reconciliation with human-readable evidence; no opaque model makes governance decisions.
 - Bounded graph queries, reachability, blast radius, shortest explanation path, connected components, topological ordering, and cycle detection.
@@ -74,8 +76,9 @@ Copy `.env.example` to `.env` and fill values through an approved secret mechani
 - `METRICGRAPH_AUTH_MODE=development` grants the explicit local actor every role. Use enterprise mode only with configured Entra issuer/audience values.
 - `METRICGRAPH_ENTRA_API_CLIENT_ID` is the audience for incoming MetricGraph API tokens. `METRICGRAPH_QUERY_OBO_CLIENT_ID` and `METRICGRAPH_QUERY_OBO_CLIENT_SECRET` configure the confidential middle tier for downstream delegated Power BI tokens; inject the secret through an approved server-side secret mechanism.
 - Optional definition providers remain feature-flagged because current Fabric definition APIs require item read/write permission and can be blocked by sensitivity labels.
+- AI generation is off by default. Configure it only on the API server; never put a model key in Studio, GitHub Pages, source control, or browser storage. Manual pasted DAX remains available while AI is disabled.
 
-See [Fabric administrator prerequisites](docs/operations/FABRIC_ADMIN_PREREQUISITES.md) and [workspace onboarding](docs/operations/WORKSPACE_SCOPE_ONBOARDING.md).
+See [AI Agent provider setup](docs/operations/AI_AGENT_PROVIDER_SETUP.md), [Fabric administrator prerequisites](docs/operations/FABRIC_ADMIN_PREREQUISITES.md), and [workspace onboarding](docs/operations/WORKSPACE_SCOPE_ONBOARDING.md).
 
 ## Quality gates
 
@@ -93,6 +96,7 @@ The deterministic domain packages enforce at least 80% statement, branch, functi
 Primary visual evidence:
 
 - [GitHub Pages demo build](output/playwright/github-pages-demo.png)
+- [AI Agent provider setup and pasted-DAX preview](output/playwright/ai-agent-dax-preview.png)
 - [Overview](output/playwright/overview-dark.png)
 - [3D force-directed Graph Explorer](output/playwright/graph-3d-force.png)
 - [Completed workspace scan](output/playwright/connections-complete.png)
@@ -100,9 +104,9 @@ Primary visual evidence:
 
 ## Security boundary
 
-The implemented runtime stores metadata and governance evidence, never business fact rows. Its connector is read-only toward production Fabric/Power BI content. It has no live DAX execution, report/semantic-model modification, certification, endorsement, deletion, or deployment write-back. Human action is required for review decisions, approvals, variant precedence, sandbox promotion, and publication.
+The implemented runtime stores metadata and governance evidence, never business fact rows. Its connector is read-only toward production Fabric/Power BI content. DAX is drafted or accepted only for validation and an explicitly synthetic local preview; there is no live DAX execution, report/semantic-model modification, certification, endorsement, deletion, or deployment write-back. Human action is required for model confirmation, review decisions, approvals, variant precedence, sandbox promotion, and publication.
 
-The identity foundation preserves that baseline by separating metadata scanning, delegated-user DAX, AI inference, ephemeral result values, and optional publication into independent trust planes and identities. The query, AI, result, artifact, and publication adapters remain disabled until their own implementation and validation gates pass; capability diagnostics state that boundary explicitly.
+The identity foundation preserves that baseline by separating metadata scanning, delegated-user DAX, AI inference, ephemeral result values, and optional publication into independent trust planes and identities. The AI adapter is disabled until a server-side provider passes its configuration gates and is never presented as live-validated from configuration alone. Live query, result, artifact, and publication adapters remain disabled until their own implementation and validation gates pass.
 
 Read [SECURITY.md](SECURITY.md) and the [threat model](docs/security/THREAT_MODEL.md) before enterprise deployment.
 
@@ -111,6 +115,7 @@ Read [SECURITY.md](SECURITY.md) and the [threat model](docs/security/THREAT_MODE
 - [Local portal runbook](docs/operations/LOCAL_PORTAL_RUNBOOK.md)
 - [End-to-end demo script](docs/DEMO_SCRIPT.md)
 - [Scan failure and retry runbook](docs/operations/SCAN_FAILURE_AND_RETRY.md)
+- [AI Agent provider setup](docs/operations/AI_AGENT_PROVIDER_SETUP.md)
 - [API guide](docs/api/README.md) and generated [OpenAPI document](docs/api/openapi.json)
 - [Azure deployment boundary](deploy/azure/README.md)
 - [Fabric hosting profile boundary](deploy/fabric/README.md)

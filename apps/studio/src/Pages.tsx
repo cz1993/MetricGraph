@@ -21,7 +21,7 @@ import { Button, ProgressBar, Tab, TabList, Textarea } from '@fluentui/react-com
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { lazy, Suspense, useState } from 'react';
 import { Link, useParams, useSearchParams } from './router.js';
-import type { KPIConcept, ScanJob } from '@metricgraph/contracts';
+import type { DaxPreviewRequest, KPIConcept, ScanJob } from '@metricgraph/contracts';
 import { queries, type MeasureView, type ResolutionView, type ReviewCaseView } from './api.js';
 import {
   CoverageBadge,
@@ -2051,6 +2051,321 @@ export function SandboxPage() {
                 </article>
               ))}
             </div>
+          </>
+        )}
+      </QueryBoundary>
+    </div>
+  );
+}
+
+const agentInputModes: Array<{
+  value: DaxPreviewRequest['inputMode'];
+  label: string;
+  description: string;
+}> = [
+  {
+    value: 'NATURAL_LANGUAGE',
+    label: 'Describe a variant',
+    description: 'Use a configured AI provider to draft DAX from business intent.',
+  },
+  {
+    value: 'DAX',
+    label: 'Paste DAX',
+    description: 'Validate and preview mature DAX without any AI integration.',
+  },
+];
+
+export function AgentPage() {
+  const configuration = useQuery({
+    queryKey: ['agent-configuration'],
+    queryFn: queries.agentConfiguration,
+  });
+  const measures = useQuery({
+    queryKey: ['agent-measures'],
+    queryFn: () => queries.measures({ page: 1, pageSize: 100 }),
+  });
+  const [inputMode, setInputMode] = useState<DaxPreviewRequest['inputMode']>('NATURAL_LANGUAGE');
+  const [input, setInput] = useState('');
+  const [selectedMeasureId, setSelectedMeasureId] = useState('');
+  const [confirmedModel, setConfirmedModel] = useState(false);
+  const preview = useMutation({ mutationFn: queries.previewDax });
+  const selectedMeasure =
+    measures.data?.items.find(({ id }) => id === selectedMeasureId) ?? measures.data?.items[0];
+  const mode = agentInputModes.find(({ value }) => value === inputMode)!;
+
+  function chooseMode(value: DaxPreviewRequest['inputMode']) {
+    setInputMode(value);
+    setInput('');
+    preview.reset();
+  }
+
+  return (
+    <div className="page agent-page">
+      <PageHeader
+        eyebrow="Guarded DAX drafting"
+        title="AI Agent"
+        description="Draft from a description when a server-side model is configured, or paste mature DAX directly. Both paths stay query-scoped, validated, ephemeral, and outside the production semantic model."
+      />
+      <QueryBoundary query={configuration}>
+        {(config) => (
+          <>
+            <section className="agent-status-grid" aria-label="AI provider configuration">
+              <article className="panel agent-provider-card">
+                <div className="agent-card-heading">
+                  <div>
+                    <span className="card-kicker">Provider status</span>
+                    <h2>{config.provider.state.replaceAll('_', ' ')}</h2>
+                  </div>
+                  <StatusBadge tone={config.provider.state === 'READY' ? 'teal' : 'amber'}>
+                    {config.provider.kind.replaceAll('_', ' ')}
+                  </StatusBadge>
+                </div>
+                <dl className="agent-facts">
+                  <div>
+                    <dt>Authentication</dt>
+                    <dd>{config.provider.authMode.replaceAll('_', ' ')}</dd>
+                  </div>
+                  <div>
+                    <dt>Model</dt>
+                    <dd>{config.provider.model ?? 'Not configured'}</dd>
+                  </div>
+                  <div>
+                    <dt>Credential</dt>
+                    <dd>
+                      {config.provider.credentialConfigured ? 'Server-side' : 'Not configured'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Live validation</dt>
+                    <dd>{config.provider.liveValidated ? 'Validated' : 'Not claimed'}</dd>
+                  </div>
+                </dl>
+                {config.provider.limitations.map((limitation) => (
+                  <div className="notice warning" key={limitation}>
+                    <WarningRegular />
+                    <span>{limitation}</span>
+                  </div>
+                ))}
+                <div className="notice success">
+                  <CheckmarkCircleRegular />
+                  <span>Manual DAX is available without a provider or API key.</span>
+                </div>
+              </article>
+              <article className="panel agent-provider-card">
+                <span className="card-kicker">Enablement</span>
+                <h2>Bring your model securely</h2>
+                <div className="provider-option recommended">
+                  <strong>Microsoft Foundry + Entra ID</strong>
+                  <span>Recommended · managed identity or workload credentials</span>
+                  <code>{config.setup.foundry.requiredServerSettings.join(' · ')}</code>
+                </div>
+                <div className="provider-option">
+                  <strong>OpenAI-compatible endpoint</strong>
+                  <span>
+                    Inject the API key into the server secret store—never into this browser.
+                  </span>
+                  <code>{config.setup.custom.requiredServerSettings.join(' · ')}</code>
+                </div>
+                <p className="agent-config-note">
+                  Endpoint hosts must be allowlisted. Context is bounded to the confirmed model;
+                  credentials, raw result rows, and publication tools are excluded.
+                </p>
+              </article>
+            </section>
+
+            <section className="panel agent-workbench">
+              <div className="agent-workbench-heading">
+                <div>
+                  <span className="card-kicker">Preview and simulation</span>
+                  <h2>Create a measure variant</h2>
+                  <p>{mode.description}</p>
+                </div>
+                <LockClosedRegular aria-hidden />
+              </div>
+              <QueryBoundary query={measures}>
+                {(measureData) => (
+                  <form
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      if (!selectedMeasure) return;
+                      preview.mutate({
+                        inputMode,
+                        input,
+                        sourceMeasureId: selectedMeasure.id,
+                        semanticModelId: selectedMeasure.semanticModelId,
+                        confirmedModel,
+                      });
+                    }}
+                  >
+                    <div className="agent-mode-switch" aria-label="DAX input mode">
+                      {agentInputModes.map((option) => (
+                        <button
+                          type="button"
+                          key={option.value}
+                          className={inputMode === option.value ? 'active' : ''}
+                          aria-pressed={inputMode === option.value}
+                          onClick={() => chooseMode(option.value)}
+                        >
+                          {option.label}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="agent-form-grid">
+                      <label className="field">
+                        <span>Source KPI / measure</span>
+                        <select
+                          value={selectedMeasure?.id ?? ''}
+                          onChange={(event) => {
+                            setSelectedMeasureId(event.target.value);
+                            setConfirmedModel(false);
+                            preview.reset();
+                          }}
+                        >
+                          {measureData.items.map((measure) => (
+                            <option key={measure.id} value={measure.id}>
+                              {measure.name} · {measure.modelName ?? measure.semanticModelId}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <div className="agent-model-context">
+                        <span>Confirmed semantic context</span>
+                        <strong>
+                          {selectedMeasure?.modelName ?? selectedMeasure?.semanticModelId}
+                        </strong>
+                        <small>
+                          Table {selectedMeasure?.tableName} · expression and in-model objects only
+                        </small>
+                      </div>
+                    </div>
+                    <label className="field agent-prompt-field">
+                      <span>
+                        {inputMode === 'DAX' ? 'DAX expression or query' : 'Describe the variant'}
+                      </span>
+                      <Textarea
+                        resize="vertical"
+                        rows={8}
+                        value={input}
+                        onChange={(_event, data) => setInput(data.value)}
+                        placeholder={
+                          inputMode === 'DAX'
+                            ? 'Example: [Net Revenue] * 1.05'
+                            : 'Example: Create a conservative Net Revenue scenario that applies a 5% downside adjustment.'
+                        }
+                      />
+                    </label>
+                    <label className="agent-confirmation">
+                      <input
+                        type="checkbox"
+                        checked={confirmedModel}
+                        onChange={(event) => setConfirmedModel(event.target.checked)}
+                      />
+                      <span>
+                        I confirm this semantic model and understand the output is an ephemeral
+                        draft, not a production model change.
+                      </span>
+                    </label>
+                    {inputMode === 'NATURAL_LANGUAGE' && !config.naturalLanguageAvailable ? (
+                      <div className="notice warning">
+                        <InfoRegular />
+                        <span>
+                          Natural-language generation needs a configured server-side provider.
+                          Switch to Paste DAX to continue without one.
+                        </span>
+                      </div>
+                    ) : null}
+                    <div className="workbench-actions">
+                      <Button
+                        type="submit"
+                        appearance="primary"
+                        icon={inputMode === 'DAX' ? <PlayRegular /> : <SparkleRegular />}
+                        disabled={
+                          !selectedMeasure ||
+                          input.trim().length < 3 ||
+                          !confirmedModel ||
+                          preview.isPending
+                        }
+                      >
+                        {preview.isPending
+                          ? 'Preparing preview…'
+                          : inputMode === 'DAX'
+                            ? 'Validate and preview'
+                            : 'Generate DAX and preview'}
+                      </Button>
+                    </div>
+                  </form>
+                )}
+              </QueryBoundary>
+              {preview.error ? <ErrorState error={preview.error} /> : null}
+              {preview.data ? (
+                <div className="agent-result" aria-live="polite">
+                  <div className="agent-result-heading">
+                    <div>
+                      <span className="card-kicker">{preview.data.generatedBy} draft</span>
+                      <h2>{preview.data.proposedName}</h2>
+                    </div>
+                    <StatusBadge
+                      tone={preview.data.validation.state === 'FAILED' ? 'amber' : 'teal'}
+                    >
+                      Validation {preview.data.validation.state.toLocaleLowerCase()}
+                    </StatusBadge>
+                  </div>
+                  <p>{preview.data.explanation}</p>
+                  <div className="agent-code-grid">
+                    <div>
+                      <strong>Measure expression</strong>
+                      <pre>
+                        <code>{preview.data.measureExpression}</code>
+                      </pre>
+                    </div>
+                    <div>
+                      <strong>Query-scoped DAX</strong>
+                      <pre>
+                        <code>{preview.data.daxQuery}</code>
+                      </pre>
+                    </div>
+                  </div>
+                  {preview.data.validation.issues.map((issue) => (
+                    <div
+                      className={`notice ${issue.severity === 'ERROR' ? 'error' : 'warning'}`}
+                      key={`${issue.code}-${issue.message}`}
+                    >
+                      <WarningRegular />
+                      <span>{issue.message}</span>
+                    </div>
+                  ))}
+                  {preview.data.execution.rows.length ? (
+                    <div className="agent-preview-table">
+                      <strong>Illustrative preview</strong>
+                      <table>
+                        <thead>
+                          <tr>
+                            {preview.data.execution.columns.map((column) => (
+                              <th key={column.name}>{column.name}</th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {preview.data.execution.rows.map((row) => (
+                            <tr key={JSON.stringify(row)}>
+                              {preview.data.execution.columns.map((column) => (
+                                <td key={column.name}>{String(row[column.name] ?? '')}</td>
+                              ))}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : null}
+                  {preview.data.provenance.warnings.map((warning) => (
+                    <div className="notice warning" key={warning}>
+                      <ShieldCheckmarkRegular />
+                      <span>{warning}</span>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+            </section>
           </>
         )}
       </QueryBoundary>

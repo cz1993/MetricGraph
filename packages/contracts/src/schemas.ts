@@ -172,6 +172,24 @@ export const promoteCandidateDraftSchema = z.object({
   rationale: z.string().trim().min(10).max(2000),
 });
 
+export const daxPreviewRequestSchema = z.object({
+  inputMode: z.enum(['NATURAL_LANGUAGE', 'DAX']),
+  input: z.string().trim().min(3).max(12_000),
+  sourceMeasureId: identifierSchema,
+  semanticModelId: identifierSchema,
+  confirmedModel: z.boolean(),
+  dimensionId: identifierSchema.optional(),
+});
+
+export const agentDraftOutputSchema = z.object({
+  proposedName: z.string().trim().min(1).max(200),
+  measureExpression: z.string().trim().min(1).max(8_000),
+  daxQuery: z.string().trim().min(1).max(12_000),
+  explanation: z.string().trim().min(1).max(4_000),
+  assumptions: z.array(z.string().trim().min(1).max(500)).max(12),
+  confidence: z.number().min(0).max(1),
+});
+
 export type WorkspaceNameListInput = z.infer<typeof workspaceNameListSchema>;
 export type ResolvedWorkspace = z.infer<typeof resolvedWorkspaceSchema>;
 export type ScopePreflight = z.infer<typeof scopePreflightSchema>;
@@ -183,3 +201,5 @@ export type GraphQueryInput = z.input<typeof graphQuerySchema>;
 export type ApprovalInput = z.input<typeof approvalInputSchema>;
 export type PromoteSandboxInput = z.input<typeof promoteSandboxSchema>;
 export type PromoteCandidateDraftInput = z.input<typeof promoteCandidateDraftSchema>;
+export type DaxPreviewRequestInput = z.input<typeof daxPreviewRequestSchema>;
+export type AgentDraftOutput = z.infer<typeof agentDraftOutputSchema>;
