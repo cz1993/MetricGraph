@@ -16,24 +16,42 @@ interface RouterState {
 }
 
 const RouterContext = createContext<RouterState | null>(null);
+const staticDemo = import.meta.env.VITE_METRICGRAPH_STATIC_DEMO === 'true';
+
+function browserLocation() {
+  if (!staticDemo) {
+    return { pathname: window.location.pathname, search: window.location.search };
+  }
+  const hash = window.location.hash.replace(/^#/, '') || '/overview';
+  const next = new URL(hash, window.location.origin);
+  return { pathname: next.pathname, search: next.search };
+}
+
+function linkHref(target: string) {
+  return staticDemo ? `#${target}` : target;
+}
 
 export function RouterProvider({ children }: { children: ReactNode }) {
-  const [location, setLocation] = useState(() => ({
-    pathname: window.location.pathname,
-    search: window.location.search,
-  }));
+  const [location, setLocation] = useState(browserLocation);
   useEffect(() => {
-    const update = () =>
-      setLocation({ pathname: window.location.pathname, search: window.location.search });
+    const update = () => setLocation(browserLocation());
     window.addEventListener('popstate', update);
-    return () => window.removeEventListener('popstate', update);
+    window.addEventListener('hashchange', update);
+    return () => {
+      window.removeEventListener('popstate', update);
+      window.removeEventListener('hashchange', update);
+    };
   }, []);
   const value = useMemo<RouterState>(
     () => ({
       ...location,
       navigate(target, options) {
         const next = new URL(target, window.location.origin);
-        if (options?.replace) window.history.replaceState(null, '', next);
+        if (staticDemo) {
+          const hash = `#${next.pathname}${next.search}`;
+          if (options?.replace) window.history.replaceState(null, '', hash);
+          else window.location.hash = hash;
+        } else if (options?.replace) window.history.replaceState(null, '', next);
         else window.history.pushState(null, '', next);
         setLocation({ pathname: next.pathname, search: next.search });
         window.scrollTo({ top: 0, behavior: 'instant' });
@@ -79,7 +97,7 @@ export function Link({ to, onClick, children, ...props }: LinkProps) {
   return (
     <a
       {...props}
-      href={to}
+      href={linkHref(to)}
       onClick={(event) => {
         onClick?.(event);
         if (shouldNavigate(event)) {

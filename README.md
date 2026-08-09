@@ -15,7 +15,9 @@ npm install
 npm run dev:demo
 ```
 
-Open [http://127.0.0.1:4311](http://127.0.0.1:4311). The API runs on port `4310`; OpenAPI UI is at [http://127.0.0.1:4310/documentation](http://127.0.0.1:4310/documentation).
+Open the hosted [MetricGraph demo](https://cz1993.github.io/MetricGraph/). This GitHub Pages build uses a representative synthetic metadata sample; its interactions stay in the browser session and never access a tenant or perform production writes.
+
+For local full-stack development, open [http://127.0.0.1:4311](http://127.0.0.1:4311). The API runs on port `4310`; OpenAPI UI is at [http://127.0.0.1:4310/documentation](http://127.0.0.1:4310/documentation).
 
 For PostgreSQL-backed jobs:
 
@@ -90,6 +92,7 @@ The deterministic domain packages enforce at least 80% statement, branch, functi
 
 Primary visual evidence:
 
+- [GitHub Pages demo build](output/playwright/github-pages-demo.png)
 - [Overview](output/playwright/overview-dark.png)
 - [3D force-directed Graph Explorer](output/playwright/graph-3d-force.png)
 - [Completed workspace scan](output/playwright/connections-complete.png)

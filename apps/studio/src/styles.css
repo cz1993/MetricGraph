@@ -82,6 +82,9 @@ a {
   background: var(--bg);
   color: var(--text);
 }
+.app-provider.static-demo {
+  --demo-banner-height: 34px;
+}
 .skip-link {
   position: fixed;
   z-index: 1000;
@@ -98,6 +101,27 @@ a {
   transform: translateY(0);
 }
 
+.static-demo-banner {
+  min-height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 7px 18px;
+  background: #c9fff0;
+  color: #062b24;
+  border-bottom: 1px solid #63cbb0;
+  font-size: 12px;
+}
+.static-demo-banner strong {
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.static-demo-banner a {
+  color: #075c4c;
+  font-weight: 800;
+}
+
 .app-shell {
   min-height: 100vh;
   display: grid;
@@ -106,8 +130,8 @@ a {
 }
 .sidebar {
   position: sticky;
-  top: 0;
-  height: 100vh;
+  top: var(--demo-banner-height, 0px);
+  height: calc(100vh - var(--demo-banner-height, 0px));
   padding: 24px 16px 18px;
   background: #09131c;
   border-right: 1px solid #1d303d;
@@ -252,7 +276,7 @@ a {
 .app-header {
   height: 66px;
   position: sticky;
-  top: 0;
+  top: var(--demo-banner-height, 0px);
   z-index: 15;
   display: flex;
   align-items: center;

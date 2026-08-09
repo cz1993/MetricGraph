@@ -14,6 +14,7 @@ import type {
   WorkspaceScope,
   ResolvedWorkspace,
 } from '@metricgraph/contracts';
+import { staticDemoApi } from './static-demo-api.js';
 
 export class ApiError extends Error {
   constructor(
@@ -25,6 +26,9 @@ export class ApiError extends Error {
 }
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  if (import.meta.env.VITE_METRICGRAPH_STATIC_DEMO === 'true') {
+    return staticDemoApi<T>(path, init);
+  }
   const contentHeaders = init?.body ? { 'content-type': 'application/json' } : {};
   const response = await fetch(path, {
     ...init,

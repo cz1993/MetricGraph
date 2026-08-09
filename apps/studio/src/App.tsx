@@ -164,6 +164,7 @@ function AppHeader({
 }
 
 export default function App() {
+  const staticDemo = import.meta.env.VITE_METRICGRAPH_STATIC_DEMO === 'true';
   const [theme, setTheme] = useState<'light' | 'dark'>(() =>
     localStorage.getItem('metricgraph-theme') === 'light' ? 'light' : 'dark',
   );
@@ -174,11 +175,21 @@ export default function App() {
   return (
     <FluentProvider
       theme={theme === 'dark' ? webDarkTheme : webLightTheme}
-      className="app-provider"
+      className={`app-provider${staticDemo ? ' static-demo' : ''}`}
     >
       <a className="skip-link" href="#main-content">
         Skip to main content
       </a>
+      {staticDemo ? (
+        <div className="static-demo-banner" role="status">
+          <strong>GitHub Pages demo</strong>
+          <span>
+            Representative synthetic metadata · session-local interactions · no tenant access or
+            production writes
+          </span>
+          <a href="https://github.com/cz1993/MetricGraph">View source</a>
+        </div>
+      ) : null}
       <div className="app-shell">
         <Sidebar />
         <div className="workspace">
