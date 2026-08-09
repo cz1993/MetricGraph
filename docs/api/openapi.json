@@ -101,6 +101,25 @@
         }
       }
     },
+    "/api/v1/review-cases/{id}/promote-draft": {
+      "post": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
     "/api/v1/approvals": {
       "post": {
         "responses": {
@@ -180,6 +199,367 @@
         "responses": {
           "200": {
             "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/v1/connections/microsoft/capabilities:probe": {
+      "post": {
+        "summary": "Probe Microsoft capabilities within a saved workspace scope",
+        "tags": [
+          "Connections"
+        ],
+        "description": "Returns configuration or synthetic capability evidence without broadening scope or performing a production write.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "workspaceIds": {
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    }
+                  },
+                  "semanticModelIds": {
+                    "default": [],
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    }
+                  },
+                  "includePreview": {
+                    "default": false,
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "workspaceIds"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "providerProfile": {
+                      "type": "string",
+                      "enum": [
+                        "FABRIC_ENTERPRISE",
+                        "SYNTHETIC_LOCAL"
+                      ]
+                    },
+                    "liveTenantValidated": {
+                      "type": "boolean"
+                    },
+                    "target": {
+                      "type": "object",
+                      "properties": {
+                        "workspaceIds": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          }
+                        },
+                        "semanticModelIds": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          }
+                        }
+                      },
+                      "required": [
+                        "workspaceIds",
+                        "semanticModelIds"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "capabilities": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "capability": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "provider": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "AVAILABLE",
+                              "AVAILABLE_PREVIEW",
+                              "AVAILABLE_WITH_USER_CONSENT",
+                              "ADDITIONAL_PERMISSION_REQUIRED",
+                              "TENANT_SETTING_REQUIRED",
+                              "CAPACITY_REQUIRED",
+                              "UNSUPPORTED_MODEL",
+                              "UNAVAILABLE",
+                              "DEGRADED",
+                              "STALE_COMPATIBILITY_TEST"
+                            ]
+                          },
+                          "trustPlane": {
+                            "type": "string",
+                            "enum": [
+                              "CONTROL_METADATA",
+                              "SEMANTIC_QUERY",
+                              "AGENT_ARTIFACT",
+                              "PUBLICATION"
+                            ]
+                          },
+                          "identityClass": {
+                            "type": "string",
+                            "enum": [
+                              "INTERACTIVE_USER",
+                              "SCANNER_WORKLOAD",
+                              "PRIVILEGED_METADATA",
+                              "AI_WORKLOAD",
+                              "PUBLISHER_WORKLOAD"
+                            ]
+                          },
+                          "scopeLevel": {
+                            "type": "string",
+                            "enum": [
+                              "TENANT",
+                              "WORKSPACE",
+                              "SEMANTIC_MODEL"
+                            ]
+                          },
+                          "featureFlag": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "apiVersion": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "supportedFormats": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "requiredTenantSetting": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "requiredPermission": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "fallbackChain": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "lastCheckedAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                          },
+                          "limitation": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                          },
+                          "updatedAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "capability",
+                          "provider",
+                          "state",
+                          "trustPlane",
+                          "identityClass",
+                          "scopeLevel",
+                          "featureFlag",
+                          "apiVersion",
+                          "supportedFormats",
+                          "requiredTenantSetting",
+                          "requiredPermission",
+                          "fallbackChain",
+                          "lastCheckedAt",
+                          "limitation",
+                          "createdAt",
+                          "updatedAt"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "identityPolicies": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "tenantId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "trustPlane": {
+                            "type": "string",
+                            "enum": [
+                              "CONTROL_METADATA",
+                              "SEMANTIC_QUERY",
+                              "AGENT_ARTIFACT",
+                              "PUBLICATION"
+                            ]
+                          },
+                          "allowedIdentityClasses": {
+                            "minItems": 1,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "INTERACTIVE_USER",
+                                "SCANNER_WORKLOAD",
+                                "PRIVILEGED_METADATA",
+                                "AI_WORKLOAD",
+                                "PUBLISHER_WORKLOAD"
+                              ]
+                            }
+                          },
+                          "downstreamAudience": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "downstreamScopes": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "interactiveUserRequired": {
+                            "type": "boolean"
+                          },
+                          "rlsPolicy": {
+                            "type": "string",
+                            "enum": [
+                              "PRESERVE_USER_CONTEXT",
+                              "METADATA_ONLY",
+                              "NOT_APPLICABLE"
+                            ]
+                          },
+                          "enabled": {
+                            "type": "boolean"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                          },
+                          "updatedAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "tenantId",
+                          "trustPlane",
+                          "allowedIdentityClasses",
+                          "downstreamAudience",
+                          "downstreamScopes",
+                          "interactiveUserRequired",
+                          "rlsPolicy",
+                          "enabled",
+                          "createdAt",
+                          "updatedAt"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "evidenceBoundary": {
+                      "type": "string",
+                      "enum": [
+                        "SYNTHETIC_OR_CONFIGURATION_ONLY"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "providerProfile",
+                    "liveTenantValidated",
+                    "target",
+                    "capabilities",
+                    "identityPolicies",
+                    "evidenceBoundary"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
           }
         }
       }

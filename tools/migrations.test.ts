@@ -58,6 +58,8 @@ describe('MetricGraph database migration', () => {
         'graph_nodes',
         'graph_edges',
         'transactional_outbox',
+        'identity_policies',
+        'model_capability_snapshots',
       ]),
     );
     await database.exec(await readMigration('down'));
@@ -76,6 +78,7 @@ describe('MetricGraph database migration', () => {
       );
       await expect(runMigrations(poolAdapter(database), 'up')).resolves.toEqual([
         '0002_enterprise_evidence',
+        '0003_enterprise_identity_capabilities',
       ]);
       await expect(runMigrations(poolAdapter(database), 'up')).resolves.toEqual([]);
       const result = await database.query<{ version: string }>(
@@ -84,6 +87,7 @@ describe('MetricGraph database migration', () => {
       expect(result.rows.map(({ version }) => version)).toEqual([
         '0001_initial',
         '0002_enterprise_evidence',
+        '0003_enterprise_identity_capabilities',
       ]);
     } finally {
       await database.close();

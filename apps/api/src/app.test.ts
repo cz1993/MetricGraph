@@ -375,6 +375,52 @@ describe('MetricGraph API', () => {
   });
 
   it('resolves workspace ambiguity, preflights access, and completes an asynchronous scan', async () => {
+    const capabilityOverview = json(
+      await app.inject({ method: 'GET', url: '/api/v1/connections/capabilities' }),
+    );
+    expect(capabilityOverview.identityPolicies).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          trustPlane: 'SEMANTIC_QUERY',
+          allowedIdentityClasses: ['INTERACTIVE_USER'],
+          interactiveUserRequired: true,
+        }),
+      ]),
+    );
+    const boundedProbe = await app.inject({
+      method: 'POST',
+      url: '/api/v1/connections/microsoft/capabilities:probe',
+      payload: {
+        workspaceIds: ['6e335e92-a2a2-4b5a-970a-bd6a89fbb765'],
+      },
+    });
+    expect(boundedProbe.statusCode).toBe(200);
+    expect(json(boundedProbe)).toEqual(
+      expect.objectContaining({
+        providerProfile: 'SYNTHETIC_LOCAL',
+        liveTenantValidated: false,
+        evidenceBoundary: 'SYNTHETIC_OR_CONFIGURATION_ONLY',
+        capabilities: expect.arrayContaining([
+          expect.objectContaining({
+            capability: 'POWER_BI_EXECUTE_QUERY_JSON',
+            trustPlane: 'SEMANTIC_QUERY',
+            identityClass: 'INTERACTIVE_USER',
+          }),
+        ]),
+      }),
+    );
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/api/v1/connections/microsoft/capabilities:probe',
+          payload: {
+            workspaceIds: ['00000000-0000-4000-8000-000000000000'],
+            semanticModelIds: [],
+          },
+        })
+      ).statusCode,
+    ).toBe(403);
     const resolution = json(
       await app.inject({
         method: 'POST',

@@ -2,21 +2,18 @@ import { PGlite } from '@electric-sql/pglite';
 import type {
   ApprovalDecision,
   AuditEvent,
+  IdentityPolicy,
   ScanJob,
   WorkspaceScope,
   WorkspaceScopeEntry,
 } from '@metricgraph/contracts';
 import { syntheticEstate } from '@metricgraph/test-fixtures';
-import { readFile } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
 import type { Pool } from 'pg';
 import { PostgresRegistryRepository } from './postgres-repository.js';
+import { readMigration } from '../../../tools/migrate.js';
 
 async function migration(): Promise<string> {
-  return readFile(
-    fileURLToPath(new URL('../../../db/migrations/0001_initial.sql', import.meta.url)),
-    'utf8',
-  );
+  return readMigration('up');
 }
 
 function poolAdapter(database: PGlite): Pool {
@@ -82,6 +79,26 @@ describe('PostgresRegistryRepository', () => {
       );
       expect(await repository.getScope(scope.id)).toEqual({ scope, entries: [entry] });
       expect(await repository.listScopes()).toEqual([scope]);
+
+      const policies: IdentityPolicy[] = [
+        {
+          id: 'identity-policy-integration-query',
+          tenantId: scope.tenantId,
+          trustPlane: 'SEMANTIC_QUERY',
+          allowedIdentityClasses: ['INTERACTIVE_USER'],
+          downstreamAudience: 'https://analysis.windows.net/powerbi/api',
+          downstreamScopes: ['https://analysis.windows.net/powerbi/api/.default'],
+          interactiveUserRequired: true,
+          rlsPolicy: 'PRESERVE_USER_CONTEXT',
+          enabled: true,
+          createdAt: timestamp,
+          updatedAt: timestamp,
+        },
+      ];
+      await repository.saveIdentityPolicies(policies);
+      expect(await repository.listIdentityPolicies(scope.tenantId)).toEqual(
+        policies.toSorted((left, right) => left.trustPlane.localeCompare(right.trustPlane)),
+      );
 
       const job: ScanJob = {
         id: 'scan-integration',

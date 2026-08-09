@@ -4,6 +4,24 @@ export type IsoDateTime = string;
 
 export type CoverageState = 'COMPLETE' | 'PARTIAL' | 'UNAVAILABLE' | 'UNKNOWN';
 export type EvidenceState = 'OBSERVED' | 'INFERRED' | 'APPROVED';
+export type TrustPlane = 'CONTROL_METADATA' | 'SEMANTIC_QUERY' | 'AGENT_ARTIFACT' | 'PUBLICATION';
+export type IdentityClass =
+  | 'INTERACTIVE_USER'
+  | 'SCANNER_WORKLOAD'
+  | 'PRIVILEGED_METADATA'
+  | 'AI_WORKLOAD'
+  | 'PUBLISHER_WORKLOAD';
+export type CapabilityState =
+  | 'AVAILABLE'
+  | 'AVAILABLE_PREVIEW'
+  | 'AVAILABLE_WITH_USER_CONSENT'
+  | 'ADDITIONAL_PERMISSION_REQUIRED'
+  | 'TENANT_SETTING_REQUIRED'
+  | 'CAPACITY_REQUIRED'
+  | 'UNSUPPORTED_MODEL'
+  | 'UNAVAILABLE'
+  | 'DEGRADED'
+  | 'STALE_COMPATIBILITY_TEST';
 export type LifecycleState =
   'DRAFT' | 'IN_REVIEW' | 'APPROVED' | 'ACTIVE' | 'DEPRECATED' | 'ARCHIVED' | 'DISPOSED';
 
@@ -66,12 +84,37 @@ export interface ExternalEvidenceBoundary extends EntityBase {
 export interface CapabilityRecord extends EntityBase {
   capability: string;
   provider: string;
-  state: 'AVAILABLE' | 'UNAVAILABLE' | 'ADDITIONAL_PERMISSION_REQUIRED' | 'DEGRADED';
+  state: CapabilityState;
+  trustPlane: TrustPlane;
+  identityClass: IdentityClass;
+  scopeLevel: 'TENANT' | 'WORKSPACE' | 'SEMANTIC_MODEL';
   featureFlag: string;
   apiVersion: string;
   supportedFormats: string[];
+  requiredTenantSetting: string | null;
+  requiredPermission: string | null;
+  fallbackChain: string[];
   lastCheckedAt: IsoDateTime;
   limitation: string | null;
+}
+
+export interface IdentityPolicy extends EntityBase {
+  tenantId: Identifier;
+  trustPlane: TrustPlane;
+  allowedIdentityClasses: IdentityClass[];
+  downstreamAudience: string | null;
+  downstreamScopes: string[];
+  interactiveUserRequired: boolean;
+  rlsPolicy: 'PRESERVE_USER_CONTEXT' | 'METADATA_ONLY' | 'NOT_APPLICABLE';
+  enabled: boolean;
+}
+
+export interface AuthorizedResourceBinding {
+  tenantId: Identifier;
+  workspaceId: Identifier;
+  semanticModelId: Identifier | null;
+  trustPlane: TrustPlane;
+  identityClass: IdentityClass;
 }
 
 export type ScanJobStatus =

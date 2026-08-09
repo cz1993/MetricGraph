@@ -231,6 +231,17 @@ export interface CapabilityView {
   state: string;
   provider: string;
   limitation: string | null;
+  trustPlane: string;
+  identityClass: string;
+  fallbackChain: string[];
+}
+
+export interface IdentityPolicyView {
+  trustPlane: string;
+  allowedIdentityClasses: string[];
+  interactiveUserRequired: boolean;
+  rlsPolicy: string;
+  enabled: boolean;
 }
 
 export type ResolutionView = ResolvedWorkspace;
@@ -277,9 +288,12 @@ export const queries = {
       priorityActions: GovernancePriorityAction[];
     }>('/api/v1/governance-health'),
   capabilities: () =>
-    api<{ provider: string; capabilities: CapabilityView[]; liveTenantValidated: boolean }>(
-      '/api/v1/connections/capabilities',
-    ),
+    api<{
+      provider: string;
+      capabilities: CapabilityView[];
+      identityPolicies: IdentityPolicyView[];
+      liveTenantValidated: boolean;
+    }>('/api/v1/connections/capabilities'),
   scopes: () => api<{ items: WorkspaceScope[] }>('/api/v1/scopes'),
   graph: (
     focus: string,

@@ -16,6 +16,7 @@
     "@metricgraph/domain": "*",
     "@metricgraph/fabric-connector": "*",
     "@metricgraph/graph": "*",
+    "@metricgraph/microsoft-identity": "*",
     "@metricgraph/reconciliation": "*",
     "@metricgraph/test-fixtures": "*"
   }

@@ -2292,8 +2292,26 @@ export function ConnectionsPage() {
                     </span>
                     <span>
                       <strong>{capability.capability.replaceAll('_', ' ')}</strong>
-                      <small>{capability.limitation ?? 'Available in the active provider.'}</small>
+                      <small>
+                        {capability.identityClass.replaceAll('_', ' ').toLowerCase()} ·{' '}
+                        {capability.limitation ?? 'Available in the active provider.'}
+                      </small>
                     </span>
+                  </div>
+                ))}
+              </div>
+              <div className="trust-plane-list" aria-label="Operation identity boundaries">
+                <strong>Operation identities</strong>
+                {data.identityPolicies.map((policy) => (
+                  <div key={policy.trustPlane}>
+                    <span>{policy.trustPlane.replaceAll('_', ' ')}</span>
+                    <small>
+                      {policy.allowedIdentityClasses
+                        .map((identity) => identity.replaceAll('_', ' ').toLowerCase())
+                        .join(', ')}
+                      {policy.interactiveUserRequired ? ' · delegated user required' : ''}
+                      {!policy.enabled ? ' · disabled' : ''}
+                    </small>
                   </div>
                 ))}
               </div>

@@ -23,7 +23,7 @@ The implemented runtime is metadata-only. The planned enterprise increment adds 
 
 ## Planned query and agent threats
 
-These controls are release gates for the planned capabilities, not claims about the current runtime.
+These controls are release gates for the enterprise capabilities. The identity-policy foundation, fixed delegated Power BI scope, saved-scope capability probe, and scanner/query/AI/publisher identity separation are implemented locally; live tenant identity and RLS/OLS proof plus all query/result/AI/publication controls remain gated.
 
 | Threat | Required control |
 |---|---|

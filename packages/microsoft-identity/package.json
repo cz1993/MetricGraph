@@ -1,0 +1,11 @@
+{
+  "name": "@metricgraph/microsoft-identity",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@azure/msal-node": "^5.5.0",
+    "@metricgraph/contracts": "*"
+  }
+}

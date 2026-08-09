@@ -4,6 +4,7 @@ import type {
   KPIConcept,
   KPIContractVersion,
   KPIVariant,
+  IdentityPolicy,
   SandboxMetric,
   ScanJob,
   WorkspaceScope,
@@ -86,6 +87,24 @@ function jobFromRow(row: Row): ScanJob {
     startedAt: nullableIso(row.started_at),
     completedAt: nullableIso(row.completed_at),
     lastError: nullableText(row.last_error),
+    createdAt: iso(row.created_at),
+    updatedAt: iso(row.updated_at),
+  };
+}
+
+function identityPolicyFromRow(row: Row): IdentityPolicy {
+  return {
+    id: String(row.id),
+    tenantId: String(row.tenant_id),
+    trustPlane: row.trust_plane as IdentityPolicy['trustPlane'],
+    allowedIdentityClasses: json<IdentityPolicy['allowedIdentityClasses']>(
+      row.allowed_identity_classes,
+    ),
+    downstreamAudience: nullableText(row.downstream_audience),
+    downstreamScopes: json<string[]>(row.downstream_scopes),
+    interactiveUserRequired: Boolean(row.interactive_user_required),
+    rlsPolicy: row.rls_policy as IdentityPolicy['rlsPolicy'],
+    enabled: Boolean(row.enabled),
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
   };
@@ -312,6 +331,49 @@ export class PostgresRegistryRepository implements RegistryRepository {
       'SELECT * FROM workspace_scopes ORDER BY created_at, id',
     );
     return result.rows.map(scopeFromRow);
+  }
+
+  async saveIdentityPolicies(policies: IdentityPolicy[]): Promise<void> {
+    await this.transaction(async (client) => {
+      for (const policy of policies) {
+        await client.query(
+          `INSERT INTO identity_policies
+             (id, tenant_id, trust_plane, allowed_identity_classes, downstream_audience,
+              downstream_scopes, interactive_user_required, rls_policy, enabled,
+              created_at, updated_at)
+           VALUES ($1, $2, $3, $4::jsonb, $5, $6::jsonb, $7, $8, $9, $10, $11)
+           ON CONFLICT (tenant_id, trust_plane) DO UPDATE SET
+             allowed_identity_classes = EXCLUDED.allowed_identity_classes,
+             downstream_audience = EXCLUDED.downstream_audience,
+             downstream_scopes = EXCLUDED.downstream_scopes,
+             interactive_user_required = EXCLUDED.interactive_user_required,
+             rls_policy = EXCLUDED.rls_policy,
+             enabled = EXCLUDED.enabled,
+             updated_at = EXCLUDED.updated_at`,
+          [
+            policy.id,
+            policy.tenantId,
+            policy.trustPlane,
+            JSON.stringify(policy.allowedIdentityClasses),
+            policy.downstreamAudience,
+            JSON.stringify(policy.downstreamScopes),
+            policy.interactiveUserRequired,
+            policy.rlsPolicy,
+            policy.enabled,
+            policy.createdAt,
+            policy.updatedAt,
+          ],
+        );
+      }
+    });
+  }
+
+  async listIdentityPolicies(tenantId: string): Promise<IdentityPolicy[]> {
+    const result = await this.pool.query<Row>(
+      'SELECT * FROM identity_policies WHERE tenant_id = $1 ORDER BY trust_plane',
+      [tenantId],
+    );
+    return result.rows.map(identityPolicyFromRow);
   }
 
   async createScanJob(job: ScanJob, audit: AuditEvent): Promise<void> {

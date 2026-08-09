@@ -2268,6 +2268,34 @@ select {
   margin-top: 3px;
   line-height: 1.4;
 }
+.trust-plane-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-soft);
+}
+.trust-plane-list > strong {
+  color: var(--muted);
+  font-size: 8px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.trust-plane-list > div {
+  display: grid;
+  gap: 2px;
+}
+.trust-plane-list span {
+  color: var(--text);
+  font-size: 8px;
+  font-weight: 750;
+  text-transform: capitalize;
+}
+.trust-plane-list small {
+  color: var(--subtle);
+  font-size: 7px;
+  line-height: 1.4;
+}
 .resolution-panel,
 .preflight-panel,
 .scan-panel {

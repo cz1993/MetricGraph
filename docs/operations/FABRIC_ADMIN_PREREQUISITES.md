@@ -21,6 +21,10 @@ AZURE_CLIENT_SECRET=<secret injection, omit for managed identity>
 METRICGRAPH_REPORT_DEFINITIONS=false
 METRICGRAPH_SEMANTIC_DEFINITIONS=false
 METRICGRAPH_AUTH_MODE=entra
+METRICGRAPH_ENTRA_API_CLIENT_ID=<MetricGraph API application ID>
+METRICGRAPH_QUERY_OBO_CLIENT_ID=<confidential middle-tier application ID>
+METRICGRAPH_QUERY_OBO_CLIENT_SECRET=<secret injection; never browser or database>
+METRICGRAPH_QUERY_TOKEN_CACHE_PARTITIONS=500
 ```
 
 ## Official references
@@ -61,6 +65,8 @@ Before the first non-production probe, administrators must decide and record:
 8. whether report generation stops at an offline PBIR artifact or can publish to a named test workspace.
 
 Run identity-specific smoke tests. A successful service-principal query is not evidence that delegated-user RLS is correct, and a successful scanner response is not evidence that `INFO.VIEW.MEASURES()` or SemPy is authorized.
+
+The OBO broker accepts only user assertions and the fixed delegated Power BI scope `https://analysis.windows.net/powerbi/api/.default`. It partitions its bounded transient MSAL cache by tenant, user, and scope, does not persist assertions or downstream tokens, and returns claims challenges for interactive remediation without logging provider details. Production deployments that add an external token cache must use encrypted server-side storage with the same partition boundary.
 
 Additional official references:
 

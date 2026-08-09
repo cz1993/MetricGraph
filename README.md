@@ -4,7 +4,7 @@ MetricGraph is a business-facing KPI discovery, reconciliation, governance, expe
 
 The initial product runs end to end with a deterministic synthetic estate and includes a configuration-ready, metadata-only Microsoft Fabric connector. Live tenant validation is pending authorized credentials; no live Fabric test is claimed by this repository.
 
-The next planned enterprise increment adds delegated-user DAX execution, `INFO.VIEW` metadata probes, SemPy validation, safe result/visual previews, approved AI providers, and generated documentation/Skill/MCP artifacts. Those capabilities are documented but are **not yet implemented**. Read the canonical [white paper](docs/WHITEPAPER.md), [execution plan](docs/implementation/ENTERPRISE_CONNECTIVITY_AGENTIC_EXECUTION_PLAN.md), and [trust-plane ADR](docs/architecture/ADR-004-enterprise-query-and-agent-trust-planes.md).
+The enterprise increment is now in implementation. Its first delivered foundation models the four trust planes, fixes interactive Power BI queries to a delegated-user identity policy, provides an MSAL-backed OBO broker boundary, exposes scope-bound capability diagnostics, and persists identity/capability contracts. DAX adapters, `INFO.VIEW` probes, SemPy execution, AI providers, generated artifacts, and report publication remain incomplete and are reported as unavailable rather than simulated as live. Read the canonical [white paper](docs/WHITEPAPER.md), [execution plan](docs/implementation/ENTERPRISE_CONNECTIVITY_AGENTIC_EXECUTION_PLAN.md), and [trust-plane ADR](docs/architecture/ADR-004-enterprise-query-and-agent-trust-planes.md).
 
 ## Run the product
 
@@ -33,6 +33,7 @@ Demo mode intentionally uses the in-memory registry. With demo mode disabled and
 - Stable workspace-name resolution with duplicate disambiguation, access/capability preflight, audited stable-ID scope creation, and asynchronous scan progress.
 - Synthetic and real replaceable Fabric providers for workspace directory, Admin Scanner inventory, report/semantic definitions, PBIR visual usage, endorsements, lineage, and capability state.
 - Entra client-credential and managed-identity token providers, throttling, pagination, `Retry-After`, LRO polling, secret-safe logging, and explicit coverage gaps.
+- Plane-specific identity-policy contracts, a fixed-scope delegated Power BI OBO broker, user/tenant/scope-partitioned in-memory MSAL caches, saved-scope capability probes, and explicit scanner/query/AI/publisher identity diagnostics.
 - The complete relational registry schema and repository, temporal KPI contracts/variants, immutable approvals, sandbox trust boundaries, classifications, reconciliation cases, audit history, and database-backed resumable job leases.
 - Deterministic classification and reconciliation with human-readable evidence; no opaque model makes governance decisions.
 - Bounded graph queries, reachability, blast radius, shortest explanation path, connected components, topological ordering, and cycle detection.
@@ -69,6 +70,7 @@ Copy `.env.example` to `.env` and fill values through an approved secret mechani
 - `METRICGRAPH_FABRIC_PROVIDER=synthetic` is the local default.
 - Set `METRICGRAPH_FABRIC_PROVIDER=fabric` plus either Entra client credentials or managed identity variables to activate Microsoft providers.
 - `METRICGRAPH_AUTH_MODE=development` grants the explicit local actor every role. Use enterprise mode only with configured Entra issuer/audience values.
+- `METRICGRAPH_ENTRA_API_CLIENT_ID` is the audience for incoming MetricGraph API tokens. `METRICGRAPH_QUERY_OBO_CLIENT_ID` and `METRICGRAPH_QUERY_OBO_CLIENT_SECRET` configure the confidential middle tier for downstream delegated Power BI tokens; inject the secret through an approved server-side secret mechanism.
 - Optional definition providers remain feature-flagged because current Fabric definition APIs require item read/write permission and can be blocked by sensitivity labels.
 
 See [Fabric administrator prerequisites](docs/operations/FABRIC_ADMIN_PREREQUISITES.md) and [workspace onboarding](docs/operations/WORKSPACE_SCOPE_ONBOARDING.md).
@@ -97,7 +99,7 @@ Primary visual evidence:
 
 The implemented runtime stores metadata and governance evidence, never business fact rows. Its connector is read-only toward production Fabric/Power BI content. It has no live DAX execution, report/semantic-model modification, certification, endorsement, deletion, or deployment write-back. Human action is required for review decisions, approvals, variant precedence, sandbox promotion, and publication.
 
-The planned query/agent increment preserves that baseline by separating metadata scanning, delegated-user DAX, AI inference, ephemeral result values, and optional publication into independent trust planes and identities. Do not infer those planned capabilities from the current configuration surface.
+The identity foundation preserves that baseline by separating metadata scanning, delegated-user DAX, AI inference, ephemeral result values, and optional publication into independent trust planes and identities. The query, AI, result, artifact, and publication adapters remain disabled until their own implementation and validation gates pass; capability diagnostics state that boundary explicitly.
 
 Read [SECURITY.md](SECURITY.md) and the [threat model](docs/security/THREAT_MODEL.md) before enterprise deployment.
 

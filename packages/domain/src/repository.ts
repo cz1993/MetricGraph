@@ -4,6 +4,7 @@ import type {
   KPIConcept,
   KPIContractVersion,
   KPIVariant,
+  IdentityPolicy,
   SandboxMetric,
   ScanJob,
   WorkspaceScope,
@@ -18,6 +19,8 @@ export interface RegistryRepository {
   ): Promise<void>;
   getScope(id: string): Promise<{ scope: WorkspaceScope; entries: WorkspaceScopeEntry[] } | null>;
   listScopes(): Promise<WorkspaceScope[]>;
+  saveIdentityPolicies(policies: IdentityPolicy[]): Promise<void>;
+  listIdentityPolicies(tenantId: string): Promise<IdentityPolicy[]>;
   createScanJob(job: ScanJob, audit: AuditEvent): Promise<void>;
   updateScanJob(job: ScanJob): Promise<void>;
   getScanJob(id: string): Promise<ScanJob | null>;
@@ -38,6 +41,7 @@ export class InMemoryRegistryRepository implements RegistryRepository {
   readonly scopes = new Map<string, WorkspaceScope>();
   readonly scopeEntries = new Map<string, WorkspaceScopeEntry[]>();
   readonly scanJobs = new Map<string, ScanJob>();
+  readonly identityPolicies = new Map<string, IdentityPolicy>();
   readonly concepts = new Map<string, KPIConcept>();
   readonly contractVersions = new Map<string, KPIContractVersion>();
   readonly variants = new Map<string, KPIVariant>();
@@ -72,6 +76,20 @@ export class InMemoryRegistryRepository implements RegistryRepository {
 
   async listScopes(): Promise<WorkspaceScope[]> {
     return structuredClone([...this.scopes.values()]);
+  }
+
+  async saveIdentityPolicies(policies: IdentityPolicy[]): Promise<void> {
+    for (const policy of policies) {
+      this.identityPolicies.set(`${policy.tenantId}:${policy.trustPlane}`, structuredClone(policy));
+    }
+  }
+
+  async listIdentityPolicies(tenantId: string): Promise<IdentityPolicy[]> {
+    return structuredClone(
+      [...this.identityPolicies.values()]
+        .filter((policy) => policy.tenantId === tenantId)
+        .toSorted((left, right) => left.trustPlane.localeCompare(right.trustPlane)),
+    );
   }
 
   async createScanJob(job: ScanJob, audit: AuditEvent): Promise<void> {

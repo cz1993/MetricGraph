@@ -6,6 +6,8 @@ import {
   approvalInputSchema,
   createScopeSchema,
   graphQuerySchema,
+  microsoftCapabilityProbeResponseSchema,
+  microsoftCapabilityProbeSchema,
   promoteCandidateDraftSchema,
   promoteSandboxSchema,
   workspaceNameListSchema,
@@ -46,6 +48,12 @@ function paginated<T>(items: T[], pageInput?: string, pageSizeInput?: string) {
   };
 }
 
+function fastifyJsonSchema(schema: object): Record<string, unknown> {
+  const compatible = { ...schema } as Record<string, unknown>;
+  delete compatible.$schema;
+  return compatible;
+}
+
 export async function createApp(providedState?: ApplicationState) {
   const databasePool =
     !providedState && process.env.METRICGRAPH_DEMO_MODE !== 'true' && process.env.DATABASE_URL
@@ -67,6 +75,7 @@ export async function createApp(providedState?: ApplicationState) {
           'req.headers.cookie',
           '*.accessToken',
           '*.clientSecret',
+          '*.oboClientSecret',
           '*.connectionString',
         ],
         censor: '[REDACTED]',
@@ -939,8 +948,71 @@ export async function createApp(providedState?: ApplicationState) {
   app.get('/api/v1/connections/capabilities', async () => ({
     provider: state.fabric.mode,
     capabilities: state.fabric.capabilities.list(),
+    identityPolicies: state.identityPolicies,
     liveTenantValidated: false,
   }));
+
+  app.post<{ Body: unknown }>(
+    '/api/v1/connections/microsoft/capabilities::probe',
+    {
+      preHandler: requireRole('Administrator'),
+      schema: {
+        tags: ['Connections'],
+        summary: 'Probe Microsoft capabilities within a saved workspace scope',
+        description:
+          'Returns configuration or synthetic capability evidence without broadening scope or performing a production write.',
+        body: {
+          ...fastifyJsonSchema(microsoftCapabilityProbeSchema.toJSONSchema()),
+          required: ['workspaceIds'],
+        },
+        response: {
+          200: fastifyJsonSchema(microsoftCapabilityProbeResponseSchema.toJSONSchema()),
+        },
+      },
+    },
+    async (request, reply) => {
+      const parsed = microsoftCapabilityProbeSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.code(400).send({ error: 'INVALID_INPUT', details: parsed.error.issues });
+      }
+      const activeScopes = await state.repository.listScopes();
+      const scopeRecords = await Promise.all(
+        activeScopes.map(({ id }) => state.repository.getScope(id)),
+      );
+      const allowedWorkspaceIds = new Set(
+        scopeRecords.flatMap(
+          (record) =>
+            record?.entries
+              .filter(({ state }) => state === 'ACTIVE')
+              .map(({ workspaceId }) => workspaceId) ?? [],
+        ),
+      );
+      const unknownWorkspaceIds = parsed.data.workspaceIds.filter(
+        (workspaceId) => !allowedWorkspaceIds.has(workspaceId),
+      );
+      if (unknownWorkspaceIds.length > 0) {
+        return reply.code(403).send({
+          error: 'TARGET_OUTSIDE_SAVED_SCOPE',
+          message: 'Capability probes are limited to workspaces in an active saved scope.',
+          rejectedTargetCount: unknownWorkspaceIds.length,
+        });
+      }
+      const capabilities = state.fabric.capabilities
+        .list()
+        .filter(({ state }) => parsed.data.includePreview || state !== 'AVAILABLE_PREVIEW');
+      return {
+        providerProfile: state.fabric.mode === 'fabric' ? 'FABRIC_ENTERPRISE' : 'SYNTHETIC_LOCAL',
+        liveTenantValidated: false,
+        target: {
+          workspaceIds: parsed.data.workspaceIds,
+          semanticModelIds: parsed.data.semanticModelIds,
+        },
+        capabilities,
+        identityPolicies: state.identityPolicies,
+        evidenceBoundary: 'SYNTHETIC_OR_CONFIGURATION_ONLY',
+      };
+    },
+  );
 
   app.post<{ Body: unknown }>(
     '/api/v1/connections/fabric/resolve',

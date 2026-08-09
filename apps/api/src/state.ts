@@ -9,6 +9,7 @@ import type {
   ScanJob,
   WorkspaceScope,
   WorkspaceScopeEntry,
+  IdentityPolicy,
 } from '@metricgraph/contracts';
 import {
   InMemoryRegistryRepository,
@@ -17,6 +18,7 @@ import {
 } from '@metricgraph/domain';
 import { createFabricProviderSet, type FabricProviderSet } from '@metricgraph/fabric-connector';
 import { reconcileMeasures } from '@metricgraph/reconciliation';
+import { defaultIdentityPolicies } from '@metricgraph/microsoft-identity';
 import { syntheticEstate, type SyntheticEstate } from '@metricgraph/test-fixtures';
 import type { PostgresRuntimeRepository } from './runtime-repository.js';
 
@@ -111,6 +113,7 @@ export class ApplicationState {
   readonly estate: SyntheticEstate;
   readonly classifications: ClassificationResult[];
   readonly reconciliationCases: ReconciliationCase[];
+  readonly identityPolicies: IdentityPolicy[];
   private scanPolls = new Map<string, number>();
   private readonly reviewWorkflowDecisions = new Map<string, ReviewWorkflowDecision>();
 
@@ -151,9 +154,13 @@ export class ApplicationState {
     this.classifications = workflowMode === 'inline-demo' ? classifications() : [];
     this.reconciliationCases =
       workflowMode === 'inline-demo' ? reconcileMeasures(syntheticEstate.observedMeasures) : [];
+    this.identityPolicies = defaultIdentityPolicies(
+      process.env.AZURE_TENANT_ID ?? 'synthetic-tenant',
+    );
   }
 
   async seed(): Promise<void> {
+    await this.repository.saveIdentityPolicies(this.identityPolicies);
     if (this.workflowMode === 'worker') return;
     const selected = syntheticEstate.workspaces.slice(0, 3);
     const scope: WorkspaceScope = {

@@ -3,6 +3,34 @@ import { z } from 'zod';
 export const identifierSchema = z.string().min(1).max(200);
 export const isoDateTimeSchema = z.string().datetime({ offset: true });
 
+export const trustPlaneSchema = z.enum([
+  'CONTROL_METADATA',
+  'SEMANTIC_QUERY',
+  'AGENT_ARTIFACT',
+  'PUBLICATION',
+]);
+
+export const identityClassSchema = z.enum([
+  'INTERACTIVE_USER',
+  'SCANNER_WORKLOAD',
+  'PRIVILEGED_METADATA',
+  'AI_WORKLOAD',
+  'PUBLISHER_WORKLOAD',
+]);
+
+export const capabilityStateSchema = z.enum([
+  'AVAILABLE',
+  'AVAILABLE_PREVIEW',
+  'AVAILABLE_WITH_USER_CONSENT',
+  'ADDITIONAL_PERMISSION_REQUIRED',
+  'TENANT_SETTING_REQUIRED',
+  'CAPACITY_REQUIRED',
+  'UNSUPPORTED_MODEL',
+  'UNAVAILABLE',
+  'DEGRADED',
+  'STALE_COMPATIBILITY_TEST',
+]);
+
 export const workspaceNameListSchema = z.object({
   names: z.array(z.string().trim().min(1).max(256)).min(1).max(1000),
 });
@@ -36,10 +64,70 @@ export const scopePreflightSchema = z.object({
     z.object({
       capability: z.string(),
       provider: z.string(),
-      state: z.enum(['AVAILABLE', 'UNAVAILABLE', 'ADDITIONAL_PERMISSION_REQUIRED', 'DEGRADED']),
+      state: capabilityStateSchema,
       limitation: z.string().nullable(),
     }),
   ),
+});
+
+export const microsoftCapabilityProbeSchema = z.object({
+  workspaceIds: z.array(z.string().uuid()).min(1).max(100),
+  semanticModelIds: z.array(identifierSchema).max(100).default([]),
+  includePreview: z.boolean().default(false),
+});
+
+export const capabilityRecordSchema = z.object({
+  id: identifierSchema,
+  capability: identifierSchema,
+  provider: identifierSchema,
+  state: capabilityStateSchema,
+  trustPlane: trustPlaneSchema,
+  identityClass: identityClassSchema,
+  scopeLevel: z.enum(['TENANT', 'WORKSPACE', 'SEMANTIC_MODEL']),
+  featureFlag: identifierSchema,
+  apiVersion: identifierSchema,
+  supportedFormats: z.array(z.string()),
+  requiredTenantSetting: z.string().nullable(),
+  requiredPermission: z.string().nullable(),
+  fallbackChain: z.array(z.string()),
+  lastCheckedAt: isoDateTimeSchema,
+  limitation: z.string().nullable(),
+  createdAt: isoDateTimeSchema,
+  updatedAt: isoDateTimeSchema,
+});
+
+export const identityPolicySchema = z.object({
+  id: identifierSchema,
+  tenantId: identifierSchema,
+  trustPlane: trustPlaneSchema,
+  allowedIdentityClasses: z.array(identityClassSchema).min(1),
+  downstreamAudience: z.string().nullable(),
+  downstreamScopes: z.array(z.string()),
+  interactiveUserRequired: z.boolean(),
+  rlsPolicy: z.enum(['PRESERVE_USER_CONTEXT', 'METADATA_ONLY', 'NOT_APPLICABLE']),
+  enabled: z.boolean(),
+  createdAt: isoDateTimeSchema,
+  updatedAt: isoDateTimeSchema,
+});
+
+export const microsoftCapabilityProbeResponseSchema = z.object({
+  providerProfile: z.enum(['FABRIC_ENTERPRISE', 'SYNTHETIC_LOCAL']),
+  liveTenantValidated: z.boolean(),
+  target: z.object({
+    workspaceIds: z.array(z.string().uuid()),
+    semanticModelIds: z.array(identifierSchema),
+  }),
+  capabilities: z.array(capabilityRecordSchema),
+  identityPolicies: z.array(identityPolicySchema),
+  evidenceBoundary: z.literal('SYNTHETIC_OR_CONFIGURATION_ONLY'),
+});
+
+export const authorizedResourceBindingSchema = z.object({
+  tenantId: identifierSchema,
+  workspaceId: identifierSchema,
+  semanticModelId: identifierSchema.nullable(),
+  trustPlane: trustPlaneSchema,
+  identityClass: identityClassSchema,
 });
 
 export const createScopeSchema = z.object({
@@ -87,6 +175,8 @@ export const promoteCandidateDraftSchema = z.object({
 export type WorkspaceNameListInput = z.infer<typeof workspaceNameListSchema>;
 export type ResolvedWorkspace = z.infer<typeof resolvedWorkspaceSchema>;
 export type ScopePreflight = z.infer<typeof scopePreflightSchema>;
+export type MicrosoftCapabilityProbeInput = z.input<typeof microsoftCapabilityProbeSchema>;
+export type AuthorizedResourceBindingInput = z.input<typeof authorizedResourceBindingSchema>;
 export type CreateScopeInput = z.input<typeof createScopeSchema>;
 export type StartScanInput = z.input<typeof startScanSchema>;
 export type GraphQueryInput = z.input<typeof graphQuerySchema>;
