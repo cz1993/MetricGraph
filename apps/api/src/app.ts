@@ -1,3 +1,5 @@
+import { pilotConcept, demoEvidence } from '@metricgraph/test-fixtures';
+import { catalogRecord, demoAccess } from './kpi-evidence.js';
 import cors from '@fastify/cors';
 import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
@@ -6,17 +8,22 @@ import {
   approvalInputSchema,
   createScopeSchema,
   graphQuerySchema,
+  kpiContextSchema,
+  identifierSchema,
   microsoftCapabilityProbeResponseSchema,
   microsoftCapabilityProbeSchema,
   promoteCandidateDraftSchema,
   promoteSandboxSchema,
   workspaceNameListSchema,
 } from '@metricgraph/contracts';
-import { boundedNeighborhood, shortestExplanationPath } from '@metricgraph/graph';
+import {
+  boundedNeighborhood,
+  shortestExplanationPath,
+  projectRegistryGraph,
+} from '@metricgraph/graph';
 import {
   PostgresRegistryRepository,
   promoteSandboxToDraft,
-  resolveKpiForContext,
   sandboxState,
 } from '@metricgraph/domain';
 import { isTrivialExpression } from '@metricgraph/reconciliation';
@@ -29,9 +36,18 @@ import { ApplicationState } from './state.js';
 import { PostgresRuntimeRepository } from './runtime-repository.js';
 
 const lensEdges: Record<string, string[]> = {
-  BUSINESS: ['HAS_VERSION', 'VARIANT_OF', 'PROJECTS', 'SCOPED_TO', 'OWNED_BY'],
+  BUSINESS: ['IMPLEMENTS', 'HAS_VERSION', 'VARIANT_OF', 'PROJECTS', 'SCOPED_TO', 'OWNED_BY'],
   DEPENDENCIES: ['IMPLEMENTS', 'DEPENDS_ON', 'CONFLICTS_WITH'],
-  USAGE_IMPACT: ['IMPLEMENTS', 'DISPLAYS', 'CONSUMED_BY', 'CONFLICTS_WITH'],
+  USAGE_IMPACT: [
+    'DEFINED_IN',
+    'BINDS_TO',
+    'SIMILAR_TO',
+    'DEPENDS_ON',
+    'IMPLEMENTS',
+    'DISPLAYS',
+    'CONSUMED_BY',
+    'CONFLICTS_WITH',
+  ],
   RECONCILIATION: ['IMPLEMENTS', 'SIMILAR_TO', 'CONFLICTS_WITH'],
   SANDBOX: ['DERIVED_FROM', 'PROMOTED_TO', 'SCOPED_TO'],
 };
@@ -134,8 +150,8 @@ export async function createApp(providedState?: ApplicationState) {
 
   app.get('/api/v1/session', async (request) => ({ actor: request.actor }));
 
-  app.get('/api/v1/overview', async () => {
-    if (state.runtime) return state.runtime.overview();
+  app.get('/api/v1/overview', async (request) => {
+    if (state.runtime) return state.runtime.overview(request.actor);
     const gaps = state.estate.coverageObservations.filter(
       ({ visualUsage }) => visualUsage !== 'COMPLETE',
     );
@@ -159,7 +175,7 @@ export async function createApp(providedState?: ApplicationState) {
         dimensions: state.estate.observedDimensions.length,
         orphanedReports: state.estate.reports.filter(({ semanticModelId }) => !semanticModelId)
           .length,
-        kpis: state.estate.kpiConcepts.length,
+        kpis: state.estate.kpiConcepts.length + 1,
       },
       attention: {
         pendingReviews:
@@ -199,68 +215,52 @@ export async function createApp(providedState?: ApplicationState) {
     };
   });
 
-  app.get('/api/v1/kpis', async () => ({
-    items: state.runtime ? await state.runtime.listKpis() : state.estate.kpiConcepts,
+  app.get<{ Querystring: { scopeId?: string } }>('/api/v1/kpis', async (request) => ({
+    items: state.runtime
+      ? await state.runtime.listKpis(request.actor, request.query.scopeId)
+      : demoAccess(request.actor, request.query.scopeId)
+        ? [...state.estate.kpiConcepts, pilotConcept]
+        : [],
   }));
 
-  app.get<{ Params: { id: string } }>('/api/v1/kpis/:id', async (request, reply) => {
-    if (state.runtime) {
-      const record = await state.runtime.kpiRecord(request.params.id);
+  app.get<{ Params: { id: string }; Querystring: Record<string, string | undefined> }>(
+    '/api/v1/kpis/:id',
+    {
+      schema: {
+        description:
+          'Resolve an authorized KPI. Set effectiveDate and, where applicable, semanticModelId, region, period and regionRole.',
+        querystring: {
+          type: 'object',
+          properties: Object.fromEntries(
+            ['scopeId', 'semanticModelId', 'effectiveDate', 'region', 'period', 'regionRole'].map(
+              (name) => [name, { type: 'string', minLength: 1, maxLength: 200 }],
+            ),
+          ),
+        },
+      },
+    },
+    async (request, reply) => {
+      const query = kpiContextSchema
+        .extend({ semanticModelId: identifierSchema.optional() })
+        .safeParse({
+          ...request.query,
+          ...(request.query.region ? { businessContext: { region: request.query.region } } : {}),
+        });
+      if (!query.success)
+        return reply.code(400).send({ error: 'INVALID_INPUT', details: query.error.issues });
+      const record = await catalogRecord(state, request.actor, request.params.id, query.data);
       if (!record) return reply.code(404).send({ error: 'NOT_FOUND', message: 'KPI not found.' });
       return record;
-    }
-    const concept = state.estate.kpiConcepts.find(({ id }) => id === request.params.id);
-    if (!concept) return reply.code(404).send({ error: 'NOT_FOUND', message: 'KPI not found.' });
-    const versions = state.estate.contractVersions.filter(
-      ({ kpiConceptId }) => kpiConceptId === concept.id,
-    );
-    const variants = state.estate.variants.filter(
-      ({ kpiConceptId }) => kpiConceptId === concept.id,
-    );
-    const projections = state.estate.projections.filter(
-      ({ kpiConceptId }) => kpiConceptId === concept.id,
-    );
-    const contextSlices = state.estate.contextSlices.filter(
-      ({ kpiConceptId }) => kpiConceptId === concept.id,
-    );
-    const implementationBindings = state.estate.implementationBindings.filter(
-      ({ contractVersionId }) => versions.some(({ id }) => id === contractVersionId),
-    );
-    const relatedMeasures = state.estate.observedMeasures.filter(({ name }) =>
-      concept.aliases
-        .concat(concept.name)
-        .some((alias) => name.toLowerCase().includes(alias.toLowerCase())),
-    );
-    let activeResolution: unknown = null;
-    if (versions.length > 0) {
-      try {
-        activeResolution = resolveKpiForContext({
-          versions,
-          variants,
-          date: '2026-08-04',
-          context: {},
-        });
-      } catch (error) {
-        activeResolution = { error: error instanceof Error ? error.message : 'Resolution failed.' };
-      }
-    }
-    return {
-      concept,
-      versions,
-      variants,
-      projections,
-      contextSlices,
-      implementationBindings,
-      relatedMeasures,
-      activeResolution,
-    };
-  });
+    },
+  );
 
   app.get<{ Querystring: Record<string, string | undefined> }>(
     '/api/v1/measures',
     async (request) => {
       if (state.runtime) {
         return state.runtime.listMeasures({
+          actor: request.actor,
+          ...(request.query.scopeId ? { scopeId: request.query.scopeId } : {}),
           page: Number(request.query.page ?? 1),
           pageSize: Number(request.query.pageSize ?? 25),
           ...(request.query.q ? { q: request.query.q } : {}),
@@ -268,6 +268,8 @@ export async function createApp(providedState?: ApplicationState) {
           ...(request.query.modelId ? { modelId: request.query.modelId } : {}),
         });
       }
+      if (!demoAccess(request.actor, request.query.scopeId))
+        return paginated([], request.query.page, request.query.pageSize);
       const normalizedQuery = request.query.q?.trim().toLocaleLowerCase() ?? '';
       const classificationFilter = request.query.classification?.trim();
       const classificationByMeasureId = new Map(
@@ -331,6 +333,8 @@ export async function createApp(providedState?: ApplicationState) {
         : undefined;
       if (state.runtime) {
         return state.runtime.listReviewCases({
+          actor: request.actor,
+          ...(request.query.scopeId ? { scopeId: request.query.scopeId } : {}),
           page: Number(request.query.page ?? 1),
           pageSize: Number(request.query.pageSize ?? 25),
           ...(triage ? { triage } : {}),
@@ -581,9 +585,9 @@ export async function createApp(providedState?: ApplicationState) {
               `${measure?.name ?? binding.measureId} is bound to governed KPI ${concept?.name ?? contract?.kpiConceptId ?? 'unknown KPI'}.`,
               `KPI approval, implementation conformance (${binding.conformance}), validation (${binding.validationState}), and Power BI endorsement remain separate trust dimensions.`,
             ],
-            decision: 'APPROVED',
-            decidedBy: concept?.ownerId || concept?.stewardId || null,
-            decidedAt: binding.updatedAt,
+            decision: 'BOUND',
+            decidedBy: null,
+            decidedAt: null,
             createdAt: binding.createdAt,
             updatedAt: binding.updatedAt,
             left: measure,
@@ -702,6 +706,8 @@ export async function createApp(providedState?: ApplicationState) {
     '/api/v1/review-cases/:id/decision',
     { preHandler: requireRole('Steward', 'BusinessOwner', 'TechnicalReviewer', 'Administrator') },
     async (request, reply) => {
+      if (state.runtime && !(await state.runtime.canReview(request.actor, request.params.id)))
+        return reply.code(404).send({ error: 'NOT_FOUND', message: 'Review case not found.' });
       const parsed = approvalInputSchema.safeParse(request.body);
       if (!parsed.success)
         return reply.code(400).send({ error: 'INVALID_INPUT', details: parsed.error.issues });
@@ -792,6 +798,8 @@ export async function createApp(providedState?: ApplicationState) {
     '/api/v1/review-cases/:id/promote-draft',
     { preHandler: requireRole('Steward', 'BusinessOwner', 'Administrator') },
     async (request, reply) => {
+      if (state.runtime && !(await state.runtime.canReview(request.actor, request.params.id)))
+        return reply.code(404).send({ error: 'NOT_FOUND', message: 'Review case not found.' });
       const parsed = promoteCandidateDraftSchema.safeParse(request.body);
       if (!parsed.success)
         return reply.code(400).send({ error: 'INVALID_INPUT', details: parsed.error.issues });
@@ -890,8 +898,8 @@ export async function createApp(providedState?: ApplicationState) {
     );
   }
 
-  app.get('/api/v1/governance-health', async () => {
-    if (state.runtime) return state.runtime.governance();
+  app.get('/api/v1/governance-health', async (request) => {
+    if (state.runtime) return state.runtime.governance(request.actor);
     const activeSandbox = await state.repository.listSandboxMetrics();
     const score = (numerator: number, denominator: number) =>
       denominator > 0 ? Math.round((numerator / denominator) * 100) : 0;
@@ -920,10 +928,13 @@ export async function createApp(providedState?: ApplicationState) {
       ),
       item(
         'mappingCoverage',
-        'Approved mapping coverage',
+        'Passed exact binding coverage',
         new Set(
           state.estate.implementationBindings
-            .filter(({ validationState }) => ['PASSED', 'WARNING'].includes(validationState))
+            .filter(
+              ({ validationState, conformance }) =>
+                validationState === 'PASSED' && conformance === 'EXACT',
+            )
             .map(({ measureId }) => measureId),
         ).size,
         measures.length,
@@ -968,7 +979,7 @@ export async function createApp(providedState?: ApplicationState) {
           required: ['workspaceIds'],
         },
         response: {
-          200: fastifyJsonSchema(microsoftCapabilityProbeResponseSchema.toJSONSchema()),
+          200: microsoftCapabilityProbeResponseSchema.toJSONSchema({ target: 'openapi-3.0' }),
         },
       },
     },
@@ -1112,6 +1123,9 @@ export async function createApp(providedState?: ApplicationState) {
         return reply.code(400).send({ error: 'INVALID_INPUT', details: parsed.error.issues });
       if (state.runtime) {
         const view = await state.runtime.graph({
+          actor: request.actor,
+          ...(request.query.scopeId ? { scopeId: request.query.scopeId } : {}),
+          ...(parsed.data.effectiveDate ? { effectiveDate: parsed.data.effectiveDate } : {}),
           focusNodeId: parsed.data.focusNodeId,
           lens: parsed.data.lens,
           depth: parsed.data.depth,
@@ -1122,7 +1136,45 @@ export async function createApp(providedState?: ApplicationState) {
           return reply.code(404).send({ error: 'NOT_FOUND', message: 'Graph node not found.' });
         return view;
       }
+      if (!demoAccess(request.actor, request.query.scopeId))
+        return reply.code(404).send({ error: 'NOT_FOUND', message: 'Graph node not found.' });
       const edgeTypes = lensEdges[parsed.data.lens];
+      if (
+        [
+          pilotConcept.id,
+          'gross-2026',
+          'projection:KPIConcept:kpi-gross-sales',
+          'projection:KPIContractVersion:gross-2026',
+        ].includes(parsed.data.focusNodeId)
+      ) {
+        const data = demoEvidence('model-finance')!;
+        const projected = projectRegistryGraph(
+          {
+            ...data.registry,
+            semanticModels: [data.model],
+            workspaces: state.estate.workspaces,
+            observedMeasures: data.measures,
+            observedDimensions: data.dimensions,
+            reports: data.reports,
+            usageObservations: data.usage.filter((u) =>
+              data.reports.some((r) => r.id === u.reportId),
+            ),
+            reconciliationCases: [],
+            sandboxMetrics: [],
+          },
+          1,
+        );
+        const focus = projected.nodes.find(
+          (n) => n.sourceRecordId === parsed.data.focusNodeId || n.id === parsed.data.focusNodeId,
+        )!;
+        return boundedNeighborhood(projected, focus.id, {
+          depth: parsed.data.depth,
+          direction: parsed.data.direction,
+          limit: parsed.data.limit,
+          ...(parsed.data.effectiveDate ? { effectiveDate: parsed.data.effectiveDate } : {}),
+          ...(edgeTypes ? { edgeTypes } : {}),
+        });
+      }
       const resolvedFocusId =
         state.estate.graphNodes.find(
           ({ id, sourceRecordId }) =>
@@ -1174,6 +1226,9 @@ export async function createApp(providedState?: ApplicationState) {
             state: 'PARTIAL',
             freshness: state.estate.observedAt,
             limitations: [
+              ...(parsed.data.effectiveDate
+                ? ['Historical graph evidence is unavailable. Showing the observed snapshot only.']
+                : []),
               `Interactive preview capped at ${selected.length} representative nodes from ${state.estate.graphNodes.length.toLocaleString('en-US')} fixture nodes.`,
               'Synthetic enterprise stress view: report visual evidence remains intentionally incomplete for low-health review.',
             ],
@@ -1191,6 +1246,8 @@ export async function createApp(providedState?: ApplicationState) {
           ],
         };
       }
+      if (!state.estate.graphNodes.some((n) => n.id === resolvedFocusId))
+        return reply.code(404).send({ error: 'NOT_FOUND', message: 'Graph node not found.' });
       const view = boundedNeighborhood(
         { nodes: state.estate.graphNodes, edges: state.estate.graphEdges },
         resolvedFocusId,
@@ -1198,15 +1255,17 @@ export async function createApp(providedState?: ApplicationState) {
           depth: parsed.data.depth,
           direction: parsed.data.direction,
           limit: parsed.data.limit,
+          ...(parsed.data.effectiveDate ? { effectiveDate: parsed.data.effectiveDate } : {}),
           ...(edgeTypes ? { edgeTypes } : {}),
         },
       );
       const firstReport = view.nodes.find(({ kind }) => kind === 'Report');
       if (firstReport) {
         const path = shortestExplanationPath(
-          { nodes: state.estate.graphNodes, edges: state.estate.graphEdges },
+          view,
           resolvedFocusId,
           firstReport.id,
+          parsed.data.direction,
         );
         if (path) view.explanationPaths.push(path);
       }
@@ -1217,7 +1276,12 @@ export async function createApp(providedState?: ApplicationState) {
   app.get<{ Querystring: Record<string, string | undefined> }>(
     '/api/v1/matrix',
     async (request) => {
-      if (state.runtime) return state.runtime.matrix(Number(request.query.limit ?? 250));
+      if (state.runtime)
+        return state.runtime.matrix(
+          request.actor,
+          Number(request.query.limit ?? 250),
+          request.query.scopeId,
+        );
       const limit = Math.min(1_000, Math.max(1, Number(request.query.limit ?? 250)));
       const dimensionById = new Map(
         state.estate.observedDimensions.map((dimension) => [dimension.id, dimension]),
@@ -1287,12 +1351,18 @@ export async function createApp(providedState?: ApplicationState) {
     '/api/v1/search',
     async (request) => {
       const query = request.query.q ?? '';
-      if (state.runtime) return state.runtime.search(query, Number(request.query.limit ?? 20));
+      if (state.runtime)
+        return state.runtime.search(
+          request.actor,
+          query,
+          Number(request.query.limit ?? 20),
+          request.query.scopeId,
+        );
       const normalized = query.trim().toLocaleLowerCase();
       return {
         items: normalized
           ? [
-              ...state.estate.kpiConcepts.map((searchItem) => ({
+              ...[...state.estate.kpiConcepts, pilotConcept].map((searchItem) => ({
                 id: searchItem.id,
                 label: searchItem.name,
                 kind: 'KPI',

@@ -264,6 +264,10 @@ export async function staticDemoApi<T>(path: string, init?: RequestInit): Promis
     const data = await loadFile<{ items: MeasureView[] }>('measures.json');
     return staticDaxPreview(body<DaxPreviewRequest>(init), data.items) as T;
   }
+  if (url.pathname.startsWith('/api/v1/agent/report/'))
+    throw new Error(
+      'Governed report preview and PBIR export require the connected MetricGraph API.',
+    );
 
   if (url.pathname === '/api/v1/review-cases') {
     const data = await loadFile<{ items: ReviewCaseView[] }>('reviews.json');

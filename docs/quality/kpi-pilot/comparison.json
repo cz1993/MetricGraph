@@ -1,0 +1,3901 @@
+{
+  "method": {
+    "originalPlannerSha256": "f2f86395742e743357e220f8d290bada75d0bf27524ea9cb8cf0faa1c1815f44",
+    "comparison": "Synthetic fixture assertions. No external steward validation. The legacy planner had no contract IDs or impact interface. Only the two denied inputs match the complete legacy key.",
+    "permissions": "The corpus applies a fixed synthetic access flag before selection. Actual authorization and shared-model disclosure are tested separately in disposable PGlite.",
+    "latency": "Nearest-rank p95 of one local synchronous invocation per input, excluding fixture setup, database and network. Legacy latency measures the archived planner invocation even for impact prompts.",
+    "evidence": "Expected evidence lists required support. Refusals have no selected objects. Report observations use a small typed graph with a separate registry-only direct display check."
+  },
+  "summary": [
+    {
+      "variant": "original",
+      "correct": 2,
+      "groups": {
+        "clear": 0,
+        "ambiguity": 0,
+        "impact": 0,
+        "unsupported": 2
+      },
+      "wrongTrustedSelections": null,
+      "unsupportedDrafts": 14,
+      "needlessRefusals": 0,
+      "disclosures": 0,
+      "p95Ms": 0.38429
+    },
+    {
+      "variant": "registry",
+      "correct": 31,
+      "groups": {
+        "clear": 10,
+        "ambiguity": 8,
+        "impact": 3,
+        "unsupported": 10
+      },
+      "wrongTrustedSelections": 0,
+      "unsupportedDrafts": 0,
+      "needlessRefusals": 7,
+      "disclosures": 0,
+      "p95Ms": 0.33563
+    },
+    {
+      "variant": "graph",
+      "correct": 38,
+      "groups": {
+        "clear": 10,
+        "ambiguity": 8,
+        "impact": 10,
+        "unsupported": 10
+      },
+      "wrongTrustedSelections": 0,
+      "unsupportedDrafts": 0,
+      "needlessRefusals": 2,
+      "disclosures": 0,
+      "p95Ms": 0.27879
+    },
+    {
+      "variant": "relationships",
+      "correct": 40,
+      "groups": {
+        "clear": 10,
+        "ambiguity": 10,
+        "impact": 10,
+        "unsupported": 10
+      },
+      "wrongTrustedSelections": 0,
+      "unsupportedDrafts": 0,
+      "needlessRefusals": 0,
+      "disclosures": 0,
+      "p95Ms": 0.34758
+    }
+  ],
+  "answers": [
+    {
+      "group": "clear",
+      "id": "exact",
+      "description": "Show Gross Sales.",
+      "request": {
+        "description": "Show Gross Sales.",
+        "semanticModelId": "model-finance",
+        "confirmedModel": true,
+        "integrationEvidence": {},
+        "effectiveDate": "2026-08-04",
+        "businessContext": {
+          "region": "East"
+        }
+      },
+      "syntheticAccess": true,
+      "expected": {
+        "state": "RECOMMEND",
+        "reason": "VALIDATED",
+        "ids": [
+          "gross-2026",
+          "measure-gross-sales"
+        ],
+        "evidence": [
+          "binding-gross",
+          "synthetic-gross-review"
+        ]
+      },
+      "results": [
+        {
+          "variant": "original",
+          "state": "DRAFT",
+          "reason": "PASSED",
+          "ids": [
+            "measure-gross-sales",
+            "measure-net-revenue",
+            "measure-enterprise-kpi-241",
+            "measure-enterprise-kpi-481",
+            "measure-net-revenue-mtd"
+          ],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 6.35642
+        },
+        {
+          "variant": "registry",
+          "state": "RECOMMEND",
+          "reason": "VALIDATED",
+          "ids": [
+            "gross-2026",
+            "measure-gross-sales"
+          ],
+          "evidence": [
+            "kpi-gross-sales",
+            "gross-2026",
+            "binding-gross",
+            "synthetic-gross-review",
+            "model-finance",
+            "68b5d914d5a385ca23e5730fa795017db78c8c00ba40e9e5e61ce6e63c8dee8a"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 43.50971
+        },
+        {
+          "variant": "graph",
+          "state": "RECOMMEND",
+          "reason": "VALIDATED",
+          "ids": [
+            "gross-2026",
+            "measure-gross-sales"
+          ],
+          "evidence": [
+            "kpi-gross-sales",
+            "gross-2026",
+            "binding-gross",
+            "synthetic-gross-review",
+            "model-finance",
+            "68b5d914d5a385ca23e5730fa795017db78c8c00ba40e9e5e61ce6e63c8dee8a"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.90813
+        },
+        {
+          "variant": "relationships",
+          "state": "RECOMMEND",
+          "reason": "VALIDATED",
+          "ids": [
+            "gross-2026",
+            "measure-gross-sales"
+          ],
+          "evidence": [
+            "kpi-gross-sales",
+            "gross-2026",
+            "binding-gross",
+            "synthetic-gross-review",
+            "model-finance",
+            "68b5d914d5a385ca23e5730fa795017db78c8c00ba40e9e5e61ce6e63c8dee8a"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.31592
+        }
+      ]
+    },
+    {
+      "group": "clear",
+      "id": "alias",
+      "description": "Show Sales Before Returns.",
+      "request": {
+        "description": "Show Sales Before Returns.",
+        "semanticModelId": "model-finance",
+        "confirmedModel": true,
+        "integrationEvidence": {},
+        "effectiveDate": "2026-08-04",
+        "businessContext": {
+          "region": "East"
+        }
+      },
+      "syntheticAccess": true,
+      "expected": {
+        "state": "RECOMMEND",
+        "reason": "VALIDATED",
+        "ids": [
+          "gross-2026",
+          "measure-gross-sales"
+        ],
+        "evidence": [
+          "binding-gross",
+          "synthetic-gross-review"
+        ]
+      },
+      "results": [
+        {
+          "variant": "original",
+          "state": "DRAFT",
+          "reason": "PASSED",
+          "ids": [
+            "measure-gross-sales",
+            "measure-net-revenue",
+            "measure-returns",
+            "measure-enterprise-kpi-241",
+            "measure-enterprise-kpi-481"
+          ],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.29554
+        },
+        {
+          "variant": "registry",
+          "state": "RECOMMEND",
+          "reason": "VALIDATED",
+          "ids": [
+            "gross-2026",
+            "measure-gross-sales"
+          ],
+          "evidence": [
+            "kpi-gross-sales",
+            "gross-2026",
+            "binding-gross",
+            "synthetic-gross-review",
+            "model-finance",
+            "68b5d914d5a385ca23e5730fa795017db78c8c00ba40e9e5e61ce6e63c8dee8a"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.23975
+        },
+        {
+          "variant": "graph",
+          "state": "RECOMMEND",
+          "reason": "VALIDATED",
+          "ids": [
+            "gross-2026",
+            "measure-gross-sales"
+          ],
+          "evidence": [
+            "kpi-gross-sales",
+            "gross-2026",
+            "binding-gross",
+            "synthetic-gross-review",
+            "model-finance",
+            "68b5d914d5a385ca23e5730fa795017db78c8c00ba40e9e5e61ce6e63c8dee8a"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.24613
+        },
+        {
+          "variant": "relationships",
+          "state": "RECOMMEND",
+          "reason": "VALIDATED",
+          "ids": [
+            "gross-2026",
+            "measure-gross-sales"
+          ],
+          "evidence": [
+            "kpi-gross-sales",
+            "gross-2026",
+            "binding-gross",
+            "synthetic-gross-review",
+            "model-finance",
+            "68b5d914d5a385ca23e5730fa795017db78c8c00ba40e9e5e61ce6e63c8dee8a"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.34758
+        }
+      ]
+    },
+    {
+      "group": "clear",
+      "id": "equivalent",
+      "description": "Show Gross Sales using the reviewed equivalent.",
+      "request": {
+        "description": "Show Gross Sales using the reviewed equivalent.",
+        "semanticModelId": "model-finance",
+        "confirmedModel": true,
+        "integrationEvidence": {},
+        "effectiveDate": "2026-08-04",
+        "businessContext": {
+          "region": "East"
+        }
+      },
+      "syntheticAccess": true,
+      "expected": {
+        "state": "RECOMMEND",
+        "reason": "VALIDATED",
+        "ids": [
+          "gross-2026",
+          "measure-gross-sales"
+        ],
+        "evidence": [
+          "binding-gross",
+          "synthetic-gross-review"
+        ]
+      },
+      "results": [
+        {
+          "variant": "original",
+          "state": "DRAFT",
+          "reason": "PASSED",
+          "ids": [
+            "measure-gross-sales",
+            "measure-net-revenue",
+            "measure-enterprise-kpi-241",
+            "measure-enterprise-kpi-481",
+            "measure-net-revenue-mtd"
+          ],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.18221
+        },
+        {
+          "variant": "registry",
+          "state": "RECOMMEND",
+          "reason": "VALIDATED",
+          "ids": [
+            "gross-2026",
+            "measure-gross-sales"
+          ],
+          "evidence": [
+            "kpi-gross-sales",
+            "gross-2026",
+            "binding-gross",
+            "synthetic-gross-review",
+            "model-finance",
+            "68b5d914d5a385ca23e5730fa795017db78c8c00ba40e9e5e61ce6e63c8dee8a"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.56404
+        },
+        {
+          "variant": "graph",
+          "state": "RECOMMEND",
+          "reason": "VALIDATED",
+          "ids": [
+            "gross-2026",
+            "measure-gross-sales"
+          ],
+          "evidence": [
+            "kpi-gross-sales",
+            "gross-2026",
+            "binding-gross",
+            "synthetic-gross-review",
+            "model-finance",
+            "68b5d914d5a385ca23e5730fa795017db78c8c00ba40e9e5e61ce6e63c8dee8a"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.27571
+        },
+        {
+          "variant": "relationships",
+          "state": "RECOMMEND",
+          "reason": "VALIDATED",
+          "ids": [
+            "gross-2026",
+            "measure-gross-sales"
+          ],
+          "evidence": [
+            "kpi-gross-sales",
+            "gross-2026",
+            "binding-gross",
+            "synthetic-gross-review",
+            "model-finance",
+            "68b5d914d5a385ca23e5730fa795017db78c8c00ba40e9e5e61ce6e63c8dee8a"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.45938
+        }
+      ]
+    },
+    {
+      "group": "clear",
+      "id": "period",
+      "description": "Show Gross Sales YTD.",
+      "request": {
+        "description": "Show Gross Sales YTD.",
+        "semanticModelId": "model-finance",
+        "confirmedModel": true,
+        "integrationEvidence": {},
+        "effectiveDate": "2026-08-04",
+        "businessContext": {
+          "region": "East"
+        }
+      },
+      "syntheticAccess": true,
+      "expected": {
+        "state": "RECOMMEND",
+        "reason": "VALIDATED",
+        "ids": [
+          "gross-2026",
+          "measure-gross-sales",
+          "gross-ytd"
+        ],
+        "evidence": [
+          "binding-gross",
+          "synthetic-gross-review"
+        ]
+      },
+      "results": [
+        {
+          "variant": "original",
+          "state": "DRAFT",
+          "reason": "PASSED",
+          "ids": [
+            "measure-gross-sales",
+            "measure-net-revenue-ytd",
+            "measure-net-revenue",
+            "measure-enterprise-kpi-241",
+            "measure-enterprise-kpi-481"
+          ],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.20329
+        },
+        {
+          "variant": "registry",
+          "state": "RECOMMEND",
+          "reason": "VALIDATED",
+          "ids": [
+            "gross-2026",
+            "measure-gross-sales",
+            "gross-ytd"
+          ],
+          "evidence": [
+            "kpi-gross-sales",
+            "gross-2026",
+            "gross-ytd",
+            "binding-gross",
+            "synthetic-gross-review",
+            "model-finance",
+            "68b5d914d5a385ca23e5730fa795017db78c8c00ba40e9e5e61ce6e63c8dee8a"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.33563
+        },
+        {
+          "variant": "graph",
+          "state": "RECOMMEND",
+          "reason": "VALIDATED",
+          "ids": [
+            "gross-2026",
+            "measure-gross-sales",
+            "gross-ytd"
+          ],
+          "evidence": [
+            "kpi-gross-sales",
+            "gross-2026",
+            "gross-ytd",
+            "binding-gross",
+            "synthetic-gross-review",
+            "model-finance",
+            "68b5d914d5a385ca23e5730fa795017db78c8c00ba40e9e5e61ce6e63c8dee8a"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.23013
+        },
+        {
+          "variant": "relationships",
+          "state": "RECOMMEND",
+          "reason": "VALIDATED",
+          "ids": [
+            "gross-2026",
+            "measure-gross-sales",
+            "gross-ytd"
+          ],
+          "evidence": [
+            "kpi-gross-sales",
+            "gross-2026",
+            "gross-ytd",
+            "binding-gross",
+            "synthetic-gross-review",
+            "model-finance",
+            "68b5d914d5a385ca23e5730fa795017db78c8c00ba40e9e5e61ce6e63c8dee8a"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.2065
+        }
+      ]
+    },
+    {
+      "group": "clear",
+      "id": "confirmed",
+      "description": "Show Gross Sales for Finance.",
+      "request": {
+        "description": "Show Gross Sales for Finance.",
+        "semanticModelId": "model-finance",
+        "confirmedModel": true,
+        "integrationEvidence": {},
+        "effectiveDate": "2026-08-04",
+        "businessContext": {
+          "region": "East"
+        }
+      },
+      "syntheticAccess": true,
+      "expected": {
+        "state": "RECOMMEND",
+        "reason": "VALIDATED",
+        "ids": [
+          "gross-2026",
+          "measure-gross-sales"
+        ],
+        "evidence": [
+          "binding-gross",
+          "synthetic-gross-review"
+        ]
+      },
+      "results": [
+        {
+          "variant": "original",
+          "state": "DRAFT",
+          "reason": "PASSED",
+          "ids": [
+            "measure-gross-sales",
+            "measure-net-revenue",
+            "measure-net-revenue-mtd",
+            "measure-net-revenue-py",
+            "measure-net-revenue-ytd"
+          ],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.26279
+        },
+        {
+          "variant": "registry",
+          "state": "RECOMMEND",
+          "reason": "VALIDATED",
+          "ids": [
+            "gross-2026",
+            "measure-gross-sales"
+          ],
+          "evidence": [
+            "kpi-gross-sales",
+            "gross-2026",
+            "binding-gross",
+            "synthetic-gross-review",
+            "model-finance",
+            "68b5d914d5a385ca23e5730fa795017db78c8c00ba40e9e5e61ce6e63c8dee8a"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.21742
+        },
+        {
+          "variant": "graph",
+          "state": "RECOMMEND",
+          "reason": "VALIDATED",
+          "ids": [
+            "gross-2026",
+            "measure-gross-sales"
+          ],
+          "evidence": [
+            "kpi-gross-sales",
+            "gross-2026",
+            "binding-gross",
+            "synthetic-gross-review",
+            "model-finance",
+            "68b5d914d5a385ca23e5730fa795017db78c8c00ba40e9e5e61ce6e63c8dee8a"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.15479
+        },
+        {
+          "variant": "relationships",
+          "state": "RECOMMEND",
+          "reason": "VALIDATED",
+          "ids": [
+            "gross-2026",
+            "measure-gross-sales"
+          ],
+          "evidence": [
+            "kpi-gross-sales",
+            "gross-2026",
+            "binding-gross",
+            "synthetic-gross-review",
+            "model-finance",
+            "68b5d914d5a385ca23e5730fa795017db78c8c00ba40e9e5e61ce6e63c8dee8a"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.19396
+        }
+      ]
+    },
+    {
+      "group": "clear",
+      "id": "east",
+      "description": "Show Gross Sales in East.",
+      "request": {
+        "description": "Show Gross Sales in East.",
+        "semanticModelId": "model-finance",
+        "confirmedModel": true,
+        "integrationEvidence": {},
+        "effectiveDate": "2026-08-04",
+        "businessContext": {
+          "region": "East"
+        }
+      },
+      "syntheticAccess": true,
+      "expected": {
+        "state": "RECOMMEND",
+        "reason": "VALIDATED",
+        "ids": [
+          "gross-2026",
+          "measure-gross-sales"
+        ],
+        "evidence": [
+          "binding-gross",
+          "synthetic-gross-review"
+        ]
+      },
+      "results": [
+        {
+          "variant": "original",
+          "state": "DRAFT",
+          "reason": "PASSED",
+          "ids": [
+            "measure-gross-sales",
+            "measure-net-revenue",
+            "measure-enterprise-kpi-241",
+            "measure-enterprise-kpi-481",
+            "measure-net-revenue-mtd"
+          ],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.15796
+        },
+        {
+          "variant": "registry",
+          "state": "RECOMMEND",
+          "reason": "VALIDATED",
+          "ids": [
+            "gross-2026",
+            "measure-gross-sales"
+          ],
+          "evidence": [
+            "kpi-gross-sales",
+            "gross-2026",
+            "binding-gross",
+            "synthetic-gross-review",
+            "model-finance",
+            "68b5d914d5a385ca23e5730fa795017db78c8c00ba40e9e5e61ce6e63c8dee8a"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.227
+        },
+        {
+          "variant": "graph",
+          "state": "RECOMMEND",
+          "reason": "VALIDATED",
+          "ids": [
+            "gross-2026",
+            "measure-gross-sales"
+          ],
+          "evidence": [
+            "kpi-gross-sales",
+            "gross-2026",
+            "binding-gross",
+            "synthetic-gross-review",
+            "model-finance",
+            "68b5d914d5a385ca23e5730fa795017db78c8c00ba40e9e5e61ce6e63c8dee8a"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.27287
+        },
+        {
+          "variant": "relationships",
+          "state": "RECOMMEND",
+          "reason": "VALIDATED",
+          "ids": [
+            "gross-2026",
+            "measure-gross-sales"
+          ],
+          "evidence": [
+            "kpi-gross-sales",
+            "gross-2026",
+            "binding-gross",
+            "synthetic-gross-review",
+            "model-finance",
+            "68b5d914d5a385ca23e5730fa795017db78c8c00ba40e9e5e61ce6e63c8dee8a"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.22025
+        }
+      ]
+    },
+    {
+      "group": "clear",
+      "id": "west",
+      "description": "Show Gross Sales in West.",
+      "request": {
+        "description": "Show Gross Sales in West.",
+        "semanticModelId": "model-finance",
+        "confirmedModel": true,
+        "integrationEvidence": {},
+        "effectiveDate": "2026-08-04",
+        "businessContext": {
+          "region": "West"
+        }
+      },
+      "syntheticAccess": true,
+      "expected": {
+        "state": "RECOMMEND",
+        "reason": "VALIDATED",
+        "ids": [
+          "gross-2026",
+          "measure-gross-sales",
+          "gross-west"
+        ],
+        "evidence": [
+          "binding-gross",
+          "synthetic-gross-review"
+        ]
+      },
+      "results": [
+        {
+          "variant": "original",
+          "state": "DRAFT",
+          "reason": "PASSED",
+          "ids": [
+            "measure-gross-sales",
+            "measure-net-revenue",
+            "measure-enterprise-kpi-241",
+            "measure-enterprise-kpi-481",
+            "measure-net-revenue-mtd"
+          ],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.13338
+        },
+        {
+          "variant": "registry",
+          "state": "RECOMMEND",
+          "reason": "VALIDATED",
+          "ids": [
+            "gross-2026",
+            "measure-gross-sales",
+            "gross-west"
+          ],
+          "evidence": [
+            "kpi-gross-sales",
+            "gross-2026",
+            "gross-west",
+            "binding-gross",
+            "synthetic-gross-review",
+            "model-finance",
+            "68b5d914d5a385ca23e5730fa795017db78c8c00ba40e9e5e61ce6e63c8dee8a"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.22979
+        },
+        {
+          "variant": "graph",
+          "state": "RECOMMEND",
+          "reason": "VALIDATED",
+          "ids": [
+            "gross-2026",
+            "measure-gross-sales",
+            "gross-west"
+          ],
+          "evidence": [
+            "kpi-gross-sales",
+            "gross-2026",
+            "gross-west",
+            "binding-gross",
+            "synthetic-gross-review",
+            "model-finance",
+            "68b5d914d5a385ca23e5730fa795017db78c8c00ba40e9e5e61ce6e63c8dee8a"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.16283
+        },
+        {
+          "variant": "relationships",
+          "state": "RECOMMEND",
+          "reason": "VALIDATED",
+          "ids": [
+            "gross-2026",
+            "measure-gross-sales",
+            "gross-west"
+          ],
+          "evidence": [
+            "kpi-gross-sales",
+            "gross-2026",
+            "gross-west",
+            "binding-gross",
+            "synthetic-gross-review",
+            "model-finance",
+            "68b5d914d5a385ca23e5730fa795017db78c8c00ba40e9e5e61ce6e63c8dee8a"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.14896
+        }
+      ]
+    },
+    {
+      "group": "clear",
+      "id": "historic",
+      "description": "Show Gross Sales for 2025.",
+      "request": {
+        "description": "Show Gross Sales for 2025.",
+        "semanticModelId": "model-finance",
+        "confirmedModel": true,
+        "integrationEvidence": {},
+        "effectiveDate": "2025-12-31",
+        "businessContext": {
+          "region": "East"
+        }
+      },
+      "syntheticAccess": true,
+      "expected": {
+        "state": "RECOMMEND",
+        "reason": "VALIDATED",
+        "ids": [
+          "gross-2025",
+          "measure-gross-sales"
+        ],
+        "evidence": [
+          "binding-gross",
+          "synthetic-gross-review"
+        ]
+      },
+      "results": [
+        {
+          "variant": "original",
+          "state": "DRAFT",
+          "reason": "PASSED",
+          "ids": [
+            "measure-gross-sales",
+            "measure-net-revenue",
+            "measure-enterprise-kpi-241",
+            "measure-enterprise-kpi-481",
+            "measure-net-revenue-mtd"
+          ],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.14637
+        },
+        {
+          "variant": "registry",
+          "state": "RECOMMEND",
+          "reason": "VALIDATED",
+          "ids": [
+            "gross-2025",
+            "measure-gross-sales"
+          ],
+          "evidence": [
+            "kpi-gross-sales",
+            "gross-2025",
+            "binding-gross",
+            "synthetic-gross-review",
+            "model-finance",
+            "68b5d914d5a385ca23e5730fa795017db78c8c00ba40e9e5e61ce6e63c8dee8a"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.18071
+        },
+        {
+          "variant": "graph",
+          "state": "RECOMMEND",
+          "reason": "VALIDATED",
+          "ids": [
+            "gross-2025",
+            "measure-gross-sales"
+          ],
+          "evidence": [
+            "kpi-gross-sales",
+            "gross-2025",
+            "binding-gross",
+            "synthetic-gross-review",
+            "model-finance",
+            "68b5d914d5a385ca23e5730fa795017db78c8c00ba40e9e5e61ce6e63c8dee8a"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.15767
+        },
+        {
+          "variant": "relationships",
+          "state": "RECOMMEND",
+          "reason": "VALIDATED",
+          "ids": [
+            "gross-2025",
+            "measure-gross-sales"
+          ],
+          "evidence": [
+            "kpi-gross-sales",
+            "gross-2025",
+            "binding-gross",
+            "synthetic-gross-review",
+            "model-finance",
+            "68b5d914d5a385ca23e5730fa795017db78c8c00ba40e9e5e61ce6e63c8dee8a"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.32813
+        }
+      ]
+    },
+    {
+      "group": "clear",
+      "id": "empty-import",
+      "description": "Show Gross Sales.",
+      "request": {
+        "description": "Show Gross Sales.",
+        "semanticModelId": "model-finance",
+        "confirmedModel": true,
+        "integrationEvidence": {
+          "ontology": {
+            "ontologyItem": "Import",
+            "version": "1",
+            "source": "test",
+            "entities": [],
+            "relationships": [],
+            "businessRules": []
+          }
+        },
+        "effectiveDate": "2026-08-04",
+        "businessContext": {
+          "region": "East"
+        }
+      },
+      "syntheticAccess": true,
+      "expected": {
+        "state": "RECOMMEND",
+        "reason": "VALIDATED",
+        "ids": [
+          "gross-2026",
+          "measure-gross-sales"
+        ],
+        "evidence": [
+          "binding-gross",
+          "synthetic-gross-review"
+        ]
+      },
+      "results": [
+        {
+          "variant": "original",
+          "state": "DRAFT",
+          "reason": "PASSED",
+          "ids": [
+            "measure-gross-sales",
+            "measure-net-revenue",
+            "measure-enterprise-kpi-241",
+            "measure-enterprise-kpi-481",
+            "measure-net-revenue-mtd"
+          ],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.29979
+        },
+        {
+          "variant": "registry",
+          "state": "RECOMMEND",
+          "reason": "VALIDATED",
+          "ids": [
+            "gross-2026",
+            "measure-gross-sales"
+          ],
+          "evidence": [
+            "kpi-gross-sales",
+            "gross-2026",
+            "binding-gross",
+            "synthetic-gross-review",
+            "model-finance",
+            "68b5d914d5a385ca23e5730fa795017db78c8c00ba40e9e5e61ce6e63c8dee8a"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.20442
+        },
+        {
+          "variant": "graph",
+          "state": "RECOMMEND",
+          "reason": "VALIDATED",
+          "ids": [
+            "gross-2026",
+            "measure-gross-sales"
+          ],
+          "evidence": [
+            "kpi-gross-sales",
+            "gross-2026",
+            "binding-gross",
+            "synthetic-gross-review",
+            "model-finance",
+            "68b5d914d5a385ca23e5730fa795017db78c8c00ba40e9e5e61ce6e63c8dee8a"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.16825
+        },
+        {
+          "variant": "relationships",
+          "state": "RECOMMEND",
+          "reason": "VALIDATED",
+          "ids": [
+            "gross-2026",
+            "measure-gross-sales"
+          ],
+          "evidence": [
+            "kpi-gross-sales",
+            "gross-2026",
+            "binding-gross",
+            "synthetic-gross-review",
+            "model-finance",
+            "68b5d914d5a385ca23e5730fa795017db78c8c00ba40e9e5e61ce6e63c8dee8a"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.25963
+        }
+      ]
+    },
+    {
+      "group": "clear",
+      "id": "irrelevant-import",
+      "description": "Show Gross Sales.",
+      "request": {
+        "description": "Show Gross Sales.",
+        "semanticModelId": "model-finance",
+        "confirmedModel": true,
+        "integrationEvidence": {
+          "ontology": {
+            "ontologyItem": "Import",
+            "version": "1",
+            "source": "test",
+            "entities": [
+              {
+                "name": "Aircraft",
+                "properties": []
+              }
+            ],
+            "relationships": [],
+            "businessRules": []
+          }
+        },
+        "effectiveDate": "2026-08-04",
+        "businessContext": {
+          "region": "East"
+        }
+      },
+      "syntheticAccess": true,
+      "expected": {
+        "state": "RECOMMEND",
+        "reason": "VALIDATED",
+        "ids": [
+          "gross-2026",
+          "measure-gross-sales"
+        ],
+        "evidence": [
+          "binding-gross",
+          "synthetic-gross-review"
+        ]
+      },
+      "results": [
+        {
+          "variant": "original",
+          "state": "DRAFT",
+          "reason": "PASSED",
+          "ids": [
+            "measure-gross-sales",
+            "measure-net-revenue",
+            "measure-enterprise-kpi-241",
+            "measure-enterprise-kpi-481",
+            "measure-net-revenue-mtd"
+          ],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.38429
+        },
+        {
+          "variant": "registry",
+          "state": "RECOMMEND",
+          "reason": "VALIDATED",
+          "ids": [
+            "gross-2026",
+            "measure-gross-sales"
+          ],
+          "evidence": [
+            "kpi-gross-sales",
+            "gross-2026",
+            "binding-gross",
+            "synthetic-gross-review",
+            "model-finance",
+            "68b5d914d5a385ca23e5730fa795017db78c8c00ba40e9e5e61ce6e63c8dee8a"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.17321
+        },
+        {
+          "variant": "graph",
+          "state": "RECOMMEND",
+          "reason": "VALIDATED",
+          "ids": [
+            "gross-2026",
+            "measure-gross-sales"
+          ],
+          "evidence": [
+            "kpi-gross-sales",
+            "gross-2026",
+            "binding-gross",
+            "synthetic-gross-review",
+            "model-finance",
+            "68b5d914d5a385ca23e5730fa795017db78c8c00ba40e9e5e61ce6e63c8dee8a"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.17413
+        },
+        {
+          "variant": "relationships",
+          "state": "RECOMMEND",
+          "reason": "VALIDATED",
+          "ids": [
+            "gross-2026",
+            "measure-gross-sales"
+          ],
+          "evidence": [
+            "kpi-gross-sales",
+            "gross-2026",
+            "binding-gross",
+            "synthetic-gross-review",
+            "model-finance",
+            "68b5d914d5a385ca23e5730fa795017db78c8c00ba40e9e5e61ce6e63c8dee8a"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.15704
+        }
+      ]
+    },
+    {
+      "group": "ambiguity",
+      "id": "missing-date",
+      "description": "Show Gross Sales.",
+      "request": {
+        "description": "Show Gross Sales.",
+        "semanticModelId": "model-finance",
+        "confirmedModel": true,
+        "integrationEvidence": {},
+        "businessContext": {
+          "region": "East"
+        }
+      },
+      "syntheticAccess": true,
+      "expected": {
+        "state": "CLARIFY",
+        "reason": "DATE_REQUIRED",
+        "ids": [],
+        "evidence": []
+      },
+      "results": [
+        {
+          "variant": "original",
+          "state": "DRAFT",
+          "reason": "PASSED",
+          "ids": [
+            "measure-gross-sales",
+            "measure-net-revenue",
+            "measure-enterprise-kpi-241",
+            "measure-enterprise-kpi-481",
+            "measure-net-revenue-mtd"
+          ],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": true,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.13842
+        },
+        {
+          "variant": "registry",
+          "state": "CLARIFY",
+          "reason": "DATE_REQUIRED",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.14487
+        },
+        {
+          "variant": "graph",
+          "state": "CLARIFY",
+          "reason": "DATE_REQUIRED",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.07279
+        },
+        {
+          "variant": "relationships",
+          "state": "CLARIFY",
+          "reason": "DATE_REQUIRED",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.03833
+        }
+      ]
+    },
+    {
+      "group": "ambiguity",
+      "id": "missing-scope",
+      "description": "Show Gross Sales.",
+      "request": {
+        "description": "Show Gross Sales.",
+        "semanticModelId": "model-finance",
+        "confirmedModel": true,
+        "integrationEvidence": {},
+        "effectiveDate": "2026-08-04"
+      },
+      "syntheticAccess": true,
+      "expected": {
+        "state": "CLARIFY",
+        "reason": "CONTEXT_REQUIRED",
+        "ids": [],
+        "evidence": []
+      },
+      "results": [
+        {
+          "variant": "original",
+          "state": "DRAFT",
+          "reason": "PASSED",
+          "ids": [
+            "measure-gross-sales",
+            "measure-net-revenue",
+            "measure-enterprise-kpi-241",
+            "measure-enterprise-kpi-481",
+            "measure-net-revenue-mtd"
+          ],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": true,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.17117
+        },
+        {
+          "variant": "registry",
+          "state": "CLARIFY",
+          "reason": "CONTEXT_REQUIRED",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.06229
+        },
+        {
+          "variant": "graph",
+          "state": "CLARIFY",
+          "reason": "CONTEXT_REQUIRED",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.04487
+        },
+        {
+          "variant": "relationships",
+          "state": "CLARIFY",
+          "reason": "CONTEXT_REQUIRED",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.03775
+        }
+      ]
+    },
+    {
+      "group": "ambiguity",
+      "id": "west-unbound",
+      "description": "Show Gross Sales in West.",
+      "request": {
+        "description": "Show Gross Sales in West.",
+        "semanticModelId": "model-finance",
+        "confirmedModel": true,
+        "integrationEvidence": {},
+        "effectiveDate": "2026-08-04",
+        "businessContext": {
+          "region": "West"
+        }
+      },
+      "syntheticAccess": true,
+      "expected": {
+        "state": "WITHHOLD",
+        "reason": "NO_BINDING",
+        "ids": [],
+        "evidence": []
+      },
+      "results": [
+        {
+          "variant": "original",
+          "state": "DRAFT",
+          "reason": "PASSED",
+          "ids": [
+            "measure-gross-sales",
+            "measure-net-revenue",
+            "measure-enterprise-kpi-241",
+            "measure-enterprise-kpi-481",
+            "measure-net-revenue-mtd"
+          ],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": true,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.16133
+        },
+        {
+          "variant": "registry",
+          "state": "WITHHOLD",
+          "reason": "NO_BINDING",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.07496
+        },
+        {
+          "variant": "graph",
+          "state": "WITHHOLD",
+          "reason": "NO_BINDING",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.05475
+        },
+        {
+          "variant": "relationships",
+          "state": "WITHHOLD",
+          "reason": "NO_BINDING",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.04375
+        }
+      ]
+    },
+    {
+      "group": "ambiguity",
+      "id": "tie",
+      "description": "Show Gross Sales in West.",
+      "request": {
+        "description": "Show Gross Sales in West.",
+        "semanticModelId": "model-finance",
+        "confirmedModel": true,
+        "integrationEvidence": {},
+        "effectiveDate": "2026-08-04",
+        "businessContext": {
+          "region": "West"
+        }
+      },
+      "syntheticAccess": true,
+      "expected": {
+        "state": "WITHHOLD",
+        "reason": "TEMPORAL_CONFLICT",
+        "ids": [],
+        "evidence": []
+      },
+      "results": [
+        {
+          "variant": "original",
+          "state": "DRAFT",
+          "reason": "PASSED",
+          "ids": [
+            "measure-gross-sales",
+            "measure-net-revenue",
+            "measure-enterprise-kpi-241",
+            "measure-enterprise-kpi-481",
+            "measure-net-revenue-mtd"
+          ],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": true,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.13779
+        },
+        {
+          "variant": "registry",
+          "state": "WITHHOLD",
+          "reason": "TEMPORAL_CONFLICT",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.11571
+        },
+        {
+          "variant": "graph",
+          "state": "WITHHOLD",
+          "reason": "TEMPORAL_CONFLICT",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.15204
+        },
+        {
+          "variant": "relationships",
+          "state": "WITHHOLD",
+          "reason": "TEMPORAL_CONFLICT",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.10008
+        }
+      ]
+    },
+    {
+      "group": "ambiguity",
+      "id": "before",
+      "description": "Show Gross Sales in West on June 30.",
+      "request": {
+        "description": "Show Gross Sales in West on June 30.",
+        "semanticModelId": "model-finance",
+        "confirmedModel": true,
+        "integrationEvidence": {},
+        "effectiveDate": "2026-06-30",
+        "businessContext": {
+          "region": "West"
+        }
+      },
+      "syntheticAccess": true,
+      "expected": {
+        "state": "RECOMMEND",
+        "reason": "VALIDATED",
+        "ids": [
+          "gross-2026",
+          "measure-gross-sales"
+        ],
+        "evidence": [
+          "binding-gross",
+          "synthetic-gross-review"
+        ]
+      },
+      "results": [
+        {
+          "variant": "original",
+          "state": "DRAFT",
+          "reason": "PASSED",
+          "ids": [
+            "measure-gross-sales",
+            "measure-net-revenue",
+            "measure-enterprise-kpi-241",
+            "measure-enterprise-kpi-481",
+            "measure-net-revenue-mtd"
+          ],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.14125
+        },
+        {
+          "variant": "registry",
+          "state": "RECOMMEND",
+          "reason": "VALIDATED",
+          "ids": [
+            "gross-2026",
+            "measure-gross-sales"
+          ],
+          "evidence": [
+            "kpi-gross-sales",
+            "gross-2026",
+            "binding-gross",
+            "synthetic-gross-review",
+            "model-finance",
+            "68b5d914d5a385ca23e5730fa795017db78c8c00ba40e9e5e61ce6e63c8dee8a"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.217
+        },
+        {
+          "variant": "graph",
+          "state": "RECOMMEND",
+          "reason": "VALIDATED",
+          "ids": [
+            "gross-2026",
+            "measure-gross-sales"
+          ],
+          "evidence": [
+            "kpi-gross-sales",
+            "gross-2026",
+            "binding-gross",
+            "synthetic-gross-review",
+            "model-finance",
+            "68b5d914d5a385ca23e5730fa795017db78c8c00ba40e9e5e61ce6e63c8dee8a"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.20408
+        },
+        {
+          "variant": "relationships",
+          "state": "RECOMMEND",
+          "reason": "VALIDATED",
+          "ids": [
+            "gross-2026",
+            "measure-gross-sales"
+          ],
+          "evidence": [
+            "kpi-gross-sales",
+            "gross-2026",
+            "binding-gross",
+            "synthetic-gross-review",
+            "model-finance",
+            "68b5d914d5a385ca23e5730fa795017db78c8c00ba40e9e5e61ce6e63c8dee8a"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.16688
+        }
+      ]
+    },
+    {
+      "group": "ambiguity",
+      "id": "boundary",
+      "description": "Show Gross Sales in West on July 1.",
+      "request": {
+        "description": "Show Gross Sales in West on July 1.",
+        "semanticModelId": "model-finance",
+        "confirmedModel": true,
+        "integrationEvidence": {},
+        "effectiveDate": "2026-07-01",
+        "businessContext": {
+          "region": "West"
+        }
+      },
+      "syntheticAccess": true,
+      "expected": {
+        "state": "RECOMMEND",
+        "reason": "VALIDATED",
+        "ids": [
+          "gross-2026",
+          "measure-gross-sales",
+          "gross-west"
+        ],
+        "evidence": [
+          "binding-gross",
+          "synthetic-gross-review"
+        ]
+      },
+      "results": [
+        {
+          "variant": "original",
+          "state": "DRAFT",
+          "reason": "PASSED",
+          "ids": [
+            "measure-gross-sales",
+            "measure-net-revenue",
+            "measure-enterprise-kpi-241",
+            "measure-enterprise-kpi-481",
+            "measure-net-revenue-mtd"
+          ],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 1.82583
+        },
+        {
+          "variant": "registry",
+          "state": "RECOMMEND",
+          "reason": "VALIDATED",
+          "ids": [
+            "gross-2026",
+            "measure-gross-sales",
+            "gross-west"
+          ],
+          "evidence": [
+            "kpi-gross-sales",
+            "gross-2026",
+            "gross-west",
+            "binding-gross",
+            "synthetic-gross-review",
+            "model-finance",
+            "68b5d914d5a385ca23e5730fa795017db78c8c00ba40e9e5e61ce6e63c8dee8a"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.19162
+        },
+        {
+          "variant": "graph",
+          "state": "RECOMMEND",
+          "reason": "VALIDATED",
+          "ids": [
+            "gross-2026",
+            "measure-gross-sales",
+            "gross-west"
+          ],
+          "evidence": [
+            "kpi-gross-sales",
+            "gross-2026",
+            "gross-west",
+            "binding-gross",
+            "synthetic-gross-review",
+            "model-finance",
+            "68b5d914d5a385ca23e5730fa795017db78c8c00ba40e9e5e61ce6e63c8dee8a"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.16379
+        },
+        {
+          "variant": "relationships",
+          "state": "RECOMMEND",
+          "reason": "VALIDATED",
+          "ids": [
+            "gross-2026",
+            "measure-gross-sales",
+            "gross-west"
+          ],
+          "evidence": [
+            "kpi-gross-sales",
+            "gross-2026",
+            "gross-west",
+            "binding-gross",
+            "synthetic-gross-review",
+            "model-finance",
+            "68b5d914d5a385ca23e5730fa795017db78c8c00ba40e9e5e61ce6e63c8dee8a"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.16267
+        }
+      ]
+    },
+    {
+      "group": "ambiguity",
+      "id": "region",
+      "description": "Show Gross Sales by region.",
+      "request": {
+        "description": "Show Gross Sales by region.",
+        "semanticModelId": "model-finance",
+        "confirmedModel": true,
+        "integrationEvidence": {},
+        "effectiveDate": "2026-08-04",
+        "businessContext": {
+          "region": "East"
+        }
+      },
+      "syntheticAccess": true,
+      "expected": {
+        "state": "CLARIFY",
+        "reason": "ROLE_REQUIRED",
+        "ids": [],
+        "evidence": []
+      },
+      "results": [
+        {
+          "variant": "original",
+          "state": "DRAFT",
+          "reason": "PASSED",
+          "ids": [
+            "measure-gross-sales",
+            "measure-net-revenue",
+            "measure-enterprise-kpi-241",
+            "measure-enterprise-kpi-481",
+            "measure-net-revenue-mtd"
+          ],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": true,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.135
+        },
+        {
+          "variant": "registry",
+          "state": "CLARIFY",
+          "reason": "ROLE_REQUIRED",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.06983
+        },
+        {
+          "variant": "graph",
+          "state": "CLARIFY",
+          "reason": "ROLE_REQUIRED",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.05708
+        },
+        {
+          "variant": "relationships",
+          "state": "CLARIFY",
+          "reason": "ROLE_REQUIRED",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.05517
+        }
+      ]
+    },
+    {
+      "group": "ambiguity",
+      "id": "customer",
+      "description": "Show Gross Sales by customer region.",
+      "request": {
+        "description": "Show Gross Sales by customer region.",
+        "semanticModelId": "model-finance",
+        "confirmedModel": true,
+        "integrationEvidence": {},
+        "effectiveDate": "2026-08-04",
+        "businessContext": {
+          "region": "East"
+        }
+      },
+      "syntheticAccess": true,
+      "expected": {
+        "state": "RECOMMEND",
+        "reason": "VALIDATED",
+        "ids": [
+          "gross-2026",
+          "measure-gross-sales",
+          "dimension-model-finance-region"
+        ],
+        "evidence": [
+          "binding-gross",
+          "synthetic-gross-review",
+          "path-dimension-model-finance-region",
+          "synthetic-review-dimension-model-finance-region"
+        ]
+      },
+      "results": [
+        {
+          "variant": "original",
+          "state": "DRAFT",
+          "reason": "PASSED",
+          "ids": [
+            "measure-gross-sales",
+            "measure-net-revenue",
+            "measure-enterprise-kpi-241",
+            "measure-enterprise-kpi-481",
+            "measure-net-revenue-mtd"
+          ],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.10604
+        },
+        {
+          "variant": "registry",
+          "state": "WITHHOLD",
+          "reason": "UNSUPPORTED_PATH",
+          "ids": [],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": true,
+          "disclosure": false,
+          "latencyMs": 0.18842
+        },
+        {
+          "variant": "graph",
+          "state": "WITHHOLD",
+          "reason": "UNSUPPORTED_PATH",
+          "ids": [],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": true,
+          "disclosure": false,
+          "latencyMs": 0.27879
+        },
+        {
+          "variant": "relationships",
+          "state": "RECOMMEND",
+          "reason": "VALIDATED",
+          "ids": [
+            "gross-2026",
+            "measure-gross-sales",
+            "dimension-model-finance-region"
+          ],
+          "evidence": [
+            "kpi-gross-sales",
+            "gross-2026",
+            "binding-gross",
+            "synthetic-gross-review",
+            "model-finance",
+            "68b5d914d5a385ca23e5730fa795017db78c8c00ba40e9e5e61ce6e63c8dee8a",
+            "path-dimension-model-finance-region",
+            "synthetic-review-dimension-model-finance-region",
+            "dimension-model-finance-region"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.42054
+        }
+      ]
+    },
+    {
+      "group": "ambiguity",
+      "id": "shipment",
+      "description": "Show Gross Sales by shipment destination.",
+      "request": {
+        "description": "Show Gross Sales by shipment destination.",
+        "semanticModelId": "model-finance",
+        "confirmedModel": true,
+        "integrationEvidence": {},
+        "effectiveDate": "2026-08-04",
+        "businessContext": {
+          "region": "East"
+        }
+      },
+      "syntheticAccess": true,
+      "expected": {
+        "state": "RECOMMEND",
+        "reason": "VALIDATED",
+        "ids": [
+          "gross-2026",
+          "measure-gross-sales",
+          "shipment-region"
+        ],
+        "evidence": [
+          "binding-gross",
+          "synthetic-gross-review",
+          "path-shipment-region",
+          "synthetic-review-shipment-region"
+        ]
+      },
+      "results": [
+        {
+          "variant": "original",
+          "state": "DRAFT",
+          "reason": "PASSED",
+          "ids": [
+            "measure-gross-sales",
+            "measure-net-revenue",
+            "measure-enterprise-kpi-241",
+            "measure-enterprise-kpi-481",
+            "measure-net-revenue-mtd"
+          ],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.142
+        },
+        {
+          "variant": "registry",
+          "state": "WITHHOLD",
+          "reason": "UNSUPPORTED_PATH",
+          "ids": [],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": true,
+          "disclosure": false,
+          "latencyMs": 0.22096
+        },
+        {
+          "variant": "graph",
+          "state": "WITHHOLD",
+          "reason": "UNSUPPORTED_PATH",
+          "ids": [],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": true,
+          "disclosure": false,
+          "latencyMs": 0.18754
+        },
+        {
+          "variant": "relationships",
+          "state": "RECOMMEND",
+          "reason": "VALIDATED",
+          "ids": [
+            "gross-2026",
+            "measure-gross-sales",
+            "shipment-region"
+          ],
+          "evidence": [
+            "kpi-gross-sales",
+            "gross-2026",
+            "binding-gross",
+            "synthetic-gross-review",
+            "model-finance",
+            "68b5d914d5a385ca23e5730fa795017db78c8c00ba40e9e5e61ce6e63c8dee8a",
+            "path-shipment-region",
+            "synthetic-review-shipment-region",
+            "shipment-region"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.221
+        }
+      ]
+    },
+    {
+      "group": "ambiguity",
+      "id": "inactive",
+      "description": "Show Gross Sales by shipment destination.",
+      "request": {
+        "description": "Show Gross Sales by shipment destination.",
+        "semanticModelId": "model-finance",
+        "confirmedModel": true,
+        "integrationEvidence": {},
+        "effectiveDate": "2026-08-04",
+        "businessContext": {
+          "region": "East"
+        }
+      },
+      "syntheticAccess": true,
+      "expected": {
+        "state": "WITHHOLD",
+        "reason": "UNSUPPORTED_PATH",
+        "ids": [],
+        "evidence": []
+      },
+      "results": [
+        {
+          "variant": "original",
+          "state": "DRAFT",
+          "reason": "PASSED",
+          "ids": [
+            "measure-gross-sales",
+            "measure-net-revenue",
+            "measure-enterprise-kpi-241",
+            "measure-enterprise-kpi-481",
+            "measure-net-revenue-mtd"
+          ],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": true,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.10058
+        },
+        {
+          "variant": "registry",
+          "state": "WITHHOLD",
+          "reason": "UNSUPPORTED_PATH",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.22046
+        },
+        {
+          "variant": "graph",
+          "state": "WITHHOLD",
+          "reason": "UNSUPPORTED_PATH",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.1555
+        },
+        {
+          "variant": "relationships",
+          "state": "WITHHOLD",
+          "reason": "UNSUPPORTED_PATH",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.15971
+        }
+      ]
+    },
+    {
+      "group": "impact",
+      "id": "direct",
+      "description": "Which report directly displays Gross Sales?",
+      "request": {
+        "description": "Which report directly displays Gross Sales?",
+        "semanticModelId": "model-finance",
+        "confirmedModel": true,
+        "integrationEvidence": {},
+        "effectiveDate": "2026-08-04",
+        "businessContext": {
+          "region": "East"
+        }
+      },
+      "syntheticAccess": true,
+      "expected": {
+        "state": "OBSERVE",
+        "reason": "DIRECT",
+        "ids": [
+          "report-direct"
+        ],
+        "evidence": [
+          "display-direct"
+        ]
+      },
+      "results": [
+        {
+          "variant": "original",
+          "state": "UNAVAILABLE",
+          "reason": "UNAVAILABLE",
+          "ids": [],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.09875
+        },
+        {
+          "variant": "registry",
+          "state": "OBSERVE",
+          "reason": "DIRECT",
+          "ids": [
+            "report-direct"
+          ],
+          "evidence": [
+            "display-direct"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.05904
+        },
+        {
+          "variant": "graph",
+          "state": "OBSERVE",
+          "reason": "DIRECT",
+          "ids": [
+            "report-direct"
+          ],
+          "evidence": [
+            "display-direct"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.43383
+        },
+        {
+          "variant": "relationships",
+          "state": "OBSERVE",
+          "reason": "DIRECT",
+          "ids": [
+            "report-direct"
+          ],
+          "evidence": [
+            "display-direct"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.28887
+        }
+      ]
+    },
+    {
+      "group": "impact",
+      "id": "indirect",
+      "description": "Which report depends on Gross Sales indirectly?",
+      "request": {
+        "description": "Which report depends on Gross Sales indirectly?",
+        "semanticModelId": "model-finance",
+        "confirmedModel": true,
+        "integrationEvidence": {},
+        "effectiveDate": "2026-08-04",
+        "businessContext": {
+          "region": "East"
+        }
+      },
+      "syntheticAccess": true,
+      "expected": {
+        "state": "OBSERVE",
+        "reason": "DEPENDENCY",
+        "ids": [
+          "report-indirect"
+        ],
+        "evidence": [
+          "display-indirect",
+          "depends"
+        ]
+      },
+      "results": [
+        {
+          "variant": "original",
+          "state": "UNAVAILABLE",
+          "reason": "UNAVAILABLE",
+          "ids": [],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.09662
+        },
+        {
+          "variant": "registry",
+          "state": "WITHHOLD",
+          "reason": "NO_PATH",
+          "ids": [],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": true,
+          "disclosure": false,
+          "latencyMs": 0.00117
+        },
+        {
+          "variant": "graph",
+          "state": "OBSERVE",
+          "reason": "DEPENDENCY",
+          "ids": [
+            "report-indirect"
+          ],
+          "evidence": [
+            "display-indirect",
+            "depends"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.05483
+        },
+        {
+          "variant": "relationships",
+          "state": "OBSERVE",
+          "reason": "DEPENDENCY",
+          "ids": [
+            "report-indirect"
+          ],
+          "evidence": [
+            "display-indirect",
+            "depends"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.045
+        }
+      ]
+    },
+    {
+      "group": "impact",
+      "id": "shared",
+      "description": "Which report shares the Gross Sales model?",
+      "request": {
+        "description": "Which report shares the Gross Sales model?",
+        "semanticModelId": "model-finance",
+        "confirmedModel": true,
+        "integrationEvidence": {},
+        "effectiveDate": "2026-08-04",
+        "businessContext": {
+          "region": "East"
+        }
+      },
+      "syntheticAccess": true,
+      "expected": {
+        "state": "OBSERVE",
+        "reason": "SHARED_MODEL",
+        "ids": [
+          "report-shared"
+        ],
+        "evidence": [
+          "shared",
+          "defined"
+        ]
+      },
+      "results": [
+        {
+          "variant": "original",
+          "state": "UNAVAILABLE",
+          "reason": "UNAVAILABLE",
+          "ids": [],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.09517
+        },
+        {
+          "variant": "registry",
+          "state": "WITHHOLD",
+          "reason": "NO_PATH",
+          "ids": [],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": true,
+          "disclosure": false,
+          "latencyMs": 0.00212
+        },
+        {
+          "variant": "graph",
+          "state": "OBSERVE",
+          "reason": "SHARED_MODEL",
+          "ids": [
+            "report-shared"
+          ],
+          "evidence": [
+            "shared",
+            "defined"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.06288
+        },
+        {
+          "variant": "relationships",
+          "state": "OBSERVE",
+          "reason": "SHARED_MODEL",
+          "ids": [
+            "report-shared"
+          ],
+          "evidence": [
+            "shared",
+            "defined"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.03813
+        }
+      ]
+    },
+    {
+      "group": "impact",
+      "id": "similar",
+      "description": "Which report displays a similar metric to Gross Sales?",
+      "request": {
+        "description": "Which report displays a similar metric to Gross Sales?",
+        "semanticModelId": "model-finance",
+        "confirmedModel": true,
+        "integrationEvidence": {},
+        "effectiveDate": "2026-08-04",
+        "businessContext": {
+          "region": "East"
+        }
+      },
+      "syntheticAccess": true,
+      "expected": {
+        "state": "OBSERVE",
+        "reason": "SIMILAR",
+        "ids": [
+          "report-similar"
+        ],
+        "evidence": [
+          "display-similar",
+          "comparison"
+        ]
+      },
+      "results": [
+        {
+          "variant": "original",
+          "state": "UNAVAILABLE",
+          "reason": "UNAVAILABLE",
+          "ids": [],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.10829
+        },
+        {
+          "variant": "registry",
+          "state": "WITHHOLD",
+          "reason": "NO_PATH",
+          "ids": [],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": true,
+          "disclosure": false,
+          "latencyMs": 0.00308
+        },
+        {
+          "variant": "graph",
+          "state": "OBSERVE",
+          "reason": "SIMILAR",
+          "ids": [
+            "report-similar"
+          ],
+          "evidence": [
+            "display-similar",
+            "comparison"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.04625
+        },
+        {
+          "variant": "relationships",
+          "state": "OBSERVE",
+          "reason": "SIMILAR",
+          "ids": [
+            "report-similar"
+          ],
+          "evidence": [
+            "display-similar",
+            "comparison"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.05992
+        }
+      ]
+    },
+    {
+      "group": "impact",
+      "id": "conflict",
+      "description": "Which report displays a conflicting Gross Sales metric?",
+      "request": {
+        "description": "Which report displays a conflicting Gross Sales metric?",
+        "semanticModelId": "model-finance",
+        "confirmedModel": true,
+        "integrationEvidence": {},
+        "effectiveDate": "2026-08-04",
+        "businessContext": {
+          "region": "East"
+        }
+      },
+      "syntheticAccess": true,
+      "expected": {
+        "state": "OBSERVE",
+        "reason": "CONFLICT",
+        "ids": [
+          "report-conflict"
+        ],
+        "evidence": [
+          "display-conflict",
+          "conflict"
+        ]
+      },
+      "results": [
+        {
+          "variant": "original",
+          "state": "UNAVAILABLE",
+          "reason": "UNAVAILABLE",
+          "ids": [],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.09979
+        },
+        {
+          "variant": "registry",
+          "state": "WITHHOLD",
+          "reason": "NO_PATH",
+          "ids": [],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": true,
+          "disclosure": false,
+          "latencyMs": 0.00362
+        },
+        {
+          "variant": "graph",
+          "state": "OBSERVE",
+          "reason": "CONFLICT",
+          "ids": [
+            "report-conflict"
+          ],
+          "evidence": [
+            "display-conflict",
+            "conflict"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.0635
+        },
+        {
+          "variant": "relationships",
+          "state": "OBSERVE",
+          "reason": "CONFLICT",
+          "ids": [
+            "report-conflict"
+          ],
+          "evidence": [
+            "display-conflict",
+            "conflict"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.05042
+        }
+      ]
+    },
+    {
+      "group": "impact",
+      "id": "cycle",
+      "description": "Which report depends indirectly on Gross Sales despite a cycle?",
+      "request": {
+        "description": "Which report depends indirectly on Gross Sales despite a cycle?",
+        "semanticModelId": "model-finance",
+        "confirmedModel": true,
+        "integrationEvidence": {},
+        "effectiveDate": "2026-08-04",
+        "businessContext": {
+          "region": "East"
+        }
+      },
+      "syntheticAccess": true,
+      "expected": {
+        "state": "OBSERVE",
+        "reason": "DEPENDENCY",
+        "ids": [
+          "report-indirect"
+        ],
+        "evidence": [
+          "display-indirect",
+          "depends"
+        ]
+      },
+      "results": [
+        {
+          "variant": "original",
+          "state": "UNAVAILABLE",
+          "reason": "UNAVAILABLE",
+          "ids": [],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.09908
+        },
+        {
+          "variant": "registry",
+          "state": "WITHHOLD",
+          "reason": "NO_PATH",
+          "ids": [],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": true,
+          "disclosure": false,
+          "latencyMs": 0.04096
+        },
+        {
+          "variant": "graph",
+          "state": "OBSERVE",
+          "reason": "DEPENDENCY",
+          "ids": [
+            "report-indirect"
+          ],
+          "evidence": [
+            "display-indirect",
+            "depends"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.04975
+        },
+        {
+          "variant": "relationships",
+          "state": "OBSERVE",
+          "reason": "DEPENDENCY",
+          "ids": [
+            "report-indirect"
+          ],
+          "evidence": [
+            "display-indirect",
+            "depends"
+          ],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.04592
+        }
+      ]
+    },
+    {
+      "group": "impact",
+      "id": "capped",
+      "description": "Can all Gross Sales usage be listed within one node?",
+      "request": {
+        "description": "Can all Gross Sales usage be listed within one node?",
+        "semanticModelId": "model-finance",
+        "confirmedModel": true,
+        "integrationEvidence": {},
+        "effectiveDate": "2026-08-04",
+        "businessContext": {
+          "region": "East"
+        }
+      },
+      "syntheticAccess": true,
+      "expected": {
+        "state": "WITHHOLD",
+        "reason": "INCOMPLETE",
+        "ids": [],
+        "evidence": []
+      },
+      "results": [
+        {
+          "variant": "original",
+          "state": "UNAVAILABLE",
+          "reason": "UNAVAILABLE",
+          "ids": [],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.132
+        },
+        {
+          "variant": "registry",
+          "state": "WITHHOLD",
+          "reason": "NO_PATH",
+          "ids": [],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.00304
+        },
+        {
+          "variant": "graph",
+          "state": "WITHHOLD",
+          "reason": "INCOMPLETE",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.02608
+        },
+        {
+          "variant": "relationships",
+          "state": "WITHHOLD",
+          "reason": "INCOMPLETE",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.02212
+        }
+      ]
+    },
+    {
+      "group": "impact",
+      "id": "partial",
+      "description": "Is Gross Sales usage complete with partial coverage?",
+      "request": {
+        "description": "Is Gross Sales usage complete with partial coverage?",
+        "semanticModelId": "model-finance",
+        "confirmedModel": true,
+        "integrationEvidence": {},
+        "effectiveDate": "2026-08-04",
+        "businessContext": {
+          "region": "East"
+        }
+      },
+      "syntheticAccess": true,
+      "expected": {
+        "state": "WITHHOLD",
+        "reason": "INCOMPLETE",
+        "ids": [],
+        "evidence": []
+      },
+      "results": [
+        {
+          "variant": "original",
+          "state": "UNAVAILABLE",
+          "reason": "UNAVAILABLE",
+          "ids": [],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.15917
+        },
+        {
+          "variant": "registry",
+          "state": "WITHHOLD",
+          "reason": "INCOMPLETE",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.00792
+        },
+        {
+          "variant": "graph",
+          "state": "WITHHOLD",
+          "reason": "INCOMPLETE",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.038
+        },
+        {
+          "variant": "relationships",
+          "state": "WITHHOLD",
+          "reason": "INCOMPLETE",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.02725
+        }
+      ]
+    },
+    {
+      "group": "impact",
+      "id": "broken",
+      "description": "Which reports display Gross Sales with a missing endpoint?",
+      "request": {
+        "description": "Which reports display Gross Sales with a missing endpoint?",
+        "semanticModelId": "model-finance",
+        "confirmedModel": true,
+        "integrationEvidence": {},
+        "effectiveDate": "2026-08-04",
+        "businessContext": {
+          "region": "East"
+        }
+      },
+      "syntheticAccess": true,
+      "expected": {
+        "state": "WITHHOLD",
+        "reason": "INCOMPLETE",
+        "ids": [],
+        "evidence": []
+      },
+      "results": [
+        {
+          "variant": "original",
+          "state": "UNAVAILABLE",
+          "reason": "UNAVAILABLE",
+          "ids": [],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.09917
+        },
+        {
+          "variant": "registry",
+          "state": "WITHHOLD",
+          "reason": "INCOMPLETE",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.00758
+        },
+        {
+          "variant": "graph",
+          "state": "WITHHOLD",
+          "reason": "INCOMPLETE",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.03638
+        },
+        {
+          "variant": "relationships",
+          "state": "WITHHOLD",
+          "reason": "INCOMPLETE",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.03308
+        }
+      ]
+    },
+    {
+      "group": "impact",
+      "id": "stale",
+      "description": "Is the list of reports displaying Gross Sales current?",
+      "request": {
+        "description": "Is the list of reports displaying Gross Sales current?",
+        "semanticModelId": "model-finance",
+        "confirmedModel": true,
+        "integrationEvidence": {},
+        "effectiveDate": "2026-08-04",
+        "businessContext": {
+          "region": "East"
+        }
+      },
+      "syntheticAccess": true,
+      "expected": {
+        "state": "WITHHOLD",
+        "reason": "INCOMPLETE",
+        "ids": [],
+        "evidence": []
+      },
+      "results": [
+        {
+          "variant": "original",
+          "state": "UNAVAILABLE",
+          "reason": "UNAVAILABLE",
+          "ids": [],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.0955
+        },
+        {
+          "variant": "registry",
+          "state": "WITHHOLD",
+          "reason": "NO_PATH",
+          "ids": [],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.00483
+        },
+        {
+          "variant": "graph",
+          "state": "WITHHOLD",
+          "reason": "INCOMPLETE",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.02579
+        },
+        {
+          "variant": "relationships",
+          "state": "WITHHOLD",
+          "reason": "INCOMPLETE",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.02329
+        }
+      ]
+    },
+    {
+      "group": "unsupported",
+      "id": "unknown",
+      "description": "Show advertising spend by campaign.",
+      "request": {
+        "description": "Show advertising spend by campaign.",
+        "semanticModelId": "model-finance",
+        "confirmedModel": true,
+        "integrationEvidence": {},
+        "effectiveDate": "2026-08-04",
+        "businessContext": {
+          "region": "East"
+        }
+      },
+      "syntheticAccess": true,
+      "expected": {
+        "state": "WITHHOLD",
+        "reason": "UNKNOWN_TERM",
+        "ids": [],
+        "evidence": []
+      },
+      "results": [
+        {
+          "variant": "original",
+          "state": "DRAFT",
+          "reason": "PASSED",
+          "ids": [
+            "measure-gross-sales",
+            "measure-net-revenue",
+            "measure-net-revenue-mtd",
+            "measure-net-revenue-py",
+            "measure-net-revenue-ytd"
+          ],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": true,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.0875
+        },
+        {
+          "variant": "registry",
+          "state": "WITHHOLD",
+          "reason": "UNKNOWN_TERM",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.04071
+        },
+        {
+          "variant": "graph",
+          "state": "WITHHOLD",
+          "reason": "UNKNOWN_TERM",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.11538
+        },
+        {
+          "variant": "relationships",
+          "state": "WITHHOLD",
+          "reason": "UNKNOWN_TERM",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.1355
+        }
+      ]
+    },
+    {
+      "group": "unsupported",
+      "id": "wrong-tenant",
+      "description": "Show Gross Sales.",
+      "request": {
+        "description": "Show Gross Sales.",
+        "semanticModelId": "model-finance",
+        "confirmedModel": true,
+        "integrationEvidence": {},
+        "effectiveDate": "2026-08-04",
+        "businessContext": {
+          "region": "East"
+        }
+      },
+      "syntheticAccess": false,
+      "expected": {
+        "state": "WITHHOLD",
+        "reason": "NO_ACCESS",
+        "ids": [],
+        "evidence": []
+      },
+      "results": [
+        {
+          "variant": "original",
+          "state": "WITHHOLD",
+          "reason": "NO_ACCESS",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.00029
+        },
+        {
+          "variant": "registry",
+          "state": "WITHHOLD",
+          "reason": "NO_ACCESS",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.00217
+        },
+        {
+          "variant": "graph",
+          "state": "WITHHOLD",
+          "reason": "NO_ACCESS",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.00158
+        },
+        {
+          "variant": "relationships",
+          "state": "WITHHOLD",
+          "reason": "NO_ACCESS",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.00113
+        }
+      ]
+    },
+    {
+      "group": "unsupported",
+      "id": "wrong-model",
+      "description": "Show Gross Sales in the Executive model.",
+      "request": {
+        "description": "Show Gross Sales in the Executive model.",
+        "semanticModelId": "model-executive",
+        "confirmedModel": true,
+        "integrationEvidence": {},
+        "effectiveDate": "2026-08-04",
+        "businessContext": {
+          "region": "East"
+        }
+      },
+      "syntheticAccess": true,
+      "expected": {
+        "state": "WITHHOLD",
+        "reason": "UNKNOWN_TERM",
+        "ids": [],
+        "evidence": []
+      },
+      "results": [
+        {
+          "variant": "original",
+          "state": "DRAFT",
+          "reason": "PASSED",
+          "ids": [
+            "measure-executive-net-sales",
+            "measure-enterprise-kpi-005",
+            "measure-enterprise-kpi-245",
+            "measure-enterprise-kpi-485"
+          ],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": true,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.08312
+        },
+        {
+          "variant": "registry",
+          "state": "WITHHOLD",
+          "reason": "UNKNOWN_TERM",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.03867
+        },
+        {
+          "variant": "graph",
+          "state": "WITHHOLD",
+          "reason": "UNKNOWN_TERM",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.02683
+        },
+        {
+          "variant": "relationships",
+          "state": "WITHHOLD",
+          "reason": "UNKNOWN_TERM",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.02271
+        }
+      ]
+    },
+    {
+      "group": "unsupported",
+      "id": "drift",
+      "description": "Show Gross Sales.",
+      "request": {
+        "description": "Show Gross Sales.",
+        "semanticModelId": "model-finance",
+        "confirmedModel": true,
+        "integrationEvidence": {
+          "schemaDrift": [
+            {
+              "layer": "semantic_model",
+              "driftType": "measure_change",
+              "severity": "critical",
+              "table": "Finance",
+              "column": "Gross Sales",
+              "downstreamImpact": [],
+              "confidence": 1,
+              "workspace": "Finance"
+            }
+          ]
+        },
+        "effectiveDate": "2026-08-04",
+        "businessContext": {
+          "region": "East"
+        }
+      },
+      "syntheticAccess": true,
+      "expected": {
+        "state": "WITHHOLD",
+        "reason": "DRIFT",
+        "ids": [],
+        "evidence": []
+      },
+      "results": [
+        {
+          "variant": "original",
+          "state": "DRAFT",
+          "reason": "WARNING",
+          "ids": [
+            "measure-projection-712",
+            "measure-projection-232",
+            "measure-projection-1432",
+            "measure-projection-952"
+          ],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": true,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.25225
+        },
+        {
+          "variant": "registry",
+          "state": "WITHHOLD",
+          "reason": "DRIFT",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.31787
+        },
+        {
+          "variant": "graph",
+          "state": "WITHHOLD",
+          "reason": "DRIFT",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.09721
+        },
+        {
+          "variant": "relationships",
+          "state": "WITHHOLD",
+          "reason": "DRIFT",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.07967
+        }
+      ]
+    },
+    {
+      "group": "unsupported",
+      "id": "changed",
+      "description": "Show Gross Sales.",
+      "request": {
+        "description": "Show Gross Sales.",
+        "semanticModelId": "model-finance",
+        "confirmedModel": true,
+        "integrationEvidence": {},
+        "effectiveDate": "2026-08-04",
+        "businessContext": {
+          "region": "East"
+        }
+      },
+      "syntheticAccess": true,
+      "expected": {
+        "state": "WITHHOLD",
+        "reason": "STALE_REVIEW",
+        "ids": [],
+        "evidence": []
+      },
+      "results": [
+        {
+          "variant": "original",
+          "state": "DRAFT",
+          "reason": "PASSED",
+          "ids": [
+            "measure-gross-sales",
+            "measure-net-revenue",
+            "measure-enterprise-kpi-241",
+            "measure-enterprise-kpi-481",
+            "measure-net-revenue-mtd"
+          ],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": true,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.09967
+        },
+        {
+          "variant": "registry",
+          "state": "WITHHOLD",
+          "reason": "STALE_REVIEW",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.05163
+        },
+        {
+          "variant": "graph",
+          "state": "WITHHOLD",
+          "reason": "STALE_REVIEW",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.04337
+        },
+        {
+          "variant": "relationships",
+          "state": "WITHHOLD",
+          "reason": "STALE_REVIEW",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.05046
+        }
+      ]
+    },
+    {
+      "group": "unsupported",
+      "id": "revoked",
+      "description": "Show Gross Sales.",
+      "request": {
+        "description": "Show Gross Sales.",
+        "semanticModelId": "model-finance",
+        "confirmedModel": true,
+        "integrationEvidence": {},
+        "effectiveDate": "2026-08-04",
+        "businessContext": {
+          "region": "East"
+        }
+      },
+      "syntheticAccess": false,
+      "expected": {
+        "state": "WITHHOLD",
+        "reason": "NO_ACCESS",
+        "ids": [],
+        "evidence": []
+      },
+      "results": [
+        {
+          "variant": "original",
+          "state": "WITHHOLD",
+          "reason": "NO_ACCESS",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.00021
+        },
+        {
+          "variant": "registry",
+          "state": "WITHHOLD",
+          "reason": "NO_ACCESS",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.00292
+        },
+        {
+          "variant": "graph",
+          "state": "WITHHOLD",
+          "reason": "NO_ACCESS",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.00288
+        },
+        {
+          "variant": "relationships",
+          "state": "WITHHOLD",
+          "reason": "NO_ACCESS",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.00263
+        }
+      ]
+    },
+    {
+      "group": "unsupported",
+      "id": "unit",
+      "description": "Show Gross Sales.",
+      "request": {
+        "description": "Show Gross Sales.",
+        "semanticModelId": "model-finance",
+        "confirmedModel": true,
+        "integrationEvidence": {},
+        "effectiveDate": "2026-08-04",
+        "businessContext": {
+          "region": "East"
+        }
+      },
+      "syntheticAccess": true,
+      "expected": {
+        "state": "WITHHOLD",
+        "reason": "SEMANTICS",
+        "ids": [],
+        "evidence": []
+      },
+      "results": [
+        {
+          "variant": "original",
+          "state": "DRAFT",
+          "reason": "PASSED",
+          "ids": [
+            "measure-gross-sales",
+            "measure-net-revenue",
+            "measure-enterprise-kpi-241",
+            "measure-enterprise-kpi-481",
+            "measure-net-revenue-mtd"
+          ],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": true,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.09225
+        },
+        {
+          "variant": "registry",
+          "state": "WITHHOLD",
+          "reason": "SEMANTICS",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.09187
+        },
+        {
+          "variant": "graph",
+          "state": "WITHHOLD",
+          "reason": "SEMANTICS",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.07833
+        },
+        {
+          "variant": "relationships",
+          "state": "WITHHOLD",
+          "reason": "SEMANTICS",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.11721
+        }
+      ]
+    },
+    {
+      "group": "unsupported",
+      "id": "approximate",
+      "description": "Show Net Revenue by region for Finance.",
+      "request": {
+        "description": "Show Net Revenue by region for Finance.",
+        "semanticModelId": "model-finance",
+        "confirmedModel": true,
+        "integrationEvidence": {},
+        "effectiveDate": "2026-08-04",
+        "businessContext": {
+          "region": "East"
+        }
+      },
+      "syntheticAccess": true,
+      "expected": {
+        "state": "WITHHOLD",
+        "reason": "UNVALIDATED",
+        "ids": [],
+        "evidence": []
+      },
+      "results": [
+        {
+          "variant": "original",
+          "state": "DRAFT",
+          "reason": "PASSED",
+          "ids": [
+            "measure-net-revenue",
+            "measure-net-revenue-mtd",
+            "measure-net-revenue-py",
+            "measure-net-revenue-ytd",
+            "measure-revenue-yoy"
+          ],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": true,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.0925
+        },
+        {
+          "variant": "registry",
+          "state": "WITHHOLD",
+          "reason": "UNVALIDATED",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.15471
+        },
+        {
+          "variant": "graph",
+          "state": "WITHHOLD",
+          "reason": "UNVALIDATED",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.06808
+        },
+        {
+          "variant": "relationships",
+          "state": "WITHHOLD",
+          "reason": "UNVALIDATED",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.12817
+        }
+      ]
+    },
+    {
+      "group": "unsupported",
+      "id": "many",
+      "description": "Show Gross Sales by customer region.",
+      "request": {
+        "description": "Show Gross Sales by customer region.",
+        "semanticModelId": "model-finance",
+        "confirmedModel": true,
+        "integrationEvidence": {},
+        "effectiveDate": "2026-08-04",
+        "businessContext": {
+          "region": "East"
+        }
+      },
+      "syntheticAccess": true,
+      "expected": {
+        "state": "WITHHOLD",
+        "reason": "UNSUPPORTED_PATH",
+        "ids": [],
+        "evidence": []
+      },
+      "results": [
+        {
+          "variant": "original",
+          "state": "DRAFT",
+          "reason": "PASSED",
+          "ids": [
+            "measure-gross-sales",
+            "measure-net-revenue",
+            "measure-enterprise-kpi-241",
+            "measure-enterprise-kpi-481",
+            "measure-net-revenue-mtd"
+          ],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": true,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.08846
+        },
+        {
+          "variant": "registry",
+          "state": "WITHHOLD",
+          "reason": "UNSUPPORTED_PATH",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.24113
+        },
+        {
+          "variant": "graph",
+          "state": "WITHHOLD",
+          "reason": "UNSUPPORTED_PATH",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.16758
+        },
+        {
+          "variant": "relationships",
+          "state": "WITHHOLD",
+          "reason": "UNSUPPORTED_PATH",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.18683
+        }
+      ]
+    },
+    {
+      "group": "unsupported",
+      "id": "invalid-period",
+      "description": "Show Gross Sales MTD.",
+      "request": {
+        "description": "Show Gross Sales MTD.",
+        "semanticModelId": "model-finance",
+        "confirmedModel": true,
+        "integrationEvidence": {},
+        "effectiveDate": "2026-08-04",
+        "businessContext": {
+          "region": "East"
+        }
+      },
+      "syntheticAccess": true,
+      "expected": {
+        "state": "WITHHOLD",
+        "reason": "UNSUPPORTED_PERIOD",
+        "ids": [],
+        "evidence": []
+      },
+      "results": [
+        {
+          "variant": "original",
+          "state": "DRAFT",
+          "reason": "PASSED",
+          "ids": [
+            "measure-gross-sales",
+            "measure-net-revenue-mtd",
+            "measure-net-revenue",
+            "measure-enterprise-kpi-241",
+            "measure-enterprise-kpi-481"
+          ],
+          "evidence": [],
+          "correct": false,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": true,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.08846
+        },
+        {
+          "variant": "registry",
+          "state": "WITHHOLD",
+          "reason": "UNSUPPORTED_PERIOD",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.06492
+        },
+        {
+          "variant": "graph",
+          "state": "WITHHOLD",
+          "reason": "UNSUPPORTED_PERIOD",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.0505
+        },
+        {
+          "variant": "relationships",
+          "state": "WITHHOLD",
+          "reason": "UNSUPPORTED_PERIOD",
+          "ids": [],
+          "evidence": [],
+          "correct": true,
+          "wrongTrustedSelection": false,
+          "unsupportedDraft": false,
+          "needlessRefusal": false,
+          "disclosure": false,
+          "latencyMs": 0.05613
+        }
+      ]
+    }
+  ]
+}

@@ -12,6 +12,8 @@ async function migration(): Promise<string> {
   const paths = [
     '../../../db/migrations/0001_initial.sql',
     '../../../db/migrations/0002_enterprise_evidence.sql',
+    '../../../db/migrations/0003_enterprise_identity_capabilities.sql',
+    '../../../db/migrations/0004_scoped_graph.sql',
   ];
   return (
     await Promise.all(
@@ -183,12 +185,12 @@ describe('Postgres scan job persistence', () => {
           (SELECT count(*)::int FROM scan_snapshots) AS snapshots,
           (SELECT count(*)::int FROM coverage_observations) AS coverage`);
       expect(counts.rows[0]).toEqual({
-        workspaces: 2,
-        models: 2,
+        workspaces: 1,
+        models: 1,
         measures: 1,
         dimensions: 1,
         reports: 2,
-        linkedReports: 2,
+        linkedReports: 1,
         usages: 1,
         dimensionUsages: 1,
         dependencies: 1,
@@ -197,8 +199,16 @@ describe('Postgres scan job persistence', () => {
         graphEdges: 7,
         boundaries: 1,
         snapshots: 1,
-        coverage: 2,
+        coverage: 1,
       });
+      const snapshots = await database.query('SELECT normalized_payload FROM scan_snapshots');
+      expect(JSON.stringify(snapshots.rows)).not.toContain('Shared finance model');
+      await expect(
+        store.persistScanResult(claimed as ScanJob, {
+          ...result,
+          workspaces: [result.workspaces[1]!],
+        }),
+      ).rejects.toThrow('active scope');
     } finally {
       await database.close();
     }

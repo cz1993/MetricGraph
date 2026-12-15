@@ -1,14 +1,15 @@
+import { loadKpiRegistry, registryRows } from '@metricgraph/domain';
 import type {
   ClassificationResult,
-  ContextSlice,
+  SemanticModel,
+  ObservedDimension,
+  Report,
+  UsageObservation,
   GraphEdge,
   GraphNode,
   GraphViewModel,
   KPIConcept,
   KPIContractVersion,
-  KPIProjection,
-  KPIVariant,
-  ImplementationBinding,
   ObservedMeasure,
   Provenance,
   ReconciliationDecision,
@@ -35,11 +36,6 @@ function iso(value: unknown): string {
 
 function textOrNull(value: unknown): string | null {
   return typeof value === 'string' ? value : null;
-}
-
-function dateOrNull(value: unknown): string | null {
-  if (value instanceof Date) return value.toISOString().slice(0, 10);
-  return typeof value === 'string' ? value.slice(0, 10) : null;
 }
 
 function json<T>(value: unknown): T {
@@ -198,10 +194,62 @@ function reviewPacketForRuntime(input: {
   };
 }
 
+export type MetadataActor = { id: string; tenantId: string };
+const visibleWorkspaces = `SELECT se.workspace_id, ws.id AS scope_id,ws.revision,fw.display_name
+ FROM metadata_scope_grants g JOIN workspace_scopes ws ON ws.id=g.scope_id AND ws.tenant_id=g.tenant_id
+ JOIN workspace_scope_entries se ON se.scope_id=ws.id AND se.state='ACTIVE'
+ JOIN fabric_workspaces fw ON fw.workspace_id=se.workspace_id AND fw.tenant_id=ws.tenant_id
+ WHERE g.actor_id=$1 AND g.tenant_id=$2 AND ws.status='ACTIVE' AND lower(fw.state)='active'
+ AND ($3::text IS NULL OR ws.id=$3)`;
+const visibleModels = `SELECT DISTINCT sm.* FROM semantic_models sm JOIN (${visibleWorkspaces}) w USING(workspace_id)
+  JOIN fabric_workspaces fw USING(workspace_id) WHERE fw.updated_at=sm.updated_at`;
+const availableProjections = `SELECT s.scope_id FROM graph_scope_snapshots s
+  WHERE s.workspace_ids<>ARRAY[]::uuid[] AND s.workspace_ids=ARRAY(
+    SELECT workspace_id FROM allowed a WHERE a.scope_id=s.scope_id AND a.revision=s.revision ORDER BY workspace_id)`;
+const currentClassifications = `SELECT DISTINCT ON (c.measure_id) c.* FROM public.classification_results c
+  WHERE c.scope_id IN (${availableProjections}) ORDER BY c.measure_id,c.updated_at DESC,c.id`;
+// Restrict discovery, counts and review packets to the same grants as the planner.
+// The CTEs shadow physical tables so every join starts from authorized, current rows.
+const readableMetadata = `WITH allowed AS (${visibleWorkspaces}),
+  fabric_workspaces AS (SELECT * FROM public.fabric_workspaces WHERE workspace_id IN (SELECT workspace_id FROM allowed)),
+  semantic_models AS (SELECT m.* FROM public.semantic_models m JOIN fabric_workspaces w USING(workspace_id) WHERE m.updated_at=w.updated_at),
+  observed_measures AS (SELECT m.* FROM public.observed_measures m JOIN semantic_models s ON m.semantic_model_id=s.id AND m.updated_at=s.updated_at),
+  observed_dimensions AS (SELECT d.* FROM public.observed_dimensions d JOIN semantic_models s ON d.semantic_model_id=s.id AND d.updated_at=s.updated_at),
+  reports AS (SELECT r.* FROM public.reports r JOIN fabric_workspaces w USING(workspace_id) WHERE r.updated_at=w.updated_at),
+  usage_observations AS (SELECT u.* FROM public.usage_observations u JOIN reports r ON u.report_id=r.id AND u.updated_at=r.updated_at
+    JOIN observed_measures m ON m.id=u.measure_id AND m.semantic_model_id=r.semantic_model_id),
+  implementation_bindings AS (SELECT * FROM public.implementation_bindings WHERE measure_id IN (SELECT id FROM observed_measures)),
+  kpi_concepts AS (SELECT * FROM public.kpi_concepts WHERE id IN (SELECT v.kpi_concept_id FROM public.kpi_contract_versions v JOIN implementation_bindings b ON b.contract_version_id=v.id)),
+  kpi_contract_versions AS (SELECT * FROM public.kpi_contract_versions WHERE kpi_concept_id IN (SELECT id FROM kpi_concepts)),
+  reconciliation_cases AS (SELECT * FROM public.reconciliation_cases WHERE left_measure_id IN (SELECT id FROM observed_measures) AND right_measure_id IN (SELECT id FROM observed_measures)),
+  classification_results AS (SELECT * FROM (${currentClassifications}) c WHERE c.measure_id IN (SELECT id FROM observed_measures)),
+  sandbox_metrics AS (SELECT * FROM public.sandbox_metrics WHERE source_kpi_id IN (SELECT id FROM kpi_concepts)),
+  coverage_observations AS (SELECT c.* FROM public.coverage_observations c JOIN scan_jobs j ON c.scan_job_id=j.id JOIN allowed a ON a.scope_id=j.scope_id AND a.workspace_id::text=c.subject_id)`;
+function accessValues(actor: MetadataActor, scopeId?: string) {
+  return [actor.id, actor.tenantId, scopeId ?? null];
+}
 const graphLensEdges: Record<string, string[]> = {
-  BUSINESS: ['IN_WORKSPACE', 'DEFINED_IN', 'BINDS_TO', 'IMPLEMENTS'],
+  BUSINESS: [
+    'HAS_VERSION',
+    'VARIANT_OF',
+    'PROJECTS',
+    'SCOPED_TO',
+    'IN_WORKSPACE',
+    'DEFINED_IN',
+    'BINDS_TO',
+    'IMPLEMENTS',
+  ],
   DEPENDENCIES: ['DEFINED_IN', 'DEPENDS_ON', 'IMPLEMENTS', 'CONFLICTS_WITH'],
-  USAGE_IMPACT: ['BINDS_TO', 'DISPLAYS', 'SLICES_BY', 'DEPENDS_ON', 'CONFLICTS_WITH'],
+  USAGE_IMPACT: [
+    'SIMILAR_TO',
+    'DEFINED_IN',
+    'IMPLEMENTS',
+    'BINDS_TO',
+    'DISPLAYS',
+    'SLICES_BY',
+    'DEPENDS_ON',
+    'CONFLICTS_WITH',
+  ],
   RECONCILIATION: ['SIMILAR_TO', 'CONFLICTS_WITH', 'DEFINED_IN'],
   SANDBOX: ['DERIVED_FROM', 'PROMOTED_TO', 'SCOPED_TO'],
 };
@@ -209,7 +257,7 @@ const graphLensEdges: Record<string, string[]> = {
 export class PostgresRuntimeRepository {
   constructor(private readonly pool: Pool) {}
 
-  async overview() {
+  async overview(actor: MetadataActor, scopeId?: string) {
     const result = await this.pool.query<{
       workspaces: number;
       semantic_models: number;
@@ -227,7 +275,8 @@ export class PostgresRuntimeRepository {
       complete_dependency_coverage: number;
       partial_dependency_coverage: number;
       coverage_subjects: number;
-    }>(`SELECT
+    }>(
+      `${readableMetadata} SELECT
       (SELECT count(*)::int FROM fabric_workspaces) AS workspaces,
       (SELECT count(*)::int FROM semantic_models) AS semantic_models,
       (SELECT count(*)::int FROM reports) AS reports,
@@ -248,7 +297,9 @@ export class PostgresRuntimeRepository {
       (SELECT count(*)::int FROM coverage_observations WHERE visual_usage = 'PARTIAL') AS partial_visual_coverage,
       (SELECT count(*)::int FROM coverage_observations WHERE dependency = 'COMPLETE') AS complete_dependency_coverage,
       (SELECT count(*)::int FROM coverage_observations WHERE dependency = 'PARTIAL') AS partial_dependency_coverage,
-      (SELECT count(*)::int FROM coverage_observations) AS coverage_subjects`);
+      (SELECT count(*)::int FROM coverage_observations) AS coverage_subjects`,
+      accessValues(actor, scopeId),
+    );
     const row = result.rows[0]!;
     const limitationResult = await this.pool.query<{
       reason: string | null;
@@ -256,7 +307,8 @@ export class PostgresRuntimeRepository {
       affected_subjects: string[];
       visual_usage: string;
       dependency: string;
-    }>(`
+    }>(
+      `${readableMetadata}
       SELECT
         restriction_reason AS reason,
         count(*)::int AS count,
@@ -274,7 +326,9 @@ export class PostgresRuntimeRepository {
       FROM coverage_observations
       WHERE visual_usage <> 'COMPLETE'
       GROUP BY restriction_reason
-      ORDER BY count(*) DESC, restriction_reason NULLS LAST`);
+      ORDER BY count(*) DESC, restriction_reason NULLS LAST`,
+      accessValues(actor, scopeId),
+    );
     const limitationSummary = summarizeCoverageLimitations(
       limitationResult.rows.map((limitation) => ({
         reason: limitation.reason,
@@ -325,147 +379,75 @@ export class PostgresRuntimeRepository {
     };
   }
 
-  async listKpis(): Promise<KPIConcept[]> {
-    const result = await this.pool.query<Row>('SELECT * FROM kpi_concepts ORDER BY name, id');
-    return result.rows.map((row) => ({
-      id: String(row.id),
-      name: String(row.name),
-      aliases: json<string[]>(row.aliases),
-      businessQuestion: String(row.business_question),
-      domain: String(row.domain),
-      ownerId: String(row.owner_id),
-      stewardId: String(row.steward_id),
-      lifecycle: row.lifecycle as KPIConcept['lifecycle'],
-      criticality: row.criticality as KPIConcept['criticality'],
-      createdAt: iso(row.created_at),
-      updatedAt: iso(row.updated_at),
-    }));
+  async listKpis(actor: MetadataActor, scopeId?: string) {
+    return registryRows<KPIConcept>(
+      this.pool,
+      `SELECT * FROM kpi_concepts WHERE id IN (
+      SELECT kv.kpi_concept_id FROM kpi_contract_versions kv JOIN implementation_bindings ib ON ib.contract_version_id=kv.id
+      JOIN observed_measures om ON om.id=ib.measure_id JOIN (${visibleModels}) sm ON sm.id=om.semantic_model_id AND om.updated_at=sm.updated_at)
+      ORDER BY name,id`,
+      [actor.id, actor.tenantId, scopeId ?? null],
+    );
   }
 
-  async kpiRecord(id: string) {
-    const [conceptRows, versionRows, variantRows, projectionRows, contextRows, bindingRows] =
-      await Promise.all([
-        this.pool.query<Row>('SELECT * FROM kpi_concepts WHERE id = $1', [id]),
-        this.pool.query<Row>(
-          'SELECT * FROM kpi_contract_versions WHERE kpi_concept_id = $1 ORDER BY version DESC',
-          [id],
-        ),
-        this.pool.query<Row>(
-          'SELECT * FROM kpi_variants WHERE kpi_concept_id = $1 ORDER BY precedence DESC, id',
-          [id],
-        ),
-        this.pool.query<Row>(
-          'SELECT * FROM kpi_projections WHERE kpi_concept_id = $1 ORDER BY name, id',
-          [id],
-        ),
-        this.pool.query<Row>('SELECT * FROM context_slices WHERE kpi_concept_id = $1 ORDER BY id', [
-          id,
-        ]),
-        this.pool.query<Row>(
-          `SELECT ib.* FROM implementation_bindings ib
-           JOIN kpi_contract_versions kv ON kv.id = ib.contract_version_id
-           WHERE kv.kpi_concept_id = $1 ORDER BY ib.id`,
-          [id],
-        ),
-      ]);
-    if (!conceptRows.rows[0]) return null;
-    const concept = (await this.listKpis()).find((item) => item.id === id)!;
-    const versions: KPIContractVersion[] = versionRows.rows.map((row) => ({
-      id: String(row.id),
-      kpiConceptId: String(row.kpi_concept_id),
-      version: Number(row.version),
-      definition: String(row.definition),
-      numerator: textOrNull(row.numerator),
-      denominator: textOrNull(row.denominator),
-      inclusions: json<string[]>(row.inclusions),
-      exclusions: json<string[]>(row.exclusions),
-      filters: json<string[]>(row.filters),
-      grain: String(row.grain),
-      timeBasis: String(row.time_basis),
-      unit: String(row.unit),
-      format: String(row.format),
-      limitations: json<string[]>(row.limitations),
-      approverId: textOrNull(row.approver_id),
-      lifecycle: row.lifecycle as KPIContractVersion['lifecycle'],
-      immutable: Boolean(row.immutable),
-      validFrom: dateOrNull(row.valid_from)!,
-      validTo: dateOrNull(row.valid_to),
-      systemFrom: iso(row.system_from),
-      systemTo: row.system_to ? iso(row.system_to) : null,
-      createdAt: iso(row.created_at),
-      updatedAt: iso(row.updated_at),
-    }));
-    const variants: KPIVariant[] = variantRows.rows.map((row) => ({
-      id: String(row.id),
-      kpiConceptId: String(row.kpi_concept_id),
-      type: row.type as KPIVariant['type'],
-      name: String(row.name),
-      scopePredicate: json<KPIVariant['scopePredicate']>(row.scope_predicate),
-      changedClauses: json<string[]>(row.changed_clauses),
-      businessJustification: String(row.business_justification),
-      ownerId: String(row.owner_id),
-      approverId: textOrNull(row.approver_id),
-      precedence: Number(row.precedence),
-      lifecycle: row.lifecycle as KPIVariant['lifecycle'],
-      validFrom: dateOrNull(row.valid_from)!,
-      validTo: dateOrNull(row.valid_to),
-      systemFrom: iso(row.system_from),
-      systemTo: row.system_to ? iso(row.system_to) : null,
-      createdAt: iso(row.created_at),
-      updatedAt: iso(row.updated_at),
-    }));
-    const projections: KPIProjection[] = projectionRows.rows.map((row) => ({
-      id: String(row.id),
-      kpiConceptId: String(row.kpi_concept_id),
-      type: row.type as KPIProjection['type'],
-      name: String(row.name),
-      description: String(row.description),
-      createdAt: iso(row.created_at),
-      updatedAt: iso(row.updated_at),
-    }));
-    const contextSlices: ContextSlice[] = contextRows.rows.map((row) => ({
-      id: String(row.id),
-      kpiConceptId: String(row.kpi_concept_id),
-      dimensions: json<ContextSlice['dimensions']>(row.dimensions),
-      label: String(row.label),
-      createdAt: iso(row.created_at),
-      updatedAt: iso(row.updated_at),
-    }));
-    const implementationBindings: ImplementationBinding[] = bindingRows.rows.map((row) => ({
-      id: String(row.id),
-      contractVersionId: String(row.contract_version_id),
-      variantId: textOrNull(row.variant_id),
-      projectionId: textOrNull(row.projection_id),
-      measureId: String(row.measure_id),
-      conformance: row.conformance as ImplementationBinding['conformance'],
-      validationState: row.validation_state as ImplementationBinding['validationState'],
-      createdAt: iso(row.created_at),
-      updatedAt: iso(row.updated_at),
-    }));
-    const measureIds = implementationBindings.map(({ measureId }) => measureId);
-    const related =
-      measureIds.length > 0
-        ? await this.pool.query<Row>('SELECT * FROM observed_measures WHERE id = ANY($1::text[])', [
-            measureIds,
-          ])
-        : { rows: [] };
+  async kpiModels(actor: MetadataActor, id: string, scopeId?: string) {
+    const result = await this.pool.query<{ id: string }>(
+      `SELECT DISTINCT sm.id FROM (${visibleModels}) sm
+      JOIN observed_measures om ON om.semantic_model_id=sm.id AND om.updated_at=sm.updated_at
+      JOIN implementation_bindings ib ON ib.measure_id=om.id
+      JOIN kpi_contract_versions kv ON kv.id=ib.contract_version_id WHERE kv.kpi_concept_id=$4`,
+      [actor.id, actor.tenantId, scopeId ?? null, id],
+    );
+    return result.rows.map((r) => r.id);
+  }
+
+  async modelEvidence(actor: MetadataActor, modelId: string, scopeId?: string) {
+    const access = [actor.id, actor.tenantId, scopeId ?? null, modelId];
+    const [model] = await registryRows<SemanticModel & { workspaceName: string }>(
+      this.pool,
+      `SELECT sm.*,fw.display_name AS workspace_name FROM (${visibleModels}) sm JOIN fabric_workspaces fw USING(workspace_id) WHERE sm.id=$4`,
+      access,
+    );
+    if (!model) return null;
+    const measures = await registryRows<ObservedMeasure>(
+      this.pool,
+      'SELECT * FROM observed_measures WHERE semantic_model_id=$1 AND updated_at=$2 ORDER BY id',
+      [model.id, model.updatedAt],
+    );
+    const dimensions = await registryRows<ObservedDimension>(
+      this.pool,
+      'SELECT * FROM observed_dimensions WHERE semantic_model_id=$1 AND updated_at=$2 ORDER BY id',
+      [model.id, model.updatedAt],
+    );
+    const reports = await registryRows<Report>(
+      this.pool,
+      `SELECT DISTINCT r.* FROM reports r JOIN (${visibleWorkspaces}) w USING(workspace_id)
+      JOIN fabric_workspaces fw USING(workspace_id) WHERE r.semantic_model_id=$4 AND r.updated_at=fw.updated_at
+      AND EXISTS(SELECT FROM (${visibleWorkspaces}) mw WHERE mw.workspace_id=$5 AND mw.scope_id=w.scope_id)`,
+      [...access, model.workspaceId],
+    );
+    const measureIds = measures.map((m) => m.id);
+    const usage = await registryRows<UsageObservation>(
+      this.pool,
+      `SELECT u.* FROM usage_observations u JOIN reports r ON u.report_id=r.id AND u.updated_at=r.updated_at
+      WHERE measure_id=ANY($1::text[]) AND report_id=ANY($2::text[])`,
+      [measureIds, reports.map((r) => r.id)],
+    );
+    const registry = await loadKpiRegistry(this.pool, measureIds);
     return {
-      concept,
-      versions,
-      variants,
-      projections,
-      contextSlices,
-      implementationBindings,
-      relatedMeasures: related.rows.flatMap((row) => {
-        const item = measure(row);
-        return item ? [item] : [];
-      }),
-      activeResolution: null,
+      model,
+      workspaceName: model.workspaceName,
+      measures,
+      dimensions,
+      reports,
+      usage,
+      registry,
     };
   }
 
-  async governance() {
-    const result = await this.pool.query<Record<string, number>>(`SELECT
+  async governance(actor: MetadataActor, scopeId?: string) {
+    const result = await this.pool.query<Record<string, number>>(
+      `${readableMetadata} SELECT
       (SELECT count(*)::int FROM kpi_concepts) AS kpis,
       (SELECT count(DISTINCT kpi_concept_id)::int FROM kpi_contract_versions
         WHERE definition <> '') AS defined_kpis,
@@ -473,12 +455,14 @@ export class PostgresRuntimeRepository {
         WHERE owner_id <> '' AND steward_id <> '') AS owned_kpis,
       (SELECT count(*)::int FROM observed_measures) AS measures,
       (SELECT count(DISTINCT measure_id)::int FROM implementation_bindings
-        WHERE validation_state IN ('PASSED', 'WARNING')) AS mapped_measures,
+        WHERE validation_state='PASSED' AND conformance='EXACT') AS mapped_measures,
       (SELECT count(*)::int FROM reports) AS reports,
       (SELECT count(DISTINCT report_id)::int FROM usage_observations) AS evidenced_reports,
       (SELECT count(*)::int FROM sandbox_metrics) AS sandbox_metrics,
       (SELECT count(*)::int FROM sandbox_metrics
-        WHERE lifecycle IN ('ARCHIVED', 'DISPOSED') OR expires_at > now()) AS compliant_sandbox`);
+        WHERE lifecycle IN ('ARCHIVED', 'DISPOSED') OR expires_at > now()) AS compliant_sandbox`,
+      accessValues(actor, scopeId),
+    );
     const row = result.rows[0] ?? {};
     const score = (numerator: number, denominator: number) =>
       denominator > 0 ? Math.round((numerator / denominator) * 100) : 0;
@@ -519,6 +503,8 @@ export class PostgresRuntimeRepository {
   }
 
   async listMeasures(input: {
+    actor: MetadataActor;
+    scopeId?: string;
     page?: number;
     pageSize?: number;
     q?: string;
@@ -526,8 +512,10 @@ export class PostgresRuntimeRepository {
     modelId?: string;
   }) {
     const paging = page(input);
-    const values: unknown[] = [];
-    const filters: string[] = [];
+    const values: unknown[] = [input.actor.id, input.actor.tenantId, input.scopeId ?? null];
+    const filters: string[] = [
+      `sm.id IN (SELECT id FROM (${visibleModels}) visible) AND om.updated_at=sm.updated_at`,
+    ];
     if (input.q?.trim()) {
       values.push(`%${input.q.trim()}%`);
       filters.push(
@@ -545,7 +533,7 @@ export class PostgresRuntimeRepository {
     values.push(paging.pageSize, paging.offset);
     const where = filters.length ? `WHERE ${filters.join(' AND ')}` : '';
     const result = await this.pool.query<Row>(
-      `SELECT om.*, sm.name AS model_name, fw.display_name AS workspace_name,
+      `WITH allowed AS (${visibleWorkspaces}),visible_classes AS (${currentClassifications}) SELECT om.*, sm.name AS model_name, fw.display_name AS workspace_name,
               cr.id AS classification_id, cr.measure_id AS classification_measure_id,
               cr.classification AS classification_classification,
               cr.secondary_tags AS classification_secondary_tags,
@@ -563,10 +551,16 @@ export class PostgresRuntimeRepository {
        FROM observed_measures om
        JOIN semantic_models sm ON sm.id = om.semantic_model_id
        LEFT JOIN fabric_workspaces fw ON fw.workspace_id = sm.workspace_id
-       LEFT JOIN classification_results cr ON cr.measure_id = om.id
-       LEFT JOIN usage_observations u ON u.measure_id = om.id
-       LEFT JOIN dependency_observations d ON d.source_measure_id = om.id
-       LEFT JOIN dependency_observations inbound ON inbound.target_id = om.id
+       LEFT JOIN classification_results cr ON cr.measure_id = om.id AND cr.id IN (SELECT id FROM visible_classes)
+       LEFT JOIN usage_observations u ON u.measure_id = om.id AND EXISTS(SELECT FROM reports r JOIN (${visibleWorkspaces}) w USING(workspace_id)
+           WHERE r.id=u.report_id AND r.updated_at=u.updated_at AND r.semantic_model_id=om.semantic_model_id
+             AND EXISTS(SELECT FROM allowed mw WHERE mw.scope_id=w.scope_id AND mw.workspace_id=sm.workspace_id)
+             AND EXISTS(SELECT FROM fabric_workspaces rf WHERE rf.workspace_id=r.workspace_id AND rf.updated_at=r.updated_at))
+       LEFT JOIN dependency_observations d ON d.source_measure_id = om.id AND d.updated_at=om.updated_at
+         AND (EXISTS(SELECT FROM observed_measures tm WHERE tm.id=d.target_id AND tm.semantic_model_id=om.semantic_model_id AND tm.updated_at=om.updated_at)
+           OR EXISTS(SELECT FROM observed_dimensions td WHERE td.id=d.target_id AND td.semantic_model_id=om.semantic_model_id AND td.updated_at=om.updated_at))
+       LEFT JOIN dependency_observations inbound ON inbound.target_id = om.id AND inbound.updated_at=om.updated_at
+          AND EXISTS(SELECT FROM observed_measures m WHERE m.id=inbound.source_measure_id AND m.semantic_model_id=om.semantic_model_id)
        ${where}
        GROUP BY om.id, sm.name, fw.display_name, cr.id
        ORDER BY om.name, om.id
@@ -592,13 +586,15 @@ export class PostgresRuntimeRepository {
   }
 
   async listReviewCases(input: {
+    actor: MetadataActor;
+    scopeId?: string;
     page?: number;
     pageSize?: number;
     triage?: 'GOVERNED' | 'CANDIDATE' | 'CONFLICTING' | 'DUPLICATE' | 'PLACEHOLDER';
   }) {
     const paging = page(input);
     const result = await this.pool.query<Row>(
-      `WITH triage AS (
+      `${readableMetadata}, triage AS (
         SELECT 'governed:' || ib.id AS id,
                'GOVERNED_KPI_IMPLEMENTATION' AS type,
                ib.measure_id AS left_measure_id,
@@ -608,7 +604,7 @@ export class PostgresRuntimeRepository {
                  om.name || ' is bound to governed KPI ' || kc.name || '.',
                  'KPI approval, implementation conformance (' || ib.conformance || '), validation (' || ib.validation_state || '), and Power BI endorsement remain separate trust dimensions.'
                ) AS reasons,
-               'APPROVED' AS decision,
+               'BOUND' AS decision,
                NULL AS decided_by,
                ib.updated_at AS decided_at,
                ib.created_at AS created_at,
@@ -738,11 +734,16 @@ export class PostgresRuntimeRepository {
           LIMIT 6
         ) workspace_impact
       ) iw ON true
-      WHERE ($1::text IS NULL OR t.triage_type = $1)
+      WHERE ($4::text IS NULL OR t.triage_type = $4)
       ORDER BY CASE t.triage_type WHEN 'GOVERNED' THEN 0 WHEN 'CANDIDATE' THEN 1 WHEN 'CONFLICTING' THEN 2 WHEN 'DUPLICATE' THEN 3 ELSE 4 END,
                t.score DESC, t.id
-      LIMIT $2 OFFSET $3`,
-      [input.triage ?? null, paging.pageSize, paging.offset],
+      LIMIT $5 OFFSET $6`,
+      [
+        ...accessValues(input.actor, input.scopeId),
+        input.triage ?? null,
+        paging.pageSize,
+        paging.offset,
+      ],
     );
     const total = Number(result.rows[0]?.total_count ?? 0);
     return pageResult(
@@ -786,6 +787,16 @@ export class PostgresRuntimeRepository {
       paging.page,
       paging.pageSize,
     );
+  }
+
+  async canReview(actor: MetadataActor, id: string) {
+    const result = await this.pool.query(
+      `${readableMetadata}
+      SELECT FROM observed_measures WHERE 'candidate:'||id=$4 OR 'placeholder:'||id=$4
+      UNION ALL SELECT FROM reconciliation_cases WHERE id=$4 LIMIT 1`,
+      [...accessValues(actor), id],
+    );
+    return result.rows.length > 0;
   }
 
   async decideReviewCase(
@@ -1003,6 +1014,9 @@ export class PostgresRuntimeRepository {
   }
 
   async graph(input: {
+    actor: MetadataActor;
+    scopeId?: string;
+    effectiveDate?: string;
     focusNodeId: string;
     lens: string;
     depth: number;
@@ -1010,12 +1024,25 @@ export class PostgresRuntimeRepository {
     limit: number;
   }): Promise<GraphViewModel | null> {
     const focus = await this.pool.query<Row>(
-      `SELECT * FROM graph_nodes WHERE id = $1 OR source_record_id = $1
-       ORDER BY CASE WHEN id = $1 THEN 0 ELSE 1 END LIMIT 1`,
-      [input.focusNodeId],
+      `WITH visible AS (${visibleWorkspaces})
+      SELECT n.*,s.complete,s.refreshed_at,
+        (s.stale OR EXISTS(SELECT FROM fabric_workspaces w WHERE w.workspace_id=ANY(s.workspace_ids) AND w.updated_at>s.refreshed_at)
+        OR EXISTS(SELECT FROM scan_jobs j WHERE j.scope_id=s.scope_id AND j.updated_at>s.refreshed_at AND j.status='FAILED')
+        OR EXISTS(SELECT FROM reconciliation_cases rc JOIN graph_nodes gn ON gn.source_record_id=rc.left_measure_id AND gn.scope_id=s.scope_id
+            WHERE rc.updated_at>s.refreshed_at AND rc.decision<>'PENDING')) AS stale_snapshot
+      FROM graph_nodes n JOIN graph_scope_snapshots s ON s.scope_id=n.scope_id
+      WHERE (n.id=$4 OR n.source_record_id=$4) AND s.workspace_ids<>ARRAY[]::uuid[]
+        AND s.workspace_ids=ARRAY(SELECT workspace_id FROM visible v WHERE v.scope_id=s.scope_id AND v.revision=s.revision ORDER BY workspace_id)
+      ORDER BY s.refreshed_at DESC,n.id LIMIT 1`,
+      [input.actor.id, input.actor.tenantId, input.scopeId ?? null, input.focusNodeId],
     );
     const focusRow = focus.rows[0];
     if (!focusRow) return null;
+    let truncated = false;
+    const limitations: string[] = [];
+    if (!focusRow.complete) limitations.push('Scan coverage is incomplete.');
+    if (focusRow.stale_snapshot)
+      limitations.push('Stale projection. Refresh the scope before relying on these observations.');
     const focusId = String(focusRow.id);
     const edgeTypes = graphLensEdges[input.lens] ?? [];
     const nodes = new Map<string, Row>([[focusId, focusRow]]);
@@ -1029,30 +1056,36 @@ export class PostgresRuntimeRepository {
             ? 'source_node_id = ANY($1::text[])'
             : '(source_node_id = ANY($1::text[]) OR target_node_id = ANY($1::text[]))',
       ];
-      const values: unknown[] = [frontier];
+      const values: unknown[] = [frontier, focusRow.scope_id];
+      clauses.push(
+        'source_node_id IN (SELECT id FROM graph_nodes WHERE scope_id=$2) AND target_node_id IN (SELECT id FROM graph_nodes WHERE scope_id=$2)',
+      );
       if (edgeTypes.length > 0) {
         values.push(edgeTypes);
         clauses.push(`type = ANY($${values.length}::text[])`);
       }
-      values.push(Math.max(input.limit * 4, input.limit));
+      const edgeLimit = input.limit * 4;
+      values.push(edgeLimit + 1);
       const edgeRows = await this.pool.query<Row>(
         `SELECT * FROM graph_edges WHERE ${clauses.join(' AND ')}
          ORDER BY id LIMIT $${values.length}`,
         values,
       );
       const next = new Set<string>();
-      edgeRows.rows.forEach((row) => {
+      if (edgeRows.rows.length > edgeLimit) truncated = true;
+      edgeRows.rows.slice(0, edgeLimit).forEach((row) => {
         edges.set(String(row.id), row);
         next.add(String(row.source_node_id));
         next.add(String(row.target_node_id));
       });
       const remaining = Math.max(0, input.limit - nodes.size);
+      if ([...next].filter((id) => !nodes.has(id)).length > remaining) truncated = true;
       if (remaining === 0) break;
       const missing = [...next].filter((id) => !nodes.has(id)).slice(0, remaining);
       if (missing.length === 0) break;
       const nodeRows = await this.pool.query<Row>(
-        'SELECT * FROM graph_nodes WHERE id = ANY($1::text[])',
-        [missing],
+        'SELECT * FROM graph_nodes WHERE id = ANY($1::text[]) AND scope_id=$2',
+        [missing, focusRow.scope_id],
       );
       nodeRows.rows.forEach((row) => nodes.set(String(row.id), row));
       frontier = nodeRows.rows.map((row) => String(row.id));
@@ -1084,26 +1117,32 @@ export class PostgresRuntimeRepository {
         createdAt: iso(row.created_at),
         updatedAt: iso(row.updated_at),
       }));
-    const view = boundedNeighborhood({ nodes: graphNodes, edges: graphEdges }, focusId, {
-      depth: input.depth,
-      direction: input.direction,
-      limit: input.limit,
-    });
+    if (focusRow.stale_snapshot)
+      for (const edge of graphEdges) {
+        if (edge.provenance.evidenceState === 'APPROVED')
+          edge.provenance = { ...edge.provenance, evidenceState: 'INFERRED', confidence: 0 };
+      }
+    const view = boundedNeighborhood(
+      { nodes: graphNodes, edges: graphEdges, limitations, truncated },
+      focusId,
+      {
+        ...(input.effectiveDate ? { effectiveDate: input.effectiveDate } : {}),
+        depth: input.depth,
+        direction: input.direction,
+        limit: input.limit,
+      },
+    );
     const report = view.nodes.find(({ kind }) => kind === 'Report');
     if (report) {
-      const explanation = shortestExplanationPath(
-        { nodes: graphNodes, edges: graphEdges },
-        focusId,
-        report.id,
-      );
+      const explanation = shortestExplanationPath(view, focusId, report.id, input.direction);
       if (explanation) view.explanationPaths.push(explanation);
     }
     return view;
   }
 
-  async matrix(limit = 250) {
+  async matrix(actor: MetadataActor, limit = 250, scopeId?: string) {
     const result = await this.pool.query<Row>(
-      `SELECT om.id AS measure_id, om.name AS measure_name,
+      `${readableMetadata} SELECT om.id AS measure_id, om.name AS measure_name,
               od.id AS dimension_id, od.table_name, od.column_name,
               count(DISTINCT mu.report_id)::int AS report_count,
               count(DISTINCT mu.visual_id)::int AS visual_count
@@ -1114,8 +1153,8 @@ export class PostgresRuntimeRepository {
        JOIN observed_dimensions od ON od.id = du.dimension_id
        GROUP BY om.id, om.name, od.id, od.table_name, od.column_name
        ORDER BY report_count DESC, visual_count DESC, om.name, od.table_name, od.column_name
-       LIMIT $1`,
-      [Math.min(1_000, Math.max(1, limit))],
+       LIMIT $4`,
+      [...accessValues(actor, scopeId), Math.min(1_000, Math.max(1, limit))],
     );
     return {
       cells: result.rows.map((row) => ({
@@ -1130,21 +1169,21 @@ export class PostgresRuntimeRepository {
     };
   }
 
-  async search(query: string, limit = 20) {
+  async search(actor: MetadataActor, query: string, limit = 20, scopeId?: string) {
     const term = `%${query.trim()}%`;
     if (!query.trim()) return { items: [] };
     const result = await this.pool.query<Row>(
-      `SELECT * FROM (
+      `${readableMetadata} SELECT * FROM (
         SELECT id, name AS label, 'KPI' AS kind, '/catalog/' || id AS href, domain AS context
-        FROM kpi_concepts WHERE name ILIKE $1 OR aliases::text ILIKE $1
+        FROM kpi_concepts WHERE name ILIKE $4 OR aliases::text ILIKE $4
         UNION ALL
         SELECT id, name, 'MEASURE', '/measures?focus=' || id, table_name
-        FROM observed_measures WHERE name ILIKE $1 OR table_name ILIKE $1
+        FROM observed_measures WHERE name ILIKE $4 OR table_name ILIKE $4
         UNION ALL
         SELECT id, name, 'REPORT', '/graph?focus=' || id, COALESCE(format, 'Report')
-        FROM reports WHERE name ILIKE $1
-      ) results ORDER BY label, id LIMIT $2`,
-      [term, Math.min(50, Math.max(1, limit))],
+        FROM reports WHERE name ILIKE $4
+      ) results ORDER BY label, id LIMIT $5`,
+      [...accessValues(actor, scopeId), term, Math.min(50, Math.max(1, limit))],
     );
     return {
       items: result.rows.map((row) => ({

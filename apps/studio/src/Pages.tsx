@@ -21,7 +21,15 @@ import { Button, ProgressBar, Tab, TabList, Textarea } from '@fluentui/react-com
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { lazy, Suspense, useState } from 'react';
 import { Link, NavLink, useParams, useSearchParams } from './router.js';
-import type { DaxPreviewRequest, KPIConcept, ScanJob } from '@metricgraph/contracts';
+import type {
+  DaxPreviewRequest,
+  KPIConcept,
+  KpiDecision,
+  KpiContextInput,
+  ReportDesignIntegrationEvidence,
+  ReportDesignRequest,
+  ScanJob,
+} from '@metricgraph/contracts';
 import { queries, type MeasureView, type ResolutionView, type ReviewCaseView } from './api.js';
 import {
   CoverageBadge,
@@ -64,6 +72,7 @@ const kpiManagementViews = [
   { to: '/reviews', label: 'Work Queue' },
   { to: '/catalog', label: 'KPI Catalog' },
   { to: '/agent', label: 'Draft & Simulate' },
+  { to: '/report-designer', label: 'Report Designer' },
   { to: '/sandbox', label: 'Sandbox' },
 ];
 
@@ -737,20 +746,134 @@ export function SearchPage() {
   );
 }
 
+const staticDemo = import.meta.env.VITE_METRICGRAPH_STATIC_DEMO === 'true';
+function useKpiContext() {
+  const [effectiveDate, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [region, setRegion] = useState('');
+  const [regionRole, setRole] = useState('');
+  const [period, setPeriod] = useState('');
+  const input: KpiContextInput = {
+    ...(effectiveDate ? { effectiveDate } : {}),
+    ...(region ? { businessContext: { region } } : {}),
+    ...(regionRole ? { regionRole: regionRole as KpiContextInput['regionRole'] } : {}),
+    ...(period ? { period: period as KpiContextInput['period'] } : {}),
+  };
+  return {
+    input,
+    query: { effectiveDate, region, regionRole, period },
+    fields: (
+      <fieldset className="kpi-context" disabled={staticDemo}>
+        <legend>Business context</legend>
+        <label className="field">
+          Effective date
+          <input type="date" value={effectiveDate} onChange={(e) => setDate(e.target.value)} />
+        </label>
+        <label className="field">
+          Business region
+          <input
+            placeholder="Unspecified"
+            value={region}
+            onChange={(e) => setRegion(e.target.value)}
+          />
+        </label>
+        <label className="field">
+          Breakdown
+          <select value={regionRole} onChange={(e) => setRole(e.target.value)}>
+            <option value="">As requested</option>
+            <option value="CUSTOMER_REGION">Customer region</option>
+            <option value="SHIPMENT_DESTINATION">Shipment destination</option>
+          </select>
+        </label>
+        <label className="field">
+          Period
+          <select value={period} onChange={(e) => setPeriod(e.target.value)}>
+            <option value="">As requested</option>
+            <option value="CURRENT_PERIOD">Current</option>
+            {['MTD', 'QTD', 'YTD', 'PRIOR_YEAR', 'ROLLING_PERIOD', 'TARGET', 'VARIANCE'].map(
+              (p) => (
+                <option key={p} value={p}>
+                  {p.replaceAll('_', ' ')}
+                </option>
+              ),
+            )}
+          </select>
+        </label>
+      </fieldset>
+    ),
+  };
+}
+
+function DecisionPanel({ decision }: { decision: KpiDecision | undefined }) {
+  if (staticDemo)
+    return (
+      <p>
+        Current registry checks require the connected API. This snapshot is for inspection only.
+      </p>
+    );
+  if (!decision) return null;
+  return (
+    <section className="kpi-decision" aria-label="Implementation evidence" aria-live="polite">
+      <strong>
+        {decision.state} · {decision.reason.replaceAll('_', ' ')}
+      </strong>
+      <p>{decision.message}</p>
+      <p>
+        {[
+          decision.contractVersionId,
+          decision.variantId,
+          decision.projectionId,
+          decision.measureId,
+          decision.dimensionId,
+        ]
+          .filter(Boolean)
+          .join(' · ')}
+      </p>
+      <span>
+        Source coverage {decision.coverage.toLowerCase()}{' '}
+        {decision.observedAt ? ' · observed ' + decision.observedAt.slice(0, 10) : ''}
+      </span>
+      {decision.gaps
+        .filter((g) => g !== decision.message)
+        .map((g) => (
+          <p key={g}>{g}</p>
+        ))}
+      <details>
+        <summary>Usage and source evidence</summary>
+        <p>Observed use is separate from approval.</p>
+        {decision.usage.length ? (
+          decision.usage.map((u) => (
+            <p key={u.edgeIds.join('/')}>
+              {u.kind.toLowerCase()} · {u.reportId} · {u.edgeIds.join(' → ')}
+            </p>
+          ))
+        ) : (
+          <p>No confirmed usage path is available.</p>
+        )}
+        <p>{decision.sourceRefs.join(' · ')}</p>
+      </details>
+    </section>
+  );
+}
+
 export function KpiRecordPage() {
   const { id = '' } = useParams();
-  const record = useQuery({ queryKey: ['kpi', id], queryFn: () => queries.kpi(id) });
+  const business = useKpiContext();
+  const [selected, setSelected] = useState({ id: '', model: '' });
+  const query = { ...business.query, semanticModelId: selected.id === id ? selected.model : '' };
+  const record = useQuery({ queryKey: ['kpi', id, query], queryFn: () => queries.kpi(id, query) });
   const [tab, setTab] = useState('summary');
   return (
     <div className="page">
       <KpiManagementNav />
       <QueryBoundary query={record}>
         {(data) => {
-          const version = data.versions[0];
+          const version =
+            data.versions.find((v) => v.id === data.activeResolution?.contractVersionId) ??
+            data.versions[0];
           const validationScore = data.implementationBindings.length
             ? Math.round(
-                (data.implementationBindings.filter(({ validationState }) =>
-                  ['PASSED', 'WARNING'].includes(validationState),
+                (data.implementationBindings.filter(
+                  ({ validationState }) => validationState === 'PASSED',
                 ).length /
                   data.implementationBindings.length) *
                   100,
@@ -794,6 +917,22 @@ export function KpiRecordPage() {
                   </div>
                 </div>
               </div>
+              {business.fields}
+              {data.modelIds && data.modelIds.length > 1 ? (
+                <label className="field">
+                  Confirmed model
+                  <select
+                    value={query.semanticModelId}
+                    onChange={(e) => setSelected({ id, model: e.target.value })}
+                  >
+                    <option value="">Select a model</option>
+                    {data.modelIds.map((m) => (
+                      <option key={m}>{m}</option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+              <DecisionPanel decision={data.activeResolution} />
               <TabList
                 selectedValue={tab}
                 onTabSelect={(_, value) => setTab(String(value.value))}
@@ -1976,7 +2115,7 @@ export function GraphPage() {
                   </div>
                   <p className="inspector-definition">
                     {selected.kind === 'KPIConcept'
-                      ? 'Recognized sales after returns, discounts, and approved allowances.'
+                      ? 'Open the KPI record for the effective business definition.'
                       : 'Evidence-backed relationship in the active MetricGraph scope.'}
                   </p>
                   <dl className="inspector-facts">
@@ -1987,6 +2126,16 @@ export function GraphPage() {
                       </div>
                     ))}
                   </dl>
+                  {model.reportConnections?.length ? (
+                    <details>
+                      <summary>Report paths</summary>
+                      {model.reportConnections.map((link) => (
+                        <p key={link.reportId}>
+                          {link.kind.replaceAll('_', ' ')} · {link.reportId}
+                        </p>
+                      ))}
+                    </details>
+                  ) : null}
                   <SectionTitle title="Explanation" />
                   <ExplanationPath
                     items={(
@@ -2028,7 +2177,10 @@ export function GraphPage() {
             </div>
             <div className="coverage-footer">
               <CoverageBadge state={model.coverage.state} />
-              <span>Current within scope · {model.coverage.nodeCount} projected nodes</span>
+              <span>
+                Snapshot {model.coverage.freshness.slice(0, 10)} · {model.coverage.nodeCount}{' '}
+                projected nodes
+              </span>
               {model.coverage.limitations.length ? (
                 <span>
                   <WarningRegular /> {model.coverage.limitations.join(' · ')}
@@ -2270,6 +2422,7 @@ function AgentConnectionDetails({
 }
 
 export function AgentPage() {
+  const business = useKpiContext();
   const configuration = useQuery({
     queryKey: ['agent-configuration'],
     queryFn: queries.agentConfiguration,
@@ -2337,6 +2490,7 @@ export function AgentPage() {
                       event.preventDefault();
                       if (!selectedMeasure) return;
                       preview.mutate({
+                        ...business.input,
                         inputMode,
                         input,
                         sourceMeasureId: selectedMeasure.id,
@@ -2345,6 +2499,7 @@ export function AgentPage() {
                       });
                     }}
                   >
+                    {business.fields}
                     <div className="agent-mode-switch" aria-label="DAX input mode">
                       {agentInputModes.map((option) => (
                         <button
@@ -2458,7 +2613,8 @@ export function AgentPage() {
                       Validation {preview.data.validation.state.toLocaleLowerCase()}
                     </StatusBadge>
                   </div>
-                  <p>{preview.data.explanation}</p>
+                  <p>Experimental DAX · {preview.data.explanation}</p>
+                  <DecisionPanel decision={preview.data.decision} />
                   <div className="agent-code-grid">
                     <div>
                       <strong>Measure expression</strong>
@@ -2473,15 +2629,17 @@ export function AgentPage() {
                       </pre>
                     </div>
                   </div>
-                  {preview.data.validation.issues.map((issue) => (
-                    <div
-                      className={`notice ${issue.severity === 'ERROR' ? 'error' : 'warning'}`}
-                      key={`${issue.code}-${issue.message}`}
-                    >
-                      <WarningRegular />
-                      <span>{issue.message}</span>
-                    </div>
-                  ))}
+                  {preview.data.validation.issues
+                    .filter((i) => i.message !== preview.data?.decision?.message)
+                    .map((issue) => (
+                      <div
+                        className={`notice ${issue.severity === 'ERROR' ? 'error' : 'warning'}`}
+                        key={`${issue.code}-${issue.message}`}
+                      >
+                        <WarningRegular />
+                        <span>{issue.message}</span>
+                      </div>
+                    ))}
                   {preview.data.execution.rows.length ? (
                     <div className="agent-preview-table">
                       <strong>Illustrative preview</strong>
@@ -2516,6 +2674,340 @@ export function AgentPage() {
             </section>
           </>
         )}
+      </QueryBoundary>
+    </div>
+  );
+}
+
+export function ReportDesignerPage() {
+  const business = useKpiContext();
+  const measures = useQuery({
+    queryKey: ['report-designer-measures'],
+    queryFn: () => queries.measures({ pageSize: 100 }),
+  });
+  const [semanticModelId, setSemanticModelId] = useState('');
+  const [description, setDescription] = useState(
+    'Create a comprehensive Gross Sales report by customer region.',
+  );
+  const [evidenceJson, setEvidenceJson] = useState('');
+  const [evidenceError, setEvidenceError] = useState<string | null>(null);
+  const [confirmedModel, setConfirmedModel] = useState(false);
+  const [previewRequest, setPreviewRequest] = useState<ReportDesignRequest | null>(null);
+  const preview = useMutation({ mutationFn: queries.previewReport });
+  const pbir = useMutation({ mutationFn: queries.generatePbir });
+
+  return (
+    <div className="page report-designer-page">
+      <KpiManagementNav />
+      <PageHeader
+        eyebrow="KPI Management · semantic report composition"
+        title="Report Designer"
+        description="Request one approved KPI for a confirmed model and business date. Review the mapping and observed usage before exporting a draft."
+      />
+      <QueryBoundary query={measures}>
+        {(measureData) => {
+          const models = [
+            ...new Map(
+              measureData.items.map((measure) => [
+                measure.semanticModelId,
+                {
+                  id: measure.semanticModelId,
+                  name: measure.modelName ?? measure.semanticModelId,
+                  measureCount: measureData.items.filter(
+                    ({ semanticModelId: candidateId }) => candidateId === measure.semanticModelId,
+                  ).length,
+                },
+              ]),
+            ).values(),
+          ];
+          const selectedModelId = semanticModelId || models[0]?.id || '';
+          const measureNames = new Map(measureData.items.map(({ id, name }) => [id, name]));
+          return (
+            <section className="panel agent-workbench report-designer-workbench">
+              <div className="agent-workbench-heading">
+                <div>
+                  <span className="card-kicker">Draft-only information architecture</span>
+                  <h2>Compose a governed report blueprint</h2>
+                  <p>
+                    {staticDemo
+                      ? 'Governed previews and PBIR downloads require the connected API.'
+                      : 'Imported terms are suggestions. Only reviewed mappings can support a draft.'}
+                  </p>
+                </div>
+                <SparkleRegular aria-hidden />
+              </div>
+              <form
+                onChange={() => {
+                  setPreviewRequest(null);
+                  preview.reset();
+                  pbir.reset();
+                }}
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  let integrationEvidence: ReportDesignIntegrationEvidence | undefined;
+                  if (evidenceJson.trim()) {
+                    try {
+                      const parsed = JSON.parse(evidenceJson) as unknown;
+                      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+                        throw new Error('Evidence must be a JSON object.');
+                      }
+                      integrationEvidence = parsed;
+                    } catch (error) {
+                      setEvidenceError(
+                        error instanceof Error ? error.message : 'Evidence JSON is invalid.',
+                      );
+                      return;
+                    }
+                  }
+                  setEvidenceError(null);
+                  const input: ReportDesignRequest = {
+                    ...business.input,
+                    description,
+                    semanticModelId: selectedModelId,
+                    confirmedModel,
+                    ...(integrationEvidence ? { integrationEvidence } : {}),
+                  };
+                  setPreviewRequest(input);
+                  pbir.reset();
+                  preview.mutate(input);
+                }}
+              >
+                <div className="agent-form-grid report-designer-model-row">
+                  <label className="field">
+                    <span>Semantic model</span>
+                    <select
+                      value={selectedModelId}
+                      onChange={(event) => {
+                        setSemanticModelId(event.target.value);
+                        setConfirmedModel(false);
+                        setPreviewRequest(null);
+                        preview.reset();
+                        pbir.reset();
+                      }}
+                    >
+                      {models.map((model) => (
+                        <option key={model.id} value={model.id}>
+                          {model.name} · {model.measureCount} available measures
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <div className="agent-model-context">
+                    <span>Generation boundary</span>
+                    <strong>Existing measures and dimensions only</strong>
+                    <small>Draft blueprint · no report publication or semantic-model write</small>
+                  </div>
+                </div>
+                {business.fields}
+                <label className="field agent-prompt-field report-description-field">
+                  <span>Describe the dashboard or report</span>
+                  <Textarea
+                    resize="vertical"
+                    rows={7}
+                    value={description}
+                    onChange={(_event, data) => setDescription(data.value)}
+                    placeholder="Example: Show Gross Sales by shipment destination."
+                  />
+                </label>
+                <details className="integration-evidence-input">
+                  <summary>Attach upstream optimization evidence (optional)</summary>
+                  <p>
+                    Paste one JSON object with optional <code>pbiAudit</code>,{' '}
+                    <code>schemaDrift</code>, and <code>ontology</code> fields. Native snake_case
+                    drift fields are normalized by the API.
+                  </p>
+                  <label className="field">
+                    <span>Integration evidence JSON</span>
+                    <Textarea
+                      resize="vertical"
+                      rows={8}
+                      value={evidenceJson}
+                      onChange={(_event, data) => setEvidenceJson(data.value)}
+                      placeholder={'{"pbiAudit": [], "schemaDrift": [], "ontology": { ... }}'}
+                    />
+                  </label>
+                </details>
+                {evidenceError ? (
+                  <div className="notice error">
+                    <WarningRegular />
+                    <span>{evidenceError}</span>
+                  </div>
+                ) : null}
+                <label className="agent-confirmation">
+                  <input
+                    type="checkbox"
+                    checked={confirmedModel}
+                    onChange={(event) => setConfirmedModel(event.target.checked)}
+                  />
+                  <span>
+                    I confirm this semantic model and understand the result is a draft blueprint and
+                    PBIP project that require Power BI Desktop review before publication.
+                  </span>
+                </label>
+                <div className="workbench-actions">
+                  <Button
+                    type="submit"
+                    appearance="primary"
+                    icon={<SparkleRegular />}
+                    disabled={
+                      staticDemo ||
+                      !selectedModelId ||
+                      description.trim().length < 10 ||
+                      !confirmedModel ||
+                      preview.isPending
+                    }
+                  >
+                    {preview.isPending ? 'Optimizing blueprint…' : 'Generate report blueprint'}
+                  </Button>
+                </div>
+              </form>
+              {preview.error ? <ErrorState error={preview.error} /> : null}
+              {preview.data ? (
+                <div className="agent-result report-plan-result" aria-live="polite">
+                  <div className="agent-result-heading">
+                    <div>
+                      <span className="card-kicker">Optimized draft blueprint</span>
+                      <h2>{preview.data.title}</h2>
+                    </div>
+                    <div className="report-plan-badges">
+                      <StatusBadge
+                        tone={preview.data.validation.state === 'BLOCKED' ? 'amber' : 'teal'}
+                      >
+                        {preview.data.validation.state.toLocaleLowerCase()}
+                      </StatusBadge>
+                      <StatusBadge>{preview.data.optimization.score}/100 optimized</StatusBadge>
+                    </div>
+                  </div>
+                  <p>{preview.data.objective}</p>
+                  <DecisionPanel decision={preview.data.decision} />
+                  {preview.data.validation.issues
+                    .filter((i) => i.message !== preview.data?.decision?.message)
+                    .map((issue) => (
+                      <div
+                        className={`notice ${issue.severity === 'ERROR' ? 'error' : 'warning'}`}
+                        key={`${issue.code}-${issue.message}`}
+                      >
+                        <WarningRegular />
+                        <span>{issue.message}</span>
+                      </div>
+                    ))}
+                  <div className="report-plan-grid">
+                    {preview.data.pages.map((page) => (
+                      <article className="report-page-card" key={page.id}>
+                        <div>
+                          <span className="card-kicker">Report page</span>
+                          <h3>{page.name}</h3>
+                          <p>{page.purpose}</p>
+                        </div>
+                        <div className="report-visual-list">
+                          {page.visuals.map((visual) => (
+                            <div className="report-visual-row" key={visual.id}>
+                              <GridRegular aria-hidden />
+                              <div>
+                                <strong>{visual.title}</strong>
+                                <span>{visual.type.replaceAll('_', ' ').toLocaleLowerCase()}</span>
+                                <small>
+                                  {visual.measureIds
+                                    .map((id) => measureNames.get(id) ?? id)
+                                    .join(' · ')}
+                                </small>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                  <div className="report-plan-footer">
+                    <div>
+                      <strong>Evidence used</strong>
+                      <span>
+                        {preview.data.evidence.providers
+                          .map((provider) => provider.replaceAll('_', ' '))
+                          .join(' · ')}
+                      </span>
+                    </div>
+                    <div>
+                      <strong>Publication boundary</strong>
+                      <span>Draft only · Desktop review required · no report published</span>
+                    </div>
+                  </div>
+                  {pbir.error ? <ErrorState error={pbir.error} /> : null}
+                  {pbir.data ? (
+                    <div className="notice success report-artifact-validation">
+                      <CheckmarkCircleRegular />
+                      <span>
+                        PBIP archive validated · official schema validation{' '}
+                        {pbir.data.validation.officialSchemas.toLowerCase()} · SHA-256{' '}
+                        {pbir.data.sha256.slice(0, 12)}… · no model write or report publication
+                        performed
+                      </span>
+                    </div>
+                  ) : null}
+                  <div className="workbench-actions report-plan-actions">
+                    <Button
+                      appearance="primary"
+                      icon={<ArrowExportRegular />}
+                      disabled={
+                        !previewRequest ||
+                        !preview.data.previewRevision ||
+                        preview.data.validation.state === 'BLOCKED' ||
+                        pbir.isPending
+                      }
+                      onClick={() => {
+                        if (!previewRequest || !preview.data?.previewRevision) return;
+                        pbir.mutate(
+                          { ...previewRequest, previewRevision: preview.data.previewRevision },
+                          {
+                            onSuccess: (artifact) => {
+                              const binary = atob(artifact.base64);
+                              const buffer = new ArrayBuffer(binary.length);
+                              const bytes = new Uint8Array(buffer);
+                              for (let index = 0; index < binary.length; index += 1)
+                                bytes[index] = binary.charCodeAt(index);
+                              const url = URL.createObjectURL(
+                                new Blob([buffer], { type: artifact.mediaType }),
+                              );
+                              const link = document.createElement('a');
+                              link.href = url;
+                              link.download = artifact.fileName;
+                              link.click();
+                              URL.revokeObjectURL(url);
+                            },
+                          },
+                        );
+                      }}
+                    >
+                      {pbir.isPending ? 'Validating PBIP…' : 'Download validated PBIP project'}
+                    </Button>
+                    <Button
+                      appearance="secondary"
+                      disabled={preview.data.validation.state === 'BLOCKED'}
+                      icon={<ArrowExportRegular />}
+                      onClick={() => {
+                        const payload = JSON.stringify(preview.data, null, 2);
+                        const url = URL.createObjectURL(
+                          new Blob([payload], { type: 'application/json' }),
+                        );
+                        const link = document.createElement('a');
+                        link.href = url;
+                        link.download = `${preview.data.title
+                          .toLocaleLowerCase()
+                          .replace(/[^a-z0-9]+/g, '-')
+                          .replace(/^-|-$/g, '')
+                          .slice(0, 80)}.metricgraph-report-plan.json`;
+                        link.click();
+                        URL.revokeObjectURL(url);
+                      }}
+                    >
+                      Download blueprint JSON
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
+            </section>
+          );
+        }}
       </QueryBoundary>
     </div>
   );

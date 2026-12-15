@@ -89,13 +89,13 @@ function node(
   };
 }
 
-function approvedProvenance(sourceId: string, observedAt: string): Provenance {
+function registryProvenance(sourceId: string, observedAt: string): Provenance {
   return {
     provider: 'RELATIONAL_REGISTRY',
     sourceId,
     parserVersion: 'graph-projector-1.0.0',
     apiVersion: 'registry-v1',
-    evidenceState: 'APPROVED',
+    evidenceState: 'OBSERVED',
     confidence: 1,
     coverageState: 'COMPLETE',
     coverageLimitations: [],
@@ -121,7 +121,11 @@ export function projectRegistryGraph(
         'SemanticModel',
         item,
         item.name,
-        { endorsement: item.endorsement, coverage: item.provenance.coverageState },
+        {
+          endorsement: item.endorsement,
+          observedAt: item.provenance.lastObservedAt,
+          coverage: item.provenance.coverageState,
+        },
         checkpoint,
       ),
     ),
@@ -139,7 +143,7 @@ export function projectRegistryGraph(
         'KPIContractVersion',
         item,
         `Version ${item.version}`,
-        { lifecycle: item.lifecycle },
+        { lifecycle: item.lifecycle, validFrom: item.validFrom, validTo: item.validTo },
         checkpoint,
       ),
     ),
@@ -151,7 +155,13 @@ export function projectRegistryGraph(
         'KPIVariant',
         item,
         item.name,
-        { type: item.type, lifecycle: item.lifecycle },
+        {
+          type: item.type,
+          lifecycle: item.lifecycle,
+          scopePredicate: item.scopePredicate,
+          validFrom: item.validFrom,
+          validTo: item.validTo,
+        },
         checkpoint,
       ),
     ),
@@ -163,7 +173,7 @@ export function projectRegistryGraph(
         'ObservedMeasure',
         item,
         `${item.tableName}.[${item.name}]`,
-        { coverage: item.provenance.coverageState },
+        { observedAt: item.provenance.lastObservedAt, coverage: item.provenance.coverageState },
         checkpoint,
       ),
     ),
@@ -177,7 +187,13 @@ export function projectRegistryGraph(
       ),
     ),
     ...input.reports.map((item) =>
-      node('Report', item, item.name, { coverage: item.provenance.coverageState }, checkpoint),
+      node(
+        'Report',
+        item,
+        item.name,
+        { observedAt: item.provenance.lastObservedAt, coverage: item.provenance.coverageState },
+        checkpoint,
+      ),
     ),
     ...input.sandboxMetrics.map((item) =>
       node(
@@ -197,7 +213,7 @@ export function projectRegistryGraph(
     targetId: string,
     type: string,
     record: { id: string; createdAt: string; updatedAt: string },
-    provenance = approvedProvenance(record.id, record.updatedAt),
+    provenance = registryProvenance(record.id, record.updatedAt),
     properties: Record<string, unknown> = {},
   ) => {
     edges.push({
@@ -261,7 +277,7 @@ export function projectRegistryGraph(
   });
 
   input.contractVersions.forEach((item) =>
-    add('KPIContractVersion', item.id, 'KPIConcept', item.kpiConceptId, 'HAS_VERSION', item),
+    add('KPIConcept', item.kpiConceptId, 'KPIContractVersion', item.id, 'HAS_VERSION', item),
   );
   input.projections.forEach((item) =>
     add('KPIProjection', item.id, 'KPIConcept', item.kpiConceptId, 'PROJECTS', item),
@@ -280,8 +296,10 @@ export function projectRegistryGraph(
       item.contractVersionId,
       'IMPLEMENTS',
       item,
-      undefined,
+      registryProvenance(item.id, item.updatedAt),
       {
+        variantId: item.variantId,
+        projectionId: item.projectionId,
         conformance: item.conformance,
         validationState: item.validationState,
       },
@@ -293,7 +311,7 @@ export function projectRegistryGraph(
       item.reportId,
       'ObservedMeasure',
       item.measureId,
-      'DISPLAYS',
+      item.direct ? 'DISPLAYS' : 'INDIRECT_OBSERVATION',
       item,
       item.provenance,
       {
@@ -327,18 +345,32 @@ export function projectRegistryGraph(
       { relationship: item.relationship },
     );
   });
-  input.reconciliationCases.forEach((item) =>
+  input.reconciliationCases.forEach((item) => {
+    if (item.decision === 'UNRELATED' || item.decision === 'OBSOLETE_IMPLEMENTATION') return;
+    const reviewed = Boolean(item.decision !== 'PENDING' && item.decidedAt && item.decidedBy);
+    const conflict =
+      item.decision === 'CONFLICT' || (!reviewed && item.type === 'SAME_NAME_DIFFERENT_FORMULA');
     add(
       'ObservedMeasure',
       item.leftMeasureId,
       'ObservedMeasure',
       item.rightMeasureId,
-      item.type === 'SAME_NAME_DIFFERENT_FORMULA' ? 'CONFLICTS_WITH' : 'SIMILAR_TO',
+      conflict ? 'CONFLICTS_WITH' : 'SIMILAR_TO',
       item,
-      approvedProvenance(item.id, item.updatedAt),
-      { score: item.score, decision: item.decision },
-    ),
-  );
+      {
+        ...registryProvenance(item.id, item.updatedAt),
+        evidenceState: reviewed ? 'APPROVED' : 'INFERRED',
+        confidence: reviewed ? 1 : 0,
+      },
+      {
+        caseId: item.id,
+        score: item.score,
+        decision: item.decision,
+        decidedAt: item.decidedAt,
+        decidedBy: item.decidedBy,
+      },
+    );
+  });
   input.sandboxMetrics.forEach((item) => {
     if (item.sourceKpiId)
       add('SandboxMetric', item.id, 'KPIConcept', item.sourceKpiId, 'DERIVED_FROM', item);

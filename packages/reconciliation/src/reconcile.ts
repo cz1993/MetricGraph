@@ -16,13 +16,73 @@ export function normalizeName(name: string): string {
     .trim();
 }
 
-export function normalizeFormula(expression: string): string {
-  return expression
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/--.*$/gm, '')
+/**
+ * Produces a deterministic, syntax-level DAX fingerprint.
+ *
+ * This scanner deliberately stops short of claiming semantic equivalence. It removes comments and
+ * insignificant whitespace, normalizes identifier casing and table qualifiers, and preserves string
+ * literals byte-for-byte. An AST-backed implementation can replace it without changing callers.
+ */
+export function structuralFingerprint(expression: string): string {
+  const strings: string[] = [];
+  let code = '';
+  let index = expression.charCodeAt(0) === 0xfeff ? 1 : 0;
+
+  while (index < expression.length) {
+    const character = expression[index];
+    const next = expression[index + 1];
+    if (character === '"') {
+      const start = index;
+      index += 1;
+      while (index < expression.length) {
+        if (expression[index] !== '"') {
+          index += 1;
+          continue;
+        }
+        if (expression[index + 1] === '"') {
+          index += 2;
+          continue;
+        }
+        index += 1;
+        break;
+      }
+      const placeholder = `\u00a7${strings.length}\u00a7`;
+      strings.push(expression.slice(start, index));
+      code += placeholder;
+      continue;
+    }
+    if (character === '-' && next === '-') {
+      index += 2;
+      while (index < expression.length && !['\n', '\r'].includes(expression[index]!)) index += 1;
+      continue;
+    }
+    if (character === '/' && next === '*') {
+      index += 2;
+      while (index < expression.length) {
+        if (expression[index] === '*' && expression[index + 1] === '/') {
+          index += 2;
+          break;
+        }
+        index += 1;
+      }
+      continue;
+    }
+    code += character;
+    index += 1;
+  }
+
+  const normalized = code
     .replace(/\s+/g, '')
-    .replace(/[A-Za-z_][A-Za-z0-9_]*\[([^\]]+)\]/g, '[$1]')
+    .replace(/(?:'(?:[^']|'')+'|[A-Za-z_][A-Za-z0-9_]*)\[([^\]]+)\]/g, '[$1]')
     .toUpperCase();
+  return normalized.replace(
+    /\u00a7(\d+)\u00a7/g,
+    (_, stringIndex: string) => strings[Number(stringIndex)] ?? '',
+  );
+}
+
+export function normalizeFormula(expression: string): string {
+  return structuralFingerprint(expression);
 }
 
 export function isTrivialExpression(expression: string): boolean {
@@ -83,10 +143,12 @@ function candidatePairs(
   };
   measures.forEach((measure, index) => {
     if (isTrivialExpression(measure.expression)) return;
-    const formula = normalizeFormula(measure.expression);
+    const formula = structuralFingerprint(measure.expression);
     const name = normalizeName(measure.name);
-    add(`formula:${formula}`, index);
-    add(`name:${name}`, index);
+    // These are intentionally two independent inverted indexes. A formula match finds aliases;
+    // a name match finds conflicts. Empty scaffold names must never become a global candidate bucket.
+    if (formula) add(`formula:${formula}`, index);
+    if (name) add(`name:${name}`, index);
     const firstNameToken = name.split(' ')[0];
     if (firstNameToken && firstNameToken.length >= 4) add(`name-prefix:${firstNameToken}`, index);
   });
@@ -151,8 +213,14 @@ export function reconcileMeasures(
       reasons.push('Normalized expressions match while names differ.');
     } else if (exactName && !normalizedFormula) {
       type = 'SAME_NAME_DIFFERENT_FORMULA';
-      score = 0.94;
+      const crossesModelBoundary = left.semanticModelId !== right.semanticModelId;
+      score = crossesModelBoundary ? 0.98 : 0.9;
       reasons.push('Names match but normalized expressions differ.');
+      reasons.push(
+        crossesModelBoundary
+          ? 'The conflict crosses a semantic-model boundary and receives higher stewardship priority.'
+          : 'The conflict is contained within one semantic model.',
+      );
     } else if (
       normalizeName(left.name) === normalizeName(right.name) &&
       /\b(MTD|QTD|YTD|PY|YOY|VARIANCE|ROLLING)\b/i.test(`${left.name} ${right.name}`)

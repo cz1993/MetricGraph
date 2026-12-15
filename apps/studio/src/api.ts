@@ -5,8 +5,12 @@ import type {
   ContextSlice,
   DaxPreviewRequest,
   DaxPreviewResponse,
+  PbirArtifactResponse,
+  ReportDesignPlan,
+  ReportDesignRequest,
   GraphViewModel,
   KPIConcept,
+  KpiDecision,
   KPIContractVersion,
   KPIProjection,
   KPIVariant,
@@ -92,7 +96,8 @@ export interface KPIRecordData {
   contextSlices: ContextSlice[];
   implementationBindings: ImplementationBinding[];
   relatedMeasures: ObservedMeasure[];
-  activeResolution: unknown;
+  activeResolution: KpiDecision;
+  modelIds?: string[];
 }
 
 export interface ReviewCaseView {
@@ -283,7 +288,10 @@ export const queries = {
     api<{ actor: { id: string; roles: string[]; authenticationMode: string } }>('/api/v1/session'),
   overview: () => api<OverviewData>('/api/v1/overview'),
   kpis: () => api<{ items: KPIConcept[] }>('/api/v1/kpis'),
-  kpi: (id: string) => api<KPIRecordData>(`/api/v1/kpis/${id}`),
+  kpi: (id: string, options: Record<string, string> = {}) =>
+    api<KPIRecordData>(
+      `/api/v1/kpis/${encodeURIComponent(id)}?${new URLSearchParams(Object.entries(options).filter(([, v]) => v)).toString()}`,
+    ),
   measures: (
     input: { page?: number; pageSize?: number; q?: string; classification?: string } = {},
   ) =>
@@ -329,6 +337,16 @@ export const queries = {
   agentConfiguration: () => api<AgentConfigurationView>('/api/v1/agent/configuration'),
   previewDax: (input: DaxPreviewRequest) =>
     api<DaxPreviewResponse>('/api/v1/agent/dax/preview', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+  previewReport: (input: ReportDesignRequest) =>
+    api<ReportDesignPlan>('/api/v1/agent/report/preview', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+  generatePbir: (input: ReportDesignRequest) =>
+    api<PbirArtifactResponse>('/api/v1/agent/report/pbir', {
       method: 'POST',
       body: JSON.stringify(input),
     }),

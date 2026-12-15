@@ -1,4 +1,6 @@
 import { PGlite } from '@electric-sql/pglite';
+import type { ReportEvidence } from '../../worker/src/job-store.js';
+import type { MetadataScanResult } from '@metricgraph/fabric-connector';
 import type { ScanJob } from '@metricgraph/contracts';
 import { readMigration } from '../../../tools/migrate.js';
 import { PostgresScanJobStore } from '../../worker/src/job-store.js';
@@ -67,98 +69,100 @@ describe('Postgres enterprise runtime', () => {
       };
       const pool = poolAdapter(database);
       const store = new PostgresScanJobStore(pool);
-      await store.persistScanResult(
-        job,
+      const scan: MetadataScanResult = {
+        scanId: 'provider-scan-1',
+        coverage: 'COMPLETE',
+        errors: [],
+        workspaces: [
+          {
+            id: workspaceId,
+            name: 'Finance',
+            datasets: [
+              {
+                id: 'model-1',
+                name: 'Finance model',
+                tables: [
+                  {
+                    name: 'Finance',
+                    columns: [{ name: 'Region', dataType: 'String' }],
+                    measures: [
+                      { name: 'Net revenue', expression: 'SUM(Finance[Amount])' },
+                      { name: 'Coming soon', expression: '0' },
+                    ],
+                  },
+                ],
+              },
+              {
+                id: 'model-2',
+                name: 'Regional finance model',
+                tables: [
+                  {
+                    name: 'Finance',
+                    measures: [
+                      { name: 'Net revenue', expression: 'SUMX(Finance, Finance[Amount])' },
+                    ],
+                  },
+                ],
+              },
+            ],
+            reports: [{ id: 'report-1', name: 'Board report', semanticModelId: 'model-1' }],
+          },
+        ],
+      };
+      const evidence: ReportEvidence[] = [
         {
-          scanId: 'provider-scan-1',
+          workspaceId,
+          reportId: 'report-1',
           coverage: 'COMPLETE',
-          errors: [],
-          workspaces: [
+          limitation: null,
+          observations: [
             {
-              id: workspaceId,
-              name: 'Finance',
-              datasets: [
-                {
-                  id: 'model-1',
-                  name: 'Finance model',
-                  tables: [
-                    {
-                      name: 'Finance',
-                      columns: [{ name: 'Region', dataType: 'String' }],
-                      measures: [
-                        { name: 'Net revenue', expression: 'SUM(Finance[Amount])' },
-                        { name: 'Coming soon', expression: '0' },
-                      ],
-                    },
-                  ],
-                },
-                {
-                  id: 'model-2',
-                  name: 'Regional finance model',
-                  tables: [
-                    {
-                      name: 'Finance',
-                      measures: [
-                        { name: 'Net revenue', expression: 'SUMX(Finance, Finance[Amount])' },
-                      ],
-                    },
-                  ],
-                },
-              ],
-              reports: [{ id: 'report-1', name: 'Board report', semanticModelId: 'model-1' }],
+              path: 'definition/pages/Summary/visuals/card/visual.json.0',
+              entity: 'Finance',
+              field: 'Net revenue',
+              fieldKind: 'MEASURE',
+              measure: 'Net revenue',
+              role: 'Values',
+              pageSourceId: 'Summary',
+              visualSourceId: 'card',
+            },
+            {
+              path: 'definition/pages/Summary/visuals/card/visual.json.1',
+              entity: 'Finance',
+              field: 'Region',
+              fieldKind: 'DIMENSION',
+              column: 'Region',
+              role: 'Category',
+              pageSourceId: 'Summary',
+              visualSourceId: 'card',
             },
           ],
         },
-        [
-          {
-            workspaceId,
-            reportId: 'report-1',
-            coverage: 'COMPLETE',
-            limitation: null,
-            observations: [
-              {
-                path: 'definition/pages/Summary/visuals/card/visual.json.0',
-                entity: 'Finance',
-                field: 'Net revenue',
-                fieldKind: 'MEASURE',
-                measure: 'Net revenue',
-                role: 'Values',
-                pageSourceId: 'Summary',
-                visualSourceId: 'card',
-              },
-              {
-                path: 'definition/pages/Summary/visuals/card/visual.json.1',
-                entity: 'Finance',
-                field: 'Region',
-                fieldKind: 'DIMENSION',
-                column: 'Region',
-                role: 'Category',
-                pageSourceId: 'Summary',
-                visualSourceId: 'card',
-              },
-            ],
-          },
-        ],
-      );
+      ];
+      await store.persistScanResult(job, scan, evidence);
 
+      const actor = { id: 'tester', tenantId: 'tenant-1' };
+      await database.exec(
+        "INSERT INTO metadata_scope_grants VALUES ('scope-1','tenant-1','tester')",
+      );
       const runtime = new PostgresRuntimeRepository(pool);
-      await expect(runtime.overview()).resolves.toMatchObject({
+      await expect(runtime.overview(actor)).resolves.toMatchObject({
         estate: { measures: 3, dimensions: 1, reports: 1, orphanedReports: 0 },
         attention: { pendingReviews: 3, conflicts: 1, placeholders: 1 },
         coverage: { limitations: [], limitationSummary: [] },
       });
-      await expect(runtime.governance()).resolves.toMatchObject({
+      await expect(runtime.governance(actor)).resolves.toMatchObject({
         overallScore: expect.any(Number),
         maturity: expect.objectContaining({ level: expect.any(Number), label: expect.any(String) }),
         priorityActions: expect.any(Array),
       });
-      const firstPage = await runtime.listMeasures({ page: 1, pageSize: 2 });
+      const firstPage = await runtime.listMeasures({ actor, page: 1, pageSize: 2 });
       expect(firstPage).toMatchObject({ total: 3, page: 1, pageSize: 2, totalPages: 2 });
       expect(firstPage.items.every((item) => item.classification)).toBe(true);
 
-      const conflicts = await runtime.listReviewCases({ triage: 'CONFLICTING' });
+      const conflicts = await runtime.listReviewCases({ actor, triage: 'CONFLICTING' });
       expect(conflicts).toMatchObject({ total: 1 });
-      const candidates = await runtime.listReviewCases({ triage: 'CANDIDATE' });
+      const candidates = await runtime.listReviewCases({ actor, triage: 'CANDIDATE' });
       expect(candidates.items[0]).toMatchObject({
         triageType: 'CANDIDATE',
         right: null,
@@ -192,7 +196,7 @@ describe('Postgres enterprise runtime', () => {
           'Open KPI candidate review without granting endorsement.',
         ),
       ).toBe(true);
-      await expect(runtime.listReviewCases({ triage: 'CANDIDATE' })).resolves.toMatchObject({
+      await expect(runtime.listReviewCases({ actor, triage: 'CANDIDATE' })).resolves.toMatchObject({
         items: [
           expect.objectContaining({
             decision: 'ENDORSEMENT_REVIEW_STARTED',
@@ -218,7 +222,7 @@ describe('Postgres enterprise runtime', () => {
           immutable: false,
         }),
       });
-      await expect(runtime.listReviewCases({ triage: 'CANDIDATE' })).resolves.toMatchObject({
+      await expect(runtime.listReviewCases({ actor, triage: 'CANDIDATE' })).resolves.toMatchObject({
         items: [
           expect.objectContaining({
             decision: 'PROMOTED_TO_DRAFT',
@@ -226,7 +230,7 @@ describe('Postgres enterprise runtime', () => {
           }),
         ],
       });
-      const placeholders = await runtime.listReviewCases({ triage: 'PLACEHOLDER' });
+      const placeholders = await runtime.listReviewCases({ actor, triage: 'PLACEHOLDER' });
       expect(placeholders.items[0]).toMatchObject({
         triageType: 'PLACEHOLDER',
         right: null,
@@ -240,19 +244,22 @@ describe('Postgres enterprise runtime', () => {
           'Known scaffold pending removal.',
         ),
       ).toBe(true);
-      await expect(runtime.listReviewCases({ triage: 'PLACEHOLDER' })).resolves.toMatchObject({
+      await expect(
+        runtime.listReviewCases({ actor, triage: 'PLACEHOLDER' }),
+      ).resolves.toMatchObject({
         items: [expect.objectContaining({ decision: 'ACKNOWLEDGED' })],
       });
 
-      await expect(runtime.matrix()).resolves.toMatchObject({
+      await expect(runtime.matrix(actor)).resolves.toMatchObject({
         coverageState: 'OBSERVED',
         cells: [expect.objectContaining({ dimensionName: 'Finance.Region' })],
       });
-      await expect(runtime.search('Board')).resolves.toMatchObject({
+      await expect(runtime.search(actor, 'Board')).resolves.toMatchObject({
         items: [expect.objectContaining({ kind: 'REPORT', label: 'Board report' })],
       });
       const observedMeasure = firstPage.items.find(({ name }) => name === 'Net revenue')!;
       const graph = await runtime.graph({
+        actor,
         focusNodeId: observedMeasure.id,
         lens: 'BUSINESS',
         depth: 3,
@@ -262,6 +269,87 @@ describe('Postgres enterprise runtime', () => {
       expect(graph?.nodes.map(({ kind }) => kind)).toEqual(
         expect.arrayContaining(['ObservedMeasure', 'SemanticModel', 'FabricWorkspace']),
       );
+      const read = {
+        actor,
+        focusNodeId: observedMeasure.id,
+        lens: 'USAGE_IMPACT',
+        depth: 2,
+        direction: 'BOTH' as const,
+        limit: 100,
+      };
+      expect(
+        (await runtime.graph({ ...read, effectiveDate: '2025-01-01' }))?.coverage.limitations.join(
+          ' ',
+        ),
+      ).toContain('Historical');
+      expect((await runtime.graph({ ...read, limit: 1 }))?.coverage.capped).toBe(true);
+      expect(await runtime.graph({ ...read, actor: { ...actor, id: 'ungranted' } })).toBeNull();
+      expect(await runtime.graph({ ...read, actor: { ...actor, tenantId: 'other' } })).toBeNull();
+      expect((await runtime.listMeasures({ actor: { ...actor, id: 'ungranted' } })).total).toBe(0);
+      const modelEvidence = await runtime.modelEvidence(actor, observedMeasure.semanticModelId);
+      expect(modelEvidence?.usage).toHaveLength(1);
+      expect(
+        await runtime.modelEvidence({ ...actor, id: 'ungranted' }, observedMeasure.semanticModelId),
+      ).toBeNull();
+      await database.exec(`INSERT INTO workspace_scopes SELECT 'scope-b',tenant_id,'other',revision,status,external_dependency_policy,created_by,created_at,updated_at FROM workspace_scopes;
+        INSERT INTO workspace_scope_entries SELECT 'entry-b','scope-b',workspace_id,input_name,display_name_at_selection,current_display_name,state,selected_by,created_at,updated_at FROM workspace_scope_entries;
+        INSERT INTO metadata_scope_grants VALUES ('scope-b','tenant-1','reader-b');
+        INSERT INTO scan_jobs (id,scope_id,type,status,stage,progress,attempt,max_attempts,started_by,created_at,updated_at)
+          VALUES ('scan-b','scope-b','INITIAL','RUNNING','INVENTORYING_ITEMS',20,0,5,'tester',now(),now())`);
+      await store.persistScanResult({ ...job, id: 'scan-b', scopeId: 'scope-b' }, scan, evidence);
+      const snapshot = (scope: string) =>
+        database
+          .query('SELECT id,projection_checkpoint FROM graph_nodes WHERE scope_id=$1 ORDER BY id', [
+            scope,
+          ])
+          .then((result) => result.rows);
+      const other = await snapshot('scope-b');
+      expect(other.length).toBeGreaterThan(0);
+      expect(await runtime.graph({ ...read, scopeId: 'scope-b' })).toBeNull();
+      expect(
+        await runtime.decideReviewCase(
+          conflicts.items[0]!.id,
+          'CONFLICT',
+          actor.id,
+          'Reviewed formula conflict.',
+        ),
+      ).toBe(true);
+      await store.persistScanResult(job, scan, evidence);
+      await store.persistScanResult(job, scan, evidence);
+      const reviewed = await runtime.graph({ ...read, lens: 'RECONCILIATION' });
+      expect(reviewed?.edges.find((e) => e.type === 'CONFLICTS_WITH')).toMatchObject({
+        properties: { decision: 'CONFLICT', decidedBy: 'tester' },
+        provenance: { evidenceState: 'APPROVED' },
+      });
+      expect(await snapshot('scope-b')).toEqual(other);
+      const beforeFailure = await snapshot(job.scopeId);
+      await database.exec(`CREATE FUNCTION fail_refresh() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Injected refresh failure';END $$;
+        CREATE TRIGGER fail_refresh BEFORE INSERT ON graph_nodes FOR EACH ROW EXECUTE FUNCTION fail_refresh()`);
+      await expect(store.persistScanResult(job, scan, evidence)).rejects.toThrow(
+        'Injected refresh failure',
+      );
+      expect(await snapshot(job.scopeId)).toEqual(beforeFailure);
+      expect((await runtime.graph(read))?.coverage.limitations.join(' ')).toContain('Stale');
+      await database.exec('DROP TRIGGER fail_refresh ON graph_nodes');
+      const changed = JSON.parse(
+        JSON.stringify(scan).replace('SUM(Finance[Amount])', 'SUM(Finance[Revised])'),
+      ) as MetadataScanResult;
+      await store.persistScanResult(job, changed, evidence);
+      expect(
+        (await runtime.graph({ ...read, lens: 'RECONCILIATION' }))?.edges.find(
+          (e) => e.type === 'CONFLICTS_WITH',
+        )?.properties.decision,
+      ).toBe('PENDING');
+      expect(
+        (await database.query("SELECT * FROM audit_events WHERE action='REVALIDATION_REQUIRED'"))
+          .rows,
+      ).toHaveLength(1);
+      await database.exec(
+        "UPDATE workspace_scope_entries SET state='REMOVED' WHERE scope_id='scope-1'",
+      );
+      expect(await runtime.graph(read)).toBeNull();
+      expect(await runtime.modelEvidence(actor, observedMeasure.semanticModelId)).toBeNull();
+      expect(await snapshot('scope-b')).toEqual(other);
     } finally {
       await database.close();
     }

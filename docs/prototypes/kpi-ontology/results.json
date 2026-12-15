@@ -1,0 +1,211 @@
+{
+  "revision": "cae8c115a1d6b84508559d971f9544d3df78eed5",
+  "node": "v24.22.3",
+  "fingerprints": {
+    "working:packages/test-fixtures/src/estate.ts": "d1c51345638d68844757cfb803f9404077690440688e0ef233f908bed6b47ed1",
+    "working:packages/powerbi-integrations/src/index.ts": "f2f86395742e743357e220f8d290bada75d0bf27524ea9cb8cf0faa1c1815f44",
+    "working:packages/domain/src/temporal.ts": "e1a9be693d491a0cc0f7317bdad6894964a1a84348aa87f94843731489b943e2",
+    "working:packages/graph/src/projector.ts": "6e6ca80b80534d4d908ba274ca7335be77afad8a18ff323341cc1fa485c08988",
+    "working:packages/graph/src/graph.ts": "d82e9f312b874f5bf651dd78fd5e5b490901a3070b70c9757a49ea9684fae8a0",
+    "working:packages/reconciliation/src/reconcile.ts": "177f1f208230da62aa69028a3562b27ff4d9aae55bd1c465f191e4fcbee580f6",
+    "commit:packages/reconciliation/src/reconcile.ts": "dfb0ca792ee4d1a07f2c2790c90dded9e110fdbd5c0693d10a6456cca242599c"
+  },
+  "fixture": {
+    "measures": 10500,
+    "kpis": 600,
+    "bindings": 600,
+    "approvedVariants": 96,
+    "variantSpecificBindings": 0
+  },
+  "planner": {
+    "prompt": "Show Net Revenue by region for Finance.",
+    "noOntology": 82,
+    "emptyOntology": 87,
+    "samePages": true,
+    "selected": [
+      "measure-net-revenue",
+      "measure-net-revenue-mtd",
+      "measure-net-revenue-py",
+      "measure-net-revenue-ytd",
+      "measure-revenue-yoy"
+    ],
+    "reversedRelationshipSamePlan": true,
+    "unsupported": {
+      "validation": "PASSED",
+      "selected": [
+        "measure-gross-sales",
+        "measure-net-revenue",
+        "measure-net-revenue-mtd",
+        "measure-net-revenue-py",
+        "measure-net-revenue-ytd"
+      ]
+    }
+  },
+  "reconciliation": {
+    "committedCounts": {
+      "cases": 13499,
+      "pendingWithApprovedProvenance": 13499
+    },
+    "localCounts": {
+      "cases": 13499,
+      "pendingWithApprovedProvenance": 13499
+    },
+    "example": {
+      "properties": {
+        "score": 0.98,
+        "decision": "PENDING"
+      },
+      "provenance": "APPROVED",
+      "confidence": 1
+    }
+  },
+  "retrieval": {
+    "allReports": 25,
+    "usageLens": [
+      "Executive Scorecard",
+      "Enterprise Report 0012"
+    ],
+    "direct": "Executive Scorecard",
+    "shortestRoutes": {
+      "DISPLAYS": 1,
+      "DEFINED_IN / BINDS_TO": 21,
+      "SIMILAR_TO / DISPLAYS": 2,
+      "CONFLICTS_WITH / DISPLAYS": 1
+    },
+    "capExample": {
+      "state": "COMPLETE",
+      "freshness": "2026-08-04T05:00:00.000Z",
+      "limitations": [
+        "Graph response capped at 2 nodes."
+      ],
+      "nodeCount": 2,
+      "edgeCount": 1,
+      "capped": true
+    },
+    "kpiPath": [
+      "Net Revenue",
+      "Version 1",
+      "Finance.[Net Revenue]",
+      "Executive Scorecard"
+    ],
+    "routes": [
+      {
+        "report": "Executive Scorecard",
+        "route": "DISPLAYS"
+      },
+      {
+        "report": "Finance Monthly",
+        "route": "DEFINED_IN / BINDS_TO"
+      },
+      {
+        "report": "Close Control",
+        "route": "DEFINED_IN / BINDS_TO"
+      },
+      {
+        "report": "Plan Variance",
+        "route": "SIMILAR_TO / DISPLAYS"
+      },
+      {
+        "report": "Regulatory Revenue",
+        "route": "DEFINED_IN / BINDS_TO"
+      },
+      {
+        "report": "Enterprise Report 0012",
+        "route": "CONFLICTS_WITH / DISPLAYS"
+      },
+      {
+        "report": "Enterprise Report 0024",
+        "route": "DEFINED_IN / BINDS_TO"
+      },
+      {
+        "report": "Enterprise Report 0032",
+        "route": "SIMILAR_TO / DISPLAYS"
+      },
+      {
+        "report": "Enterprise Report 0056",
+        "route": "DEFINED_IN / BINDS_TO"
+      },
+      {
+        "report": "Enterprise Report 0088",
+        "route": "DEFINED_IN / BINDS_TO"
+      },
+      {
+        "report": "Enterprise Report 0120",
+        "route": "DEFINED_IN / BINDS_TO"
+      },
+      {
+        "report": "Enterprise Report 0152",
+        "route": "DEFINED_IN / BINDS_TO"
+      },
+      {
+        "report": "Enterprise Report 0184",
+        "route": "DEFINED_IN / BINDS_TO"
+      },
+      {
+        "report": "Enterprise Report 0216",
+        "route": "DEFINED_IN / BINDS_TO"
+      },
+      {
+        "report": "Enterprise Report 0248",
+        "route": "DEFINED_IN / BINDS_TO"
+      },
+      {
+        "report": "Enterprise Report 0280",
+        "route": "DEFINED_IN / BINDS_TO"
+      },
+      {
+        "report": "Enterprise Report 0312",
+        "route": "DEFINED_IN / BINDS_TO"
+      },
+      {
+        "report": "Enterprise Report 0344",
+        "route": "DEFINED_IN / BINDS_TO"
+      },
+      {
+        "report": "Enterprise Report 0376",
+        "route": "DEFINED_IN / BINDS_TO"
+      },
+      {
+        "report": "Enterprise Report 0440",
+        "route": "DEFINED_IN / BINDS_TO"
+      },
+      {
+        "report": "Enterprise Report 0472",
+        "route": "DEFINED_IN / BINDS_TO"
+      },
+      {
+        "report": "Enterprise Report 0504",
+        "route": "DEFINED_IN / BINDS_TO"
+      },
+      {
+        "report": "Enterprise Report 0536",
+        "route": "DEFINED_IN / BINDS_TO"
+      },
+      {
+        "report": "Enterprise Report 0568",
+        "route": "DEFINED_IN / BINDS_TO"
+      },
+      {
+        "report": "Enterprise Report 0600",
+        "route": "DEFINED_IN / BINDS_TO"
+      }
+    ]
+  },
+  "eligibility": {
+    "netRevenueModels": [
+      "model-finance",
+      "model-executive",
+      "model-board"
+    ],
+    "netRevenueBinding": {
+      "conformance": "APPROXIMATE",
+      "validationState": "WARNING"
+    },
+    "contractUnit": "Percent",
+    "measureFormat": "$#,0;($#,0);-",
+    "winRateWest": "variant-kpi-win-rate-region-2",
+    "winRateEast": null,
+    "westBinding": false,
+    "preContractAndTieRefused": true
+  }
+}

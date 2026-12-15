@@ -4,7 +4,7 @@ MetricGraph is a business-facing KPI discovery, reconciliation, governance, expe
 
 The initial product runs end to end with a deterministic synthetic estate and includes a configuration-ready, metadata-only Microsoft Fabric connector. Live tenant validation is pending authorized credentials; no live Fabric test is claimed by this repository.
 
-The enterprise increment is now in implementation. Its delivered foundation models the four trust planes, fixes interactive Power BI queries to a delegated-user identity policy, provides an MSAL-backed OBO broker boundary, exposes scope-bound capability diagnostics, and persists identity/capability contracts. It now also includes a disabled-by-default AI-provider harness and a query-scoped DAX preview flow: users may describe a variant when an approved provider is configured or paste mature DAX without any provider. Live semantic-model execution, `INFO.VIEW` probes, SemPy execution, generated artifacts, and report publication remain incomplete and are reported as unavailable rather than simulated as live. Read the canonical [white paper](docs/WHITEPAPER.md), [execution plan](docs/implementation/ENTERPRISE_CONNECTIVITY_AGENTIC_EXECUTION_PLAN.md), and [trust-plane ADR](docs/architecture/ADR-004-enterprise-query-and-agent-trust-planes.md).
+The enterprise increment is now in implementation. Its delivered foundation models the four trust planes, fixes interactive Power BI queries to a delegated-user identity policy, provides an MSAL-backed OBO broker boundary, exposes scope-bound capability diagnostics, and persists identity/capability contracts. It now also includes a disabled-by-default AI-provider harness and a query-scoped DAX preview flow: users may describe a variant when an approved provider is configured or paste mature DAX without any provider. The Report Designer can render a confirmed blueprint into a schema-validated, draft-only PBIP/PBIR project that remains subject to Power BI Desktop review. Live semantic-model execution, `INFO.VIEW` probes, SemPy execution, and report publication remain incomplete and are reported as unavailable rather than simulated as live. Read the canonical [white paper](docs/WHITEPAPER.md), [execution plan](docs/implementation/ENTERPRISE_CONNECTIVITY_AGENTIC_EXECUTION_PLAN.md), and [trust-plane ADR](docs/architecture/ADR-004-enterprise-query-and-agent-trust-planes.md).
 
 ## Run the product
 
@@ -37,6 +37,7 @@ Demo mode intentionally uses the in-memory registry. With demo mode disabled and
 - Entra client-credential and managed-identity token providers, throttling, pagination, `Retry-After`, LRO polling, secret-safe logging, and explicit coverage gaps.
 - Plane-specific identity-policy contracts, a fixed-scope delegated Power BI OBO broker, user/tenant/scope-partitioned in-memory MSAL caches, saved-scope capability probes, and explicit scanner/query/AI/publisher identity diagnostics.
 - A server-only AI-provider framework with Microsoft Foundry/Entra and allowlisted OpenAI-compatible profiles, versioned bounded context and instructions, a minimal skill/tool allowlist, prompt-injection checks, structured-output validation, and a provider-free pasted-DAX path.
+- A [governed KPI pilot](docs/implementation/KPI_ONTOLOGY_EXECUTION_PLAN.md) that checks a confirmed model, business date, variant, period and reviewed binding before drafting. Report Designer distinguishes customer region from shipment destination. Optional drift evidence can block a field. Imported ontology terms cannot grant approval. PBIR export rechecks the preview against current metadata and requires Power BI Desktop review.
 - A KPI Management workspace that groups the Work Queue, KPI Catalog, Draft & Simulate, and Sandbox. Draft & Simulate requires semantic-model confirmation, validates model references and forbidden operations, and returns only ephemeral synthetic demo previews with explicit evidence warnings and no production write.
 - The complete relational registry schema and repository, temporal KPI contracts/variants, immutable approvals, sandbox trust boundaries, classifications, reconciliation cases, audit history, and database-backed resumable job leases.
 - Deterministic classification and reconciliation with human-readable evidence; no opaque model makes governance decisions.
@@ -61,11 +62,18 @@ Worker -> PostgreSQL leased scan jobs      -> graph projection
 | Governance and temporal rules   | `packages/domain`                                    |
 | Fabric providers                | `packages/fabric-connector`                          |
 | Classification/reconciliation   | `packages/classification`, `packages/reconciliation` |
+| Power BI evidence/report plans  | `packages/powerbi-integrations`                      |
 | Graph algorithms                | `packages/graph`                                     |
 | Deterministic estate            | `packages/test-fixtures`                             |
 | PostgreSQL migrations           | `db/migrations`                                      |
 
 The canonical product and design decisions remain under `docs/product-design`, `docs/ui-ux`, `docs/integrations`, and `docs/architecture`.
+
+The independent offline PoC evidence, confirmed design choices, hardening lessons, feature proposals,
+and phased adoption plan are recorded in
+[Offline PoC findings and MetricGraph roadmap](docs/research/offline-poc-findings-and-roadmap.md).
+The external evidence handoff and Report Designer safety boundary are documented in
+[Power BI report-design evidence integration](docs/integrations/powerbi-report-design-evidence-integration.md).
 
 ## Configuration
 
@@ -97,6 +105,8 @@ Primary visual evidence:
 
 - [GitHub Pages demo build](output/playwright/github-pages-demo.png)
 - [Draft & Simulate pasted-DAX preview](output/playwright/ai-agent-dax-preview.png)
+- [Report Designer blueprint before the governed KPI pilot](output/playwright/report-designer-blueprint.png)
+- [Schema-validated PBIP download before the governed KPI pilot](output/playwright/report-designer-pbir-validation.png)
 - [Overview](output/playwright/overview-dark.png)
 - [3D force-directed Graph Explorer](output/playwright/graph-3d-force.png)
 - [Completed workspace scan](output/playwright/connections-complete.png)
@@ -104,7 +114,7 @@ Primary visual evidence:
 
 ## Security boundary
 
-The implemented runtime stores metadata and governance evidence, never business fact rows. Its connector is read-only toward production Fabric/Power BI content. DAX is drafted or accepted only for validation and an explicitly synthetic local preview; there is no live DAX execution, report/semantic-model modification, certification, endorsement, deletion, or deployment write-back. Human action is required for model confirmation, review decisions, approvals, variant precedence, sandbox promotion, and publication.
+The implemented runtime stores metadata and governance evidence, never business fact rows. Its connector is read-only toward production Fabric/Power BI content. DAX is drafted or accepted only for validation and an explicitly synthetic local preview. PBIP/PBIR archives are generated in memory and reference an existing semantic model read-only; they do not modify or publish a report. There is no live DAX execution, report/semantic-model modification, certification, endorsement, deletion, or deployment write-back. Human action is required for model confirmation, Power BI Desktop artifact review, review decisions, approvals, variant precedence, sandbox promotion, and publication.
 
 The identity foundation preserves that baseline by separating metadata scanning, delegated-user DAX, AI inference, ephemeral result values, and optional publication into independent trust planes and identities. The AI adapter is disabled until a server-side provider passes its configuration gates and is never presented as live-validated from configuration alone. Live query, result, artifact, and publication adapters remain disabled until their own implementation and validation gates pass.
 

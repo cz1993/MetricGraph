@@ -1,3 +1,4 @@
+import { loadKpiRegistry, registryRows } from '@metricgraph/domain';
 import { classifyMeasure } from '@metricgraph/classification';
 import type {
   DependencyObservation,
@@ -6,6 +7,7 @@ import type {
   ObservedMeasure,
   Provenance,
   Report,
+  ReconciliationCase,
   ScanJob,
   SemanticModel,
   UsageClass,
@@ -346,7 +348,10 @@ export class PostgresScanJobStore {
     retrievedAt: string,
   ): Promise<void> {
     const scopeFilter = `IN (
-      SELECT workspace_id FROM workspace_scope_entries WHERE scope_id = $1 AND state = 'ACTIVE'
+      SELECT se.workspace_id FROM workspace_scope_entries se
+      JOIN workspace_scopes ws ON ws.id=se.scope_id AND ws.status='ACTIVE'
+      JOIN fabric_workspaces w ON w.workspace_id=se.workspace_id AND w.tenant_id=ws.tenant_id
+      WHERE se.scope_id=$1 AND se.state='ACTIVE'
     )`;
     const [
       workspaceRows,
@@ -364,48 +369,51 @@ export class PostgresScanJobStore {
         [job.scopeId],
       ),
       client.query<Record<string, unknown>>(
-        `SELECT sm.* FROM semantic_models sm WHERE sm.workspace_id ${scopeFilter}`,
+        `SELECT sm.* FROM semantic_models sm WHERE sm.workspace_id ${scopeFilter} AND sm.updated_at=(SELECT updated_at FROM fabric_workspaces w WHERE w.workspace_id=sm.workspace_id)`,
         [job.scopeId],
       ),
       client.query<Record<string, unknown>>(
         `SELECT om.*, sm.endorsement FROM observed_measures om
-           JOIN semantic_models sm ON sm.id = om.semantic_model_id
-           WHERE sm.workspace_id ${scopeFilter}`,
+           JOIN semantic_models sm ON sm.id = om.semantic_model_id AND om.updated_at=sm.updated_at
+           WHERE sm.workspace_id ${scopeFilter} AND sm.updated_at=(SELECT updated_at FROM fabric_workspaces w WHERE w.workspace_id=sm.workspace_id)`,
         [job.scopeId],
       ),
       client.query<Record<string, unknown>>(
         `SELECT od.* FROM observed_dimensions od
-           JOIN semantic_models sm ON sm.id = od.semantic_model_id
-           WHERE sm.workspace_id ${scopeFilter}`,
+           JOIN semantic_models sm ON sm.id = od.semantic_model_id AND od.updated_at=sm.updated_at
+           WHERE sm.workspace_id ${scopeFilter} AND sm.updated_at=(SELECT updated_at FROM fabric_workspaces w WHERE w.workspace_id=sm.workspace_id)`,
         [job.scopeId],
       ),
       client.query<Record<string, unknown>>(
-        `SELECT r.* FROM reports r WHERE r.workspace_id ${scopeFilter}`,
+        `SELECT r.* FROM reports r WHERE r.workspace_id ${scopeFilter} AND r.updated_at=(SELECT updated_at FROM fabric_workspaces w WHERE w.workspace_id=r.workspace_id)`,
         [job.scopeId],
       ),
       client.query<Record<string, unknown>>(
-        `SELECT u.* FROM usage_observations u
+        `SELECT u.* FROM usage_observations u JOIN reports r ON r.id=u.report_id AND u.updated_at=r.updated_at AND r.workspace_id ${scopeFilter}
            JOIN observed_measures om ON om.id = u.measure_id
-           JOIN semantic_models sm ON sm.id = om.semantic_model_id
-           WHERE sm.workspace_id ${scopeFilter}`,
+           JOIN semantic_models sm ON sm.id = om.semantic_model_id AND om.updated_at=sm.updated_at
+           WHERE sm.workspace_id ${scopeFilter} AND sm.updated_at=(SELECT updated_at FROM fabric_workspaces w WHERE w.workspace_id=sm.workspace_id)`,
         [job.scopeId],
       ),
       client.query<Record<string, unknown>>(
-        `SELECT u.* FROM dimension_usage_observations u
+        `SELECT u.* FROM dimension_usage_observations u JOIN reports r ON r.id=u.report_id AND u.updated_at=r.updated_at AND r.workspace_id ${scopeFilter}
            JOIN observed_dimensions od ON od.id = u.dimension_id
-           JOIN semantic_models sm ON sm.id = od.semantic_model_id
-           WHERE sm.workspace_id ${scopeFilter}`,
+           JOIN semantic_models sm ON sm.id = od.semantic_model_id AND od.updated_at=sm.updated_at
+           WHERE sm.workspace_id ${scopeFilter} AND sm.updated_at=(SELECT updated_at FROM fabric_workspaces w WHERE w.workspace_id=sm.workspace_id)`,
         [job.scopeId],
       ),
       client.query<Record<string, unknown>>(
         `SELECT d.* FROM dependency_observations d
-           JOIN observed_measures om ON om.id = d.source_measure_id
-           JOIN semantic_models sm ON sm.id = om.semantic_model_id
-           WHERE sm.workspace_id ${scopeFilter}`,
+           JOIN observed_measures om ON om.id = d.source_measure_id AND d.updated_at=om.updated_at
+           JOIN semantic_models sm ON sm.id = om.semantic_model_id AND om.updated_at=sm.updated_at
+           WHERE sm.workspace_id ${scopeFilter} AND sm.updated_at=(SELECT updated_at FROM fabric_workspaces w WHERE w.workspace_id=sm.workspace_id)`,
         [job.scopeId],
       ),
-      client.query<{ visual_usage: Provenance['coverageState'] }>(
-        `SELECT visual_usage FROM coverage_observations
+      client.query<{
+        visual_usage: Provenance['coverageState'];
+        dependency: Provenance['coverageState'];
+      }>(
+        `SELECT visual_usage,dependency FROM coverage_observations
            WHERE scan_job_id = $1 AND subject_type = 'WORKSPACE'`,
         [job.id],
       ),
@@ -555,6 +563,7 @@ export class PostgresScanJobStore {
     const endorsementByModel = new Map(
       semanticModels.map(({ id, endorsement }) => [id, endorsement]),
     );
+    await client.query('DELETE FROM classification_results WHERE scope_id=$1', [job.scopeId]);
     for (const measure of measures) {
       const measureUsage = usageByMeasure.get(measure.id) ?? [];
       const inbound = inboundCounts.get(measure.id) ?? 0;
@@ -578,14 +587,10 @@ export class PostgresScanJobStore {
       await client.query(
         `INSERT INTO classification_results
            (id, measure_id, classification, secondary_tags, confidence, explanation,
-            evidence, engine_version, requires_human_review, created_at, updated_at)
-         VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7::jsonb, $8, true, $9, $10)
-         ON CONFLICT (measure_id) DO UPDATE SET classification = EXCLUDED.classification,
-           secondary_tags = EXCLUDED.secondary_tags, confidence = EXCLUDED.confidence,
-           explanation = EXCLUDED.explanation, evidence = EXCLUDED.evidence,
-           engine_version = EXCLUDED.engine_version, updated_at = EXCLUDED.updated_at`,
+            evidence, engine_version, requires_human_review, created_at, updated_at,scope_id)
+         VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7::jsonb, $8, true, $9, $10,$11)`,
         [
-          result.id,
+          stableId('classification', job.scopeId, result.measureId),
           result.measureId,
           result.classification,
           JSON.stringify(result.secondaryTags),
@@ -595,20 +600,29 @@ export class PostgresScanJobStore {
           'deterministic-1.1.0',
           result.createdAt,
           result.updatedAt,
+          job.scopeId,
         ],
       );
     }
 
-    await client.query(
-      `DELETE FROM reconciliation_cases
-       WHERE decision = 'PENDING' AND left_measure_id IN (
-         SELECT om.id FROM observed_measures om
-         JOIN semantic_models sm ON sm.id = om.semantic_model_id
-         WHERE sm.workspace_id ${scopeFilter}
-       )`,
-      [job.scopeId],
+    const measureIds = measures.map((m) => m.id);
+    const existing = await registryRows<ReconciliationCase>(
+      client,
+      'SELECT * FROM reconciliation_cases WHERE left_measure_id=ANY($1::text[]) AND right_measure_id=ANY($1::text[])',
+      [measureIds],
     );
-    const cases = reconcileMeasures(measures, dependencies);
+    const pairKey = (c: ReconciliationCase) =>
+      JSON.stringify([c.leftMeasureId, c.rightMeasureId].sort());
+    const decided = new Set(existing.filter((c) => c.decision !== 'PENDING').map(pairKey));
+    const cases = reconcileMeasures(
+      measures.toSorted((a, b) => a.id.localeCompare(b.id)),
+      dependencies,
+    ).filter((c) => !decided.has(pairKey(c)));
+    await client.query(
+      `DELETE FROM reconciliation_cases WHERE decision='PENDING'
+      AND left_measure_id=ANY($1::text[]) AND right_measure_id=ANY($1::text[])`,
+      [measureIds],
+    );
     for (const item of cases) {
       await client.query(
         `INSERT INTO reconciliation_cases
@@ -634,37 +648,60 @@ export class PostgresScanJobStore {
       );
     }
 
+    const registry = await loadKpiRegistry(client, measureIds);
+    const reconciliationCases = await registryRows<ReconciliationCase>(
+      client,
+      'SELECT * FROM reconciliation_cases WHERE left_measure_id=ANY($1::text[]) AND right_measure_id=ANY($1::text[])',
+      [measureIds],
+    );
     const projection = projectRegistryGraph(
       {
+        ...registry,
         workspaces,
         semanticModels,
-        kpiConcepts: [],
-        contractVersions: [],
-        projections: [],
-        variants: [],
-        contextSlices: [],
         observedMeasures: measures,
         observedDimensions: dimensions,
         reports,
         usageObservations: usage,
         dimensionUsageObservations: dimensionUsage,
         dependencies,
-        implementationBindings: [],
-        reconciliationCases: cases,
+        reconciliationCases,
         sandboxMetrics: [],
       },
       Date.now(),
     );
-    await client.query('DELETE FROM graph_edges');
-    await client.query('DELETE FROM graph_nodes');
+    const scopedId = (id: string) => encodeURIComponent(job.scopeId) + '/' + id;
+    const ids = new Set(projection.nodes.map((n) => n.id));
+    const edges = projection.edges.filter(
+      (e) => ids.has(e.sourceNodeId) && ids.has(e.targetNodeId),
+    );
+    await client.query('DELETE FROM graph_nodes WHERE scope_id=$1', [job.scopeId]);
+    await client.query(
+      `INSERT INTO graph_scope_snapshots(scope_id,revision,workspace_ids,scan_job_id,refreshed_at,complete)
+      SELECT id,revision,$2::uuid[],$3,$4,$5 FROM workspace_scopes WHERE id=$1
+      ON CONFLICT(scope_id) DO UPDATE SET revision=EXCLUDED.revision,workspace_ids=EXCLUDED.workspace_ids,
+      scan_job_id=EXCLUDED.scan_job_id, stale=false,refreshed_at=EXCLUDED.refreshed_at,complete=EXCLUDED.complete`,
+      [
+        job.scopeId,
+        workspaces.map((w) => w.workspaceId).sort(),
+        job.id,
+        retrievedAt,
+        coverageScore === 1 &&
+          coverageRows.rows.length === workspaces.length &&
+          coverageRows.rows.every((r) => r.dependency === 'COMPLETE') &&
+          edges.length === projection.edges.length &&
+          workspaces.length > 0 &&
+          workspaces.every((w) => w.provenance.coverageState === 'COMPLETE'),
+      ],
+    );
     for (const node of projection.nodes) {
       await client.query(
         `INSERT INTO graph_nodes
            (id, kind, source_record_id, source_record_version, label, properties, layout,
-            projection_checkpoint, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9, $10)`,
+            projection_checkpoint, created_at, updated_at,scope_id)
+         VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9, $10,$11)`,
         [
-          node.id,
+          scopedId(node.id),
           node.kind,
           node.sourceRecordId,
           node.sourceRecordVersion,
@@ -674,19 +711,20 @@ export class PostgresScanJobStore {
           node.projectionCheckpoint,
           node.createdAt,
           node.updatedAt,
+          job.scopeId,
         ],
       );
     }
-    for (const edge of projection.edges) {
+    for (const edge of edges) {
       await client.query(
         `INSERT INTO graph_edges
            (id, source_node_id, target_node_id, type, provenance, properties,
             projection_checkpoint, created_at, updated_at)
          VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7, $8, $9)`,
         [
-          edge.id,
-          edge.sourceNodeId,
-          edge.targetNodeId,
+          scopedId(edge.id),
+          scopedId(edge.sourceNodeId),
+          scopedId(edge.targetNodeId),
           edge.type,
           JSON.stringify(edge.provenance),
           JSON.stringify(edge.properties),
@@ -857,10 +895,29 @@ export class PostgresScanJobStore {
   ): Promise<void> {
     const client = await this.pool.connect();
     const retrievedAt = new Date().toISOString();
-    const payload = JSON.stringify(result.workspaces);
-    const contentHash = createHash('sha256').update(payload).digest('hex');
+
     try {
       await client.query('BEGIN');
+      const scope = await client.query<{ tenant_id: string }>(
+        `SELECT tenant_id FROM workspace_scopes WHERE id=$1 AND status='ACTIVE'
+         AND EXISTS (SELECT FROM scan_jobs WHERE id=$2 AND scope_id=$1) FOR UPDATE`,
+        [job.scopeId, job.id],
+      );
+      const tenantId = scope.rows[0]?.tenant_id;
+      if (!tenantId) throw new Error(`Workspace scope ${job.scopeId} does not exist.`);
+
+      const membership = await client.query<{ workspace_id: string }>(
+        "SELECT workspace_id FROM workspace_scope_entries WHERE scope_id=$1 AND state='ACTIVE' FOR SHARE",
+        [job.scopeId],
+      );
+      const permitted = new Set(membership.rows.map((r) => r.workspace_id));
+      const workspaces = scannerWorkspaces(result).filter((w) => permitted.has(w.id));
+      if (!workspaces.length)
+        throw new Error('No returned workspace belongs to this active scope.');
+      // The scanner can include evidence-only upstream workspaces. Retain the
+      // external reference on the thin report, never the upstream inventory.
+      const payload = JSON.stringify(workspaces);
+      const contentHash = createHash('sha256').update(payload).digest('hex');
       await client.query(
         `INSERT INTO scan_snapshots
            (id, scan_job_id, source_type, source_id, retrieved_at, content_hash,
@@ -879,14 +936,14 @@ export class PostgresScanJobStore {
         ],
       );
 
-      const scope = await client.query<{ tenant_id: string }>(
-        'SELECT tenant_id FROM workspace_scopes WHERE id = $1',
-        [job.scopeId],
+      // Serialize overlapping workspace refreshes, including the initial insert.
+      for (const id of [...new Set(workspaces.map((w) => w.id))].sort())
+        await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [id]);
+      const wrongTenant = await client.query(
+        'SELECT 1 FROM fabric_workspaces WHERE workspace_id=ANY($1::uuid[]) AND tenant_id<>$2',
+        [workspaces.map((w) => w.id), tenantId],
       );
-      const tenantId = scope.rows[0]?.tenant_id;
-      if (!tenantId) throw new Error(`Workspace scope ${job.scopeId} does not exist.`);
-
-      const workspaces = scannerWorkspaces(result);
+      if (wrongTenant.rows.length) throw new Error('Workspace tenant mismatch.');
       // Insert every model before any report so a thin report can bind to a shared model that
       // appears later in the same scanner batch. The main pass performs the complete idempotent
       // upsert again with measures and dimensions.
@@ -897,7 +954,7 @@ export class PostgresScanJobStore {
             dataset.id,
             retrievedAt,
             result.coverage,
-            result.errors.map(({ message }) => message),
+            result.errors.length ? ['Scanner reported incomplete metadata.'] : [],
           );
           await client.query(
             `INSERT INTO semantic_models
@@ -931,7 +988,7 @@ export class PostgresScanJobStore {
           workspace.id,
           retrievedAt,
           result.coverage,
-          result.errors.map(({ message }) => message),
+          result.errors.length ? ['Scanner reported incomplete metadata.'] : [],
         );
         await client.query(
           `INSERT INTO fabric_workspaces
@@ -981,6 +1038,10 @@ export class PostgresScanJobStore {
               retrievedAt,
             ],
           );
+          await client.query('UPDATE semantic_models SET metadata_checksum=$2 WHERE id=$1', [
+            semanticModelId,
+            createHash('sha256').update(JSON.stringify(dataset)).digest('hex'),
+          ]);
           const measureIds = new Map<string, string>();
           const dimensionIds = new Map<string, string>();
           for (const table of dataset.tables ?? []) {
@@ -1110,17 +1171,25 @@ export class PostgresScanJobStore {
         for (const report of workspace.reports ?? []) {
           const reference = reportModelReference(report);
           let modelId =
-            reference.id && modelIds.has(reference.id)
+            reference.id &&
+            (!reference.workspaceId || reference.workspaceId === workspace.id) &&
+            modelIds.has(reference.id)
               ? stableId('semantic-model', workspace.id, reference.id)
               : null;
-          if (!modelId && reference.id) {
-            const model = await client.query<{ id: string }>(
-              `SELECT id FROM semantic_models
-               WHERE source_id = $1 AND ($2::uuid IS NULL OR workspace_id = $2::uuid)
-               ORDER BY updated_at DESC LIMIT 1`,
-              [reference.id, reference.workspaceId],
-            );
-            modelId = model.rows[0]?.id ?? null;
+          if (!modelId && reference.id && reference.workspaceId) {
+            // Never guess the workspace of a thin report from a matching model id.
+            const candidate = workspaces.find((w) => w.id === reference.workspaceId);
+            if (candidate?.datasets?.some((dataset) => dataset.id === reference.id)) {
+              modelId = stableId('semantic-model', candidate.id, reference.id);
+            } else {
+              const existing = await client.query<{ id: string }>(
+                `SELECT sm.id FROM semantic_models sm
+                JOIN fabric_workspaces fw ON sm.workspace_id=fw.workspace_id AND sm.updated_at=fw.updated_at
+                WHERE sm.source_id=$1 AND fw.workspace_id=$2 AND fw.tenant_id=$3`,
+                [reference.id, reference.workspaceId, tenantId],
+              );
+              modelId = existing.rows[0]?.id ?? null;
+            }
           }
           await client.query(
             `INSERT INTO reports
@@ -1188,11 +1257,13 @@ export class PostgresScanJobStore {
         const visualCoverage =
           workspaceEvidence.length === 0
             ? 'UNKNOWN'
-            : workspaceEvidence.every(({ coverage }) => coverage === 'COMPLETE')
-              ? 'COMPLETE'
-              : workspaceEvidence.every(({ coverage }) => coverage === 'UNAVAILABLE')
-                ? 'UNAVAILABLE'
-                : 'PARTIAL';
+            : workspace.reports?.some((r) => !workspaceEvidence.some((e) => e.reportId === r.id))
+              ? 'PARTIAL'
+              : workspaceEvidence.every(({ coverage }) => coverage === 'COMPLETE')
+                ? 'COMPLETE'
+                : workspaceEvidence.every(({ coverage }) => coverage === 'UNAVAILABLE')
+                  ? 'UNAVAILABLE'
+                  : 'PARTIAL';
         const limitations = [
           ...result.errors.map(({ message }) => message),
           ...workspaceEvidence.flatMap(({ limitation }) => (limitation ? [limitation] : [])),
@@ -1223,6 +1294,13 @@ export class PostgresScanJobStore {
       await client.query('COMMIT');
     } catch (error) {
       await safeRollback(client);
+      await client
+        .query(
+          `UPDATE graph_scope_snapshots SET stale=true WHERE scope_id=$1 AND refreshed_at<=$2
+        AND EXISTS(SELECT FROM scan_jobs WHERE id=$3 AND scope_id=$1)`,
+          [job.scopeId, retrievedAt, job.id],
+        )
+        .catch(() => undefined);
       throw error;
     } finally {
       client.release();

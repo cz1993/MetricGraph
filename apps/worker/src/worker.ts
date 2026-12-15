@@ -31,13 +31,21 @@ export class ScanWorker {
     private readonly workerId: string,
   ) {}
 
-  private async collectReportEvidence(result: {
-    workspaces: unknown[];
-  }): Promise<ReportEvidence[]> {
+  private async collectReportEvidence(
+    result: {
+      workspaces: unknown[];
+    },
+    workspaceIds: string[],
+  ): Promise<ReportEvidence[]> {
     const reports = result.workspaces.flatMap((workspace) => {
       if (!workspace || typeof workspace !== 'object') return [];
       const row = workspace as { id?: unknown; reports?: unknown[] };
-      if (typeof row.id !== 'string' || !Array.isArray(row.reports)) return [];
+      if (
+        typeof row.id !== 'string' ||
+        !workspaceIds.includes(row.id) ||
+        !Array.isArray(row.reports)
+      )
+        return [];
       return row.reports.flatMap((report) => {
         if (!report || typeof report !== 'object') return [];
         const item = report as { id?: unknown; reportType?: unknown };
@@ -182,7 +190,7 @@ export class ScanWorker {
         progress: Math.max(running.progress, 75),
         updatedAt: new Date().toISOString(),
       });
-      const reportEvidence = await this.collectReportEvidence(result);
+      const reportEvidence = await this.collectReportEvidence(result, workspaceIds);
       await this.store.persistScanResult(running, result, reportEvidence);
       const batchHasGaps =
         result.errors.length > 0 ||
