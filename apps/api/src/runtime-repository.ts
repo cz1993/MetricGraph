@@ -225,6 +225,12 @@ const readableMetadata = `WITH allowed AS (${visibleWorkspaces}),
   classification_results AS (SELECT * FROM (${currentClassifications}) c WHERE c.measure_id IN (SELECT id FROM observed_measures)),
   sandbox_metrics AS (SELECT * FROM public.sandbox_metrics WHERE source_kpi_id IN (SELECT id FROM kpi_concepts)),
   coverage_observations AS (SELECT c.* FROM public.coverage_observations c JOIN scan_jobs j ON c.scan_job_id=j.id JOIN allowed a ON a.scope_id=j.scope_id AND a.workspace_id::text=c.subject_id)`;
+// The queue and its writes must use the same eligible, scope-filtered evidence.
+const reviewMetadata = `${readableMetadata},
+  review_candidates AS (SELECT * FROM classification_results
+    WHERE classification IN ('CANONICAL_KPI_CANDIDATE', 'PRESENTED_METRIC_CANDIDATE')),
+  review_placeholders AS (SELECT * FROM classification_results
+    WHERE secondary_tags @> '["PLACEHOLDER_EXPRESSION"]'::jsonb)`;
 function accessValues(actor: MetadataActor, scopeId?: string) {
   return [actor.id, actor.tenantId, scopeId ?? null];
 }
@@ -276,7 +282,7 @@ export class PostgresRuntimeRepository {
       partial_dependency_coverage: number;
       coverage_subjects: number;
     }>(
-      `${readableMetadata} SELECT
+      `${reviewMetadata} SELECT
       (SELECT count(*)::int FROM fabric_workspaces) AS workspaces,
       (SELECT count(*)::int FROM semantic_models) AS semantic_models,
       (SELECT count(*)::int FROM reports) AS reports,
@@ -285,14 +291,12 @@ export class PostgresRuntimeRepository {
       (SELECT count(*)::int FROM observed_dimensions) AS dimensions,
       (SELECT count(*)::int FROM kpi_concepts) AS kpis,
       (SELECT count(*)::int FROM reconciliation_cases WHERE decision = 'PENDING') AS pending_reviews,
-      (SELECT count(*)::int FROM classification_results
-        WHERE classification IN ('CANONICAL_KPI_CANDIDATE', 'PRESENTED_METRIC_CANDIDATE')) AS candidates,
+      (SELECT count(*)::int FROM review_candidates) AS candidates,
       (SELECT count(*)::int FROM reconciliation_cases
         WHERE decision = 'PENDING' AND type = 'SAME_NAME_DIFFERENT_FORMULA') AS conflicts,
-      (SELECT count(*)::int FROM classification_results cr
+      (SELECT count(*)::int FROM review_placeholders cr
         LEFT JOIN placeholder_triage_decisions pd ON pd.measure_id = cr.measure_id
-        WHERE cr.secondary_tags @> '["PLACEHOLDER_EXPRESSION"]'::jsonb
-          AND COALESCE(pd.decision, 'PENDING') = 'PENDING') AS placeholders,
+        WHERE COALESCE(pd.decision, 'PENDING') = 'PENDING') AS placeholders,
       (SELECT count(*)::int FROM coverage_observations WHERE visual_usage = 'COMPLETE') AS complete_visual_coverage,
       (SELECT count(*)::int FROM coverage_observations WHERE visual_usage = 'PARTIAL') AS partial_visual_coverage,
       (SELECT count(*)::int FROM coverage_observations WHERE dependency = 'COMPLETE') AS complete_dependency_coverage,
@@ -594,7 +598,7 @@ export class PostgresRuntimeRepository {
   }) {
     const paging = page(input);
     const result = await this.pool.query<Row>(
-      `${readableMetadata}, triage AS (
+      `${reviewMetadata}, triage AS (
         SELECT 'governed:' || ib.id AS id,
                'GOVERNED_KPI_IMPLEMENTATION' AS type,
                ib.measure_id AS left_measure_id,
@@ -629,19 +633,17 @@ export class PostgresRuntimeRepository {
                ),
                COALESCE(cd.decision, 'PENDING'), cd.decided_by, cd.decided_at,
                cr.created_at, COALESCE(cd.updated_at, cr.updated_at), 'CANDIDATE'
-        FROM classification_results cr
+        FROM review_candidates cr
         JOIN observed_measures om ON om.id = cr.measure_id
         LEFT JOIN candidate_review_decisions cd ON cd.measure_id = om.id
-        WHERE cr.classification IN ('CANONICAL_KPI_CANDIDATE', 'PRESENTED_METRIC_CANDIDATE')
         UNION ALL
         SELECT 'placeholder:' || om.id, 'PLACEHOLDER_EXPRESSION', om.id, NULL, 1,
                '["Constant, blank, or scaffold expression requires typed placeholder triage."]'::jsonb,
                COALESCE(pd.decision, 'PENDING'), pd.decided_by, pd.decided_at,
                cr.created_at, COALESCE(pd.updated_at, cr.updated_at), 'PLACEHOLDER'
-        FROM classification_results cr
+        FROM review_placeholders cr
         JOIN observed_measures om ON om.id = cr.measure_id
         LEFT JOIN placeholder_triage_decisions pd ON pd.measure_id = om.id
-        WHERE cr.secondary_tags @> '["PLACEHOLDER_EXPRESSION"]'::jsonb
       )
       SELECT t.*, count(*) OVER()::int AS total_count,
              gc.governance_context,
@@ -789,65 +791,62 @@ export class PostgresRuntimeRepository {
     );
   }
 
-  async canReview(actor: MetadataActor, id: string) {
-    const result = await this.pool.query(
-      `${readableMetadata}
-      SELECT FROM observed_measures WHERE 'candidate:'||id=$4 OR 'placeholder:'||id=$4
-      UNION ALL SELECT FROM reconciliation_cases WHERE id=$4 LIMIT 1`,
-      [...accessValues(actor), id],
-    );
-    return result.rows.length > 0;
-  }
-
   async decideReviewCase(
     id: string,
     decision: ReconciliationDecision | 'ENDORSEMENT_REVIEW_STARTED',
-    actorId: string,
+    actor: MetadataActor,
     reason = 'Reviewed in MetricGraph.',
+    scopeId?: string,
   ): Promise<boolean> {
+    const access = accessValues(actor, scopeId);
     if (id.startsWith('candidate:')) {
       const measureId = id.slice('candidate:'.length);
       const result = await this.pool.query<{ id: string }>(
-        `INSERT INTO candidate_review_decisions
+        `${reviewMetadata}
+         INSERT INTO candidate_review_decisions
            (id, measure_id, decision, reason, decided_by, decided_at, created_at, updated_at)
-         SELECT $1, id, 'ENDORSEMENT_REVIEW_STARTED', $3, $4, now(), now(), now()
-         FROM observed_measures WHERE id = $2
+         SELECT $4, measure_id, 'ENDORSEMENT_REVIEW_STARTED', $6, $1, now(), now(), now()
+         FROM review_candidates WHERE measure_id = $5
          ON CONFLICT (measure_id) DO UPDATE SET decision = 'ENDORSEMENT_REVIEW_STARTED',
            reason = EXCLUDED.reason, decided_by = EXCLUDED.decided_by,
            decided_at = EXCLUDED.decided_at, updated_at = EXCLUDED.updated_at
          RETURNING id`,
-        [id, measureId, reason, actorId],
+        [...access, id, measureId, reason],
       );
       return result.rows.length === 1;
     }
     if (id.startsWith('placeholder:')) {
       const measureId = id.slice('placeholder:'.length);
       const result = await this.pool.query<{ id: string }>(
-        `INSERT INTO placeholder_triage_decisions
+        `${reviewMetadata}
+         INSERT INTO placeholder_triage_decisions
            (id, measure_id, decision, reason, decided_by, decided_at, created_at, updated_at)
-         SELECT $1, id, 'ACKNOWLEDGED', $3, $4, now(), now(), now()
-         FROM observed_measures WHERE id = $2
+         SELECT $4, measure_id, 'ACKNOWLEDGED', $6, $1, now(), now(), now()
+         FROM review_placeholders WHERE measure_id = $5
          ON CONFLICT (measure_id) DO UPDATE SET decision = 'ACKNOWLEDGED',
            reason = EXCLUDED.reason, decided_by = EXCLUDED.decided_by,
            decided_at = EXCLUDED.decided_at, updated_at = EXCLUDED.updated_at
          RETURNING id`,
-        [id, measureId, reason, actorId],
+        [...access, id, measureId, reason],
       );
       return result.rows.length === 1;
     }
     const result = await this.pool.query<{ id: string }>(
-      `UPDATE reconciliation_cases SET decision = $2, decided_by = $3,
+      `${readableMetadata}
+       UPDATE public.reconciliation_cases SET decision = $5, decided_by = $1,
          decided_at = now(), updated_at = now()
-       WHERE id = $1 AND decision = 'PENDING' RETURNING id`,
-      [id, decision, actorId],
+       WHERE id = $4 AND decision = 'PENDING'
+         AND id IN (SELECT id FROM reconciliation_cases) RETURNING id`,
+      [...access, id, decision],
     );
     return result.rows.length === 1;
   }
 
   async promoteCandidateToDraft(
     id: string,
-    actorId: string,
+    actor: MetadataActor,
     rationale: string,
+    scopeId?: string,
   ): Promise<{
     concept: KPIConcept;
     contractVersion: KPIContractVersion;
@@ -855,21 +854,22 @@ export class PostgresRuntimeRepository {
     sourceReviewCaseId: string;
   } | null> {
     if (!id.startsWith('candidate:')) return null;
+    const actorId = actor.id;
     const measureId = id.slice('candidate:'.length);
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
       const candidate = await client.query<Row>(
-        `SELECT om.*, cr.explanation, cr.classification,
+        `${reviewMetadata}
+         SELECT om.*, cr.explanation,
                 kc.domain AS matched_domain, kc.criticality AS matched_criticality
-         FROM classification_results cr
+         FROM review_candidates cr
          JOIN observed_measures om ON om.id = cr.measure_id
          LEFT JOIN kpi_concepts kc ON lower(kc.name) = lower(om.name)
-         WHERE om.id = $1
-           AND cr.classification IN ('CANONICAL_KPI_CANDIDATE', 'PRESENTED_METRIC_CANDIDATE')
-         ORDER BY cr.updated_at DESC, cr.id
+         WHERE om.id = $4
+         ORDER BY kc.id
          LIMIT 1`,
-        [measureId],
+        [...accessValues(actor, scopeId), measureId],
       );
       if (!candidate.rows[0]) {
         await client.query('ROLLBACK');

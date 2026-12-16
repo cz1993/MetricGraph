@@ -702,12 +702,10 @@ export async function createApp(providedState?: ApplicationState) {
     },
   );
 
-  app.post<{ Params: { id: string }; Body: unknown }>(
+  app.post<{ Params: { id: string }; Querystring: { scopeId?: string }; Body: unknown }>(
     '/api/v1/review-cases/:id/decision',
     { preHandler: requireRole('Steward', 'BusinessOwner', 'TechnicalReviewer', 'Administrator') },
     async (request, reply) => {
-      if (state.runtime && !(await state.runtime.canReview(request.actor, request.params.id)))
-        return reply.code(404).send({ error: 'NOT_FOUND', message: 'Review case not found.' });
       const parsed = approvalInputSchema.safeParse(request.body);
       if (!parsed.success)
         return reply.code(400).send({ error: 'INVALID_INPUT', details: parsed.error.issues });
@@ -716,8 +714,9 @@ export async function createApp(providedState?: ApplicationState) {
           const updated = await state.runtime.decideReviewCase(
             request.params.id,
             'ENDORSEMENT_REVIEW_STARTED',
-            request.actor.id,
+            request.actor,
             parsed.data.reason,
+            request.query.scopeId,
           );
           if (!updated)
             return reply.code(404).send({
@@ -749,8 +748,9 @@ export async function createApp(providedState?: ApplicationState) {
         const updated = await state.runtime.decideReviewCase(
           request.params.id,
           decision,
-          request.actor.id,
+          request.actor,
           parsed.data.reason,
+          request.query.scopeId,
         );
         if (!updated)
           return reply.code(404).send({
@@ -794,12 +794,10 @@ export async function createApp(providedState?: ApplicationState) {
     },
   );
 
-  app.post<{ Params: { id: string }; Body: unknown }>(
+  app.post<{ Params: { id: string }; Querystring: { scopeId?: string }; Body: unknown }>(
     '/api/v1/review-cases/:id/promote-draft',
     { preHandler: requireRole('Steward', 'BusinessOwner', 'Administrator') },
     async (request, reply) => {
-      if (state.runtime && !(await state.runtime.canReview(request.actor, request.params.id)))
-        return reply.code(404).send({ error: 'NOT_FOUND', message: 'Review case not found.' });
       const parsed = promoteCandidateDraftSchema.safeParse(request.body);
       if (!parsed.success)
         return reply.code(400).send({ error: 'INVALID_INPUT', details: parsed.error.issues });
@@ -812,8 +810,9 @@ export async function createApp(providedState?: ApplicationState) {
       const draft = state.runtime
         ? await state.runtime.promoteCandidateToDraft(
             request.params.id,
-            request.actor.id,
+            request.actor,
             parsed.data.rationale,
+            request.query.scopeId,
           )
         : await state.promoteCandidateToDraft(
             request.params.id,

@@ -192,7 +192,7 @@ describe('Postgres enterprise runtime', () => {
         await runtime.decideReviewCase(
           candidates.items[0]!.id,
           'ENDORSEMENT_REVIEW_STARTED',
-          'tester',
+          actor,
           'Open KPI candidate review without granting endorsement.',
         ),
       ).toBe(true);
@@ -207,7 +207,7 @@ describe('Postgres enterprise runtime', () => {
       await expect(
         runtime.promoteCandidateToDraft(
           candidates.items[0]!.id,
-          'tester',
+          actor,
           'Create a governed draft for steward and business-owner review.',
         ),
       ).resolves.toMatchObject({
@@ -236,11 +236,17 @@ describe('Postgres enterprise runtime', () => {
         right: null,
         decision: 'PENDING',
       });
+      const ungranted = { ...actor, id: 'ungranted' };
+      for (const review of [placeholders.items[0]!, conflicts.items[0]!]) {
+        await expect(runtime.decideReviewCase(review.id, 'UNRELATED', ungranted)).resolves.toBe(
+          false,
+        );
+      }
       expect(
         await runtime.decideReviewCase(
           placeholders.items[0]!.id,
           'EXACT_IMPLEMENTATION',
-          'tester',
+          actor,
           'Known scaffold pending removal.',
         ),
       ).toBe(true);
@@ -310,7 +316,7 @@ describe('Postgres enterprise runtime', () => {
         await runtime.decideReviewCase(
           conflicts.items[0]!.id,
           'CONFLICT',
-          actor.id,
+          actor,
           'Reviewed formula conflict.',
         ),
       ).toBe(true);

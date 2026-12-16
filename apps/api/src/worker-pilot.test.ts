@@ -8,6 +8,139 @@ import { createApp } from './app.js';
 import { ApplicationState } from './state.js';
 import { PostgresRuntimeRepository } from './runtime-repository.js';
 
+it('limits review decisions and draft evidence to eligible classifications in the granted scope', async () => {
+  const db = new PGlite();
+  const query = db.query.bind(db) as Pool['query'];
+  const pool = {
+    query,
+    connect: async () => ({ query, release: () => undefined }),
+  } as unknown as Pool;
+  const workspace = '11111111-1111-4111-8111-111111111111';
+  const restricted = '22222222-2222-4222-8222-222222222222';
+  await db.exec(await readMigration('up'));
+  const runtime = new PostgresRuntimeRepository(pool);
+  const store = new PostgresScanJobStore(pool);
+  const app = await createApp(
+    new ApplicationState(new PostgresRegistryRepository(pool), 'worker', runtime),
+  );
+  try {
+    await db.exec(`INSERT INTO workspace_scopes VALUES
+        ('shared','synthetic-tenant','Shared',1,'ACTIVE','STRICT','scanner',now(),now()),
+        ('both','synthetic-tenant','Both',1,'ACTIVE','STRICT','scanner',now(),now());
+      INSERT INTO workspace_scope_entries VALUES
+        ('a','shared','${workspace}','Shared','Shared','Shared','ACTIVE','scanner',now(),now()),
+        ('b','both','${workspace}','Shared','Shared','Shared','ACTIVE','scanner',now(),now()),
+        ('c','both','${restricted}','Private','Private','Private','ACTIVE','scanner',now(),now());
+      INSERT INTO metadata_scope_grants VALUES ('shared','synthetic-tenant','development-user');
+      INSERT INTO scan_jobs(id,scope_id,type,status,stage,started_by,created_at,updated_at)
+        VALUES ('scan','shared','INITIAL','QUEUED','RESOLVING_SCOPE','scanner',now(),now()),
+               ('scan-b','both','INITIAL','RUNNING','INVENTORYING_ITEMS','scanner',now(),now());
+      INSERT INTO kpi_concepts VALUES
+        ('unbound','Invoiced','[]','Private question','Restricted domain','owner','steward','APPROVED','HIGH',now(),now())`);
+    const job = (await store.claim('worker')) as ScanJob;
+    const source = {
+      id: workspace,
+      name: 'Shared',
+      datasets: [
+        {
+          id: 'ledger',
+          name: 'Ledger',
+          tables: [
+            { name: 'Fact', measures: [{ name: 'Invoiced', expression: 'SUM(Fact[Amount])' }] },
+          ],
+        },
+      ],
+      reports: [],
+    };
+    const scan = {
+      scanId: 'offline',
+      coverage: 'COMPLETE' as const,
+      errors: [],
+      workspaces: [source],
+    };
+    await store.persistScanResult(job, scan, []);
+    await store.persistScanResult(
+      { ...job, id: 'scan-b', scopeId: 'both' },
+      {
+        ...scan,
+        workspaces: [
+          source,
+          {
+            id: restricted,
+            name: 'Private',
+            datasets: [],
+            reports: [
+              { id: 'report', name: 'Private', datasetId: 'ledger', datasetWorkspaceId: workspace },
+            ],
+          },
+        ],
+      },
+      [
+        {
+          workspaceId: restricted,
+          reportId: 'report',
+          coverage: 'COMPLETE',
+          limitation: null,
+          observations: [
+            {
+              path: 'test',
+              role: 'Values',
+              fieldKind: 'MEASURE',
+              entity: 'Fact',
+              field: 'Invoiced',
+              measure: 'Invoiced',
+              pageSourceId: 'Page',
+              visualSourceId: 'Card',
+            },
+          ],
+        },
+      ],
+    );
+    const actor = { id: 'development-user', tenantId: 'synthetic-tenant' };
+    const item = (await runtime.listMeasures({ actor })).items[0]!;
+    expect(item.classification?.classification).toBe('UNRESOLVED_MEASURE');
+    expect((await runtime.listReviewCases({ actor })).items).toEqual([]);
+    const candidate = 'candidate:' + item.id;
+    const reason = 'Check the source with its steward.';
+    const post = (id: string, action: 'decision' | 'promote-draft', scopeId?: string) =>
+      app.inject({
+        method: 'POST',
+        url: '/api/v1/review-cases/' + encodeURIComponent(id) + '/' + action,
+        query: scopeId ? { scopeId } : {},
+        payload:
+          action === 'decision'
+            ? { subjectType: 'REVIEW_CASE', subjectId: id, decision: 'APPROVED', reason }
+            : { rationale: reason },
+      });
+    expect((await post(candidate, 'promote-draft')).statusCode).toBe(404);
+    expect((await post(candidate, 'decision')).statusCode).toBe(404);
+    expect((await post('placeholder:' + item.id, 'decision')).statusCode).toBe(404);
+    expect((await post(candidate, 'promote-draft', 'both')).statusCode).toBe(404);
+    await db.exec(
+      "INSERT INTO metadata_scope_grants VALUES ('both','synthetic-tenant','development-user')",
+    );
+    expect((await post(candidate, 'promote-draft', 'shared')).statusCode).toBe(404);
+    expect((await post(candidate, 'decision', 'shared')).statusCode).toBe(404);
+    expect(
+      (
+        await db.query(`SELECT id FROM candidate_review_decisions UNION ALL
+      SELECT id FROM placeholder_triage_decisions UNION ALL
+      SELECT id FROM kpi_concepts WHERE lifecycle='DRAFT' UNION ALL
+      SELECT id FROM audit_events WHERE action='CANDIDATE_PROMOTED_TO_DRAFT'`)
+      ).rows,
+    ).toEqual([]);
+    expect((await post(candidate, 'decision', 'both')).statusCode).toBe(200);
+    const draft = await post(candidate, 'promote-draft', 'both');
+    expect(draft.statusCode).toBe(201);
+    expect(draft.json()).toMatchObject({
+      draft: { concept: { domain: 'Unassigned', criticality: 'MEDIUM', lifecycle: 'DRAFT' } },
+    });
+  } finally {
+    await app.close();
+    await db.close();
+  }
+}, 30000);
+
 it('serves only granted registry evidence and rechecks a changed scan on worker export', async () => {
   const db = new PGlite();
   const query = db.query.bind(db) as Pool['query'];
