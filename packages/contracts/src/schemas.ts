@@ -172,7 +172,29 @@ export const promoteCandidateDraftSchema = z.object({
   rationale: z.string().trim().min(10).max(2000),
 });
 
-export const daxPreviewRequestSchema = z.object({
+export const kpiContextSchema = z.object({
+  effectiveDate: z.iso.date().optional(),
+  businessContext: z
+    .record(z.string().min(1).max(80), z.string().trim().min(1).max(100))
+    .refine((c) => Object.keys(c).length <= 12)
+    .optional(),
+  period: z
+    .enum([
+      'CURRENT_PERIOD',
+      'MTD',
+      'QTD',
+      'YTD',
+      'PRIOR_YEAR',
+      'ROLLING_PERIOD',
+      'TARGET',
+      'VARIANCE',
+    ])
+    .optional(),
+  regionRole: z.enum(['CUSTOMER_REGION', 'SHIPMENT_DESTINATION']).optional(),
+  scopeId: identifierSchema.optional(),
+});
+export type KpiContextInput = z.infer<typeof kpiContextSchema>;
+export const daxPreviewRequestSchema = kpiContextSchema.extend({
   inputMode: z.enum(['NATURAL_LANGUAGE', 'DAX']),
   input: z.string().trim().min(3).max(12_000),
   sourceMeasureId: identifierSchema,
@@ -190,6 +212,93 @@ export const agentDraftOutputSchema = z.object({
   confidence: z.number().min(0).max(1),
 });
 
+const boundedEvidenceText = z.string().trim().min(1).max(8_000);
+
+export const pbiAuditMeasureEvidenceSchema = z.object({
+  name: z.string().trim().min(1).max(300),
+  table: z.string().trim().min(1).max(300),
+  formula: z.string().max(8_000),
+  status: z.enum(['UNUSED', 'USED (DAX only)', 'USED (Visual only)', 'USED (Visual + DAX)']),
+  pages: z.union([z.string().max(4_000), z.array(z.string().max(300)).max(200)]),
+  callers: z.union([z.string().max(4_000), z.array(z.string().max(300)).max(500)]).optional(),
+  callsOthers: z.union([z.string().max(4_000), z.array(z.string().max(300)).max(500)]).optional(),
+});
+
+export const fabricSchemaDriftEvidenceSchema = z.object({
+  layer: z.string().trim().min(1).max(200),
+  driftType: z.string().trim().min(1).max(200),
+  severity: z.enum(['info', 'warning', 'critical']),
+  table: z.string().trim().min(1).max(300),
+  column: z.string().max(300).nullable(),
+  oldValue: z.unknown().optional(),
+  newValue: z.unknown().optional(),
+  downstreamImpact: z.array(z.string().max(1_000)).max(2_000),
+  confidence: z.number().min(0).max(1).nullable(),
+  workspace: z.string().max(300).nullable(),
+});
+
+export const powerBiOntologyEvidenceSchema = z.object({
+  ontologyItem: z.string().trim().min(1).max(300),
+  version: z.string().trim().min(1).max(100),
+  source: z.string().trim().min(1).max(1_000),
+  entities: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(300),
+        description: z.string().max(2_000).optional(),
+        properties: z
+          .array(
+            z.object({
+              name: z.string().trim().min(1).max(300),
+              type: z.string().trim().min(1).max(200),
+              description: z.string().max(2_000).optional(),
+            }),
+          )
+          .max(5_000),
+      }),
+    )
+    .max(1_000),
+  relationships: z
+    .array(
+      z.object({
+        from: z.string().trim().min(1).max(300),
+        fromProperty: z.string().max(300).optional(),
+        to: z.string().trim().min(1).max(300),
+        toProperty: z.string().max(300).optional(),
+        type: z.string().max(200).optional(),
+        cardinality: z.string().max(100).optional(),
+      }),
+    )
+    .max(5_000),
+  businessRules: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(300),
+        entity: z.string().max(300).optional(),
+        description: z.string().max(2_000).optional(),
+        source: z.string().max(1_000).optional(),
+      }),
+    )
+    .max(5_000),
+});
+
+export const reportDesignIntegrationEvidenceSchema = z.object({
+  pbiAudit: z.array(pbiAuditMeasureEvidenceSchema).max(10_000).optional(),
+  schemaDrift: z.array(fabricSchemaDriftEvidenceSchema).max(10_000).optional(),
+  ontology: powerBiOntologyEvidenceSchema.optional(),
+});
+
+export const reportDesignRequestSchema = kpiContextSchema.extend({
+  previewRevision: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
+  description: boundedEvidenceText.min(10).max(12_000),
+  semanticModelId: identifierSchema,
+  confirmedModel: z.boolean(),
+  integrationEvidence: reportDesignIntegrationEvidenceSchema.optional(),
+});
+
 export type WorkspaceNameListInput = z.infer<typeof workspaceNameListSchema>;
 export type ResolvedWorkspace = z.infer<typeof resolvedWorkspaceSchema>;
 export type ScopePreflight = z.infer<typeof scopePreflightSchema>;
@@ -203,3 +312,39 @@ export type PromoteSandboxInput = z.input<typeof promoteSandboxSchema>;
 export type PromoteCandidateDraftInput = z.input<typeof promoteCandidateDraftSchema>;
 export type DaxPreviewRequestInput = z.input<typeof daxPreviewRequestSchema>;
 export type AgentDraftOutput = z.infer<typeof agentDraftOutputSchema>;
+export type ReportDesignRequestInput = z.input<typeof reportDesignRequestSchema>;
+
+const reviewEvidence = z.object({
+  decisionId: identifierSchema,
+  bindingId: identifierSchema,
+  semanticModelId: identifierSchema,
+  sourceId: identifierSchema,
+  sourceChecksum: z.string().regex(/^[a-f0-9]{64}$/),
+  validFrom: z.iso.date(),
+  validTo: z.iso.date().nullable(),
+  decidedAt: isoDateTimeSchema,
+});
+export const bindingReviewSchema = reviewEvidence.extend({
+  measureId: identifierSchema,
+  expressionHash: z.string().min(1),
+  contractVersionId: identifierSchema,
+  variantId: identifierSchema.nullable(),
+  projectionId: identifierSchema.nullable(),
+  grain: identifierSchema,
+  timeBasis: identifierSchema,
+  unit: identifierSchema,
+  format: identifierSchema,
+  conformance: z.enum(['EXACT', 'EQUIVALENT']),
+});
+export const regionPathSchema = reviewEvidence.extend({
+  id: identifierSchema,
+  role: z.enum(['CUSTOMER_REGION', 'SHIPMENT_DESTINATION']),
+  dimensionId: identifierSchema,
+  dimensionSourceId: identifierSchema,
+  measureId: identifierSchema,
+  active: z.boolean(),
+  direction: z.enum(['DIMENSION_TO_FACT', 'FACT_TO_DIMENSION', 'BOTH']),
+  cardinality: z.enum(['ONE_TO_MANY', 'MANY_TO_MANY', 'ONE_TO_ONE']),
+});
+export type BindingReview = z.infer<typeof bindingReviewSchema>;
+export type RegionPath = z.infer<typeof regionPathSchema>;

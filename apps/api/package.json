@@ -18,6 +18,7 @@
     "@metricgraph/fabric-connector": "*",
     "@metricgraph/graph": "*",
     "@metricgraph/microsoft-identity": "*",
+    "@metricgraph/powerbi-integrations": "*",
     "@metricgraph/reconciliation": "*",
     "@metricgraph/test-fixtures": "*"
   }

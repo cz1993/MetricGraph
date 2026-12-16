@@ -1,15 +1,25 @@
-import type { GraphEdge, GraphNode, GraphViewModel, Identifier } from '@metricgraph/contracts';
+import type {
+  ReportConnection,
+  GraphEdge,
+  GraphNode,
+  GraphViewModel,
+  Identifier,
+} from '@metricgraph/contracts';
 
 export interface GraphStore {
   nodes: GraphNode[];
   edges: GraphEdge[];
+  limitations?: string[];
+  truncated?: boolean;
 }
 
 export type Direction = 'BOTH' | 'UPSTREAM' | 'DOWNSTREAM';
 
 function adjacency(store: GraphStore, direction: Direction): Map<Identifier, GraphEdge[]> {
   const result = new Map<Identifier, GraphEdge[]>();
+  const ids = new Set(store.nodes.map((n) => n.id));
   for (const edge of store.edges) {
+    if (!ids.has(edge.sourceNodeId) || !ids.has(edge.targetNodeId)) continue;
     if (direction !== 'UPSTREAM') {
       const outgoing = result.get(edge.sourceNodeId) ?? [];
       outgoing.push(edge);
@@ -31,7 +41,13 @@ function otherNode(edge: GraphEdge, current: string): string {
 export function boundedNeighborhood(
   store: GraphStore,
   focusNodeId: string,
-  options: { depth?: number; direction?: Direction; limit?: number; edgeTypes?: string[] } = {},
+  options: {
+    depth?: number;
+    direction?: Direction;
+    limit?: number;
+    edgeTypes?: string[];
+    effectiveDate?: string;
+  } = {},
 ): GraphViewModel {
   const depth = options.depth ?? 1;
   const direction = options.direction ?? 'BOTH';
@@ -47,14 +63,19 @@ export function boundedNeighborhood(
       : store.edges,
   };
   const edgesByNode = adjacency(filteredStore, direction);
+  let capped = store.truncated ?? false;
   const selected = new Set<string>([focusNodeId]);
   let frontier = [focusNodeId];
-  for (let level = 0; level < depth && frontier.length > 0 && selected.size < limit; level += 1) {
+  for (let level = 0; level < depth && frontier.length > 0; level += 1) {
     const next: string[] = [];
     for (const current of frontier) {
       for (const edge of edgesByNode.get(current) ?? []) {
         const other = otherNode(edge, current);
-        if (!selected.has(other) && selected.size < limit) {
+        if (!selected.has(other)) {
+          if (selected.size >= limit) {
+            capped = true;
+            continue;
+          }
           selected.add(other);
           next.push(other);
         }
@@ -66,20 +87,43 @@ export function boundedNeighborhood(
   const edges = filteredStore.edges.filter(
     ({ sourceNodeId, targetNodeId }) => selected.has(sourceNodeId) && selected.has(targetNodeId),
   );
+  const limitations = new Set(store.limitations);
+  if (capped) limitations.add('Graph response truncated by the retrieval limit.');
+  if (options.effectiveDate)
+    limitations.add(
+      'Historical graph evidence is unavailable. Showing the observed snapshot only.',
+    );
+  const known = new Set(store.nodes.map((n) => n.id));
+  if (
+    filteredStore.edges.some(
+      (e) =>
+        (selected.has(e.sourceNodeId) && !known.has(e.targetNodeId)) ||
+        (selected.has(e.targetNodeId) && !known.has(e.sourceNodeId)),
+    )
+  )
+    limitations.add('An observation has a missing endpoint.');
+  const times = nodes.map((n) =>
+    typeof n.properties.observedAt === 'string' ? n.properties.observedAt : n.updatedAt,
+  );
+  if (nodes.some((n) => n.properties.coverage && n.properties.coverage !== 'COMPLETE'))
+    limitations.add('Source coverage is incomplete.');
+  for (const { provenance } of edges) {
+    if (provenance.coverageState !== 'COMPLETE') limitations.add('Source coverage is incomplete.');
+    for (const gap of provenance.coverageLimitations) limitations.add(gap);
+    if (provenance.provider !== 'RELATIONAL_REGISTRY') times.push(provenance.lastObservedAt);
+  }
   return {
     focusNodeId,
     nodes,
     edges,
+    reportConnections: reportConnections({ nodes, edges }, focusNodeId, depth),
     coverage: {
-      state: 'COMPLETE',
-      freshness: nodes.reduce(
-        (latest, node) => (node.updatedAt > latest ? node.updatedAt : latest),
-        '1970-01-01T00:00:00.000Z',
-      ),
-      limitations: selected.size >= limit ? [`Graph response capped at ${limit} nodes.`] : [],
+      state: limitations.size ? 'PARTIAL' : 'COMPLETE',
+      freshness: times.sort()[0]!,
+      limitations: [...limitations],
       nodeCount: nodes.length,
       edgeCount: edges.length,
-      capped: selected.size >= limit,
+      capped,
     },
     explanationPaths: [],
   };
@@ -122,11 +166,17 @@ export function shortestExplanationPath(
   store: GraphStore,
   startNodeId: string,
   targetNodeId: string,
+  direction: Direction = 'BOTH',
 ): ExplanationPath | null {
+  if (
+    !store.nodes.some((n) => n.id === startNodeId) ||
+    !store.nodes.some((n) => n.id === targetNodeId)
+  )
+    return null;
   if (startNodeId === targetNodeId) {
     return { nodeIds: [startNodeId], edgeIds: [], narrative: 'The selected items are identical.' };
   }
-  const edgesByNode = adjacency(store, 'BOTH');
+  const edgesByNode = adjacency(store, direction);
   const queue = [startNodeId];
   const previous = new Map<string, { nodeId: string; edge: GraphEdge }>();
   const visited = new Set([startNodeId]);
@@ -155,7 +205,7 @@ export function shortestExplanationPath(
           .map((nodeId, index) => {
             const node = nodeById.get(nodeId);
             const edge = index === 0 ? null : edgeById.get(edgeIds[index - 1] ?? '');
-            return `${edge ? `${edge.type.replaceAll('_', ' ').toLowerCase()} ` : ''}${node?.label ?? nodeId}`;
+            return `${edge ? `${edgeVerb(edge, nodeId)} ` : ''}${node?.label ?? nodeId}`;
           })
           .join(' → ');
         return { nodeIds, edgeIds, narrative };
@@ -237,7 +287,22 @@ export function blastRadius(
   owners: GraphNode[];
   coverageLimitations: string[];
 } {
-  const nodeIds = [...reachableNodeIds(store, sourceNodeId, 'UPSTREAM')];
+  const nodeIds = [
+    ...reachableNodeIds(
+      {
+        ...store,
+        edges: store.edges.filter(
+          (e) =>
+            e.type === 'DEPENDS_ON' ||
+            (e.type === 'DISPLAYS' && e.properties.direct === true) ||
+            e.type === 'OWNED_BY',
+        ),
+      },
+      sourceNodeId,
+      'UPSTREAM',
+      6,
+    ),
+  ];
   const included = new Set(nodeIds);
   return {
     nodeIds,
@@ -250,4 +315,73 @@ export function blastRadius(
       )
       .flatMap(({ provenance }) => provenance.coverageLimitations),
   };
+}
+
+function edgeVerb(edge: GraphEdge, target: string): string {
+  if (edge.targetNodeId === target) return edge.type.replaceAll('_', ' ').toLowerCase();
+  const verbs: Record<string, string> = {
+    DISPLAYS: 'displayed by',
+    DEPENDS_ON: 'required by',
+    DEFINED_IN: 'defines',
+    BINDS_TO: 'bound by',
+    IMPLEMENTS: 'implemented by',
+    HAS_VERSION: 'version of',
+    SCOPED_TO: 'scope of',
+    SLICES_BY: 'slices',
+    SIMILAR_TO: 'similar to',
+    CONFLICTS_WITH: 'conflicts with',
+  };
+  return verbs[edge.type] ?? 'reverse of ' + edge.type.toLowerCase().replaceAll('_', ' ');
+}
+
+// Only report -> display -> (dependency)* -> metric establishes usage.
+export function reportConnections(store: GraphStore, focus: string, depth = 3): ReportConnection[] {
+  const nodes = new Map(store.nodes.map((n) => [n.id, n]));
+  if (nodes.get(focus)?.kind !== 'ObservedMeasure') return [];
+  const adjacent = adjacency(store, 'BOTH');
+  const links = new Map<string, ReportConnection>();
+  const priority = ['DIRECT', 'DEPENDENCY', 'SHARED_MODEL', 'CONFLICT', 'SIMILAR'];
+  const record = (edge: GraphEdge, kind: ReportConnection['kind'], path: string[]) => {
+    const report = nodes.get(edge.sourceNodeId);
+    if (report?.kind !== 'Report' || path.length >= depth) return;
+    const old = links.get(report.id);
+    if (!old || priority.indexOf(old.kind) > priority.indexOf(kind))
+      links.set(report.id, { reportId: report.sourceRecordId, kind, edgeIds: [edge.id, ...path] });
+  };
+  const queue = [{ id: focus, path: [] as string[] }];
+  const seen = new Set([focus]);
+  for (const { id, path } of queue) {
+    for (const edge of adjacent.get(id) ?? []) {
+      if (edge.targetNodeId !== id || edge.provenance.evidenceState === 'INFERRED') continue;
+      if (edge.type === 'DISPLAYS' && edge.properties.direct === true)
+        record(edge, path.length ? 'DEPENDENCY' : 'DIRECT', path);
+      if (
+        edge.type === 'DEPENDS_ON' &&
+        path.length + 1 < Math.min(depth, 6) &&
+        !seen.has(edge.sourceNodeId) &&
+        nodes.get(edge.sourceNodeId)?.kind === 'ObservedMeasure'
+      ) {
+        seen.add(edge.sourceNodeId);
+        queue.push({ id: edge.sourceNodeId, path: [edge.id, ...path] });
+      }
+    }
+  }
+  for (const edge of adjacent.get(focus) ?? []) {
+    const other = otherNode(edge, focus);
+    const model =
+      edge.type === 'DEFINED_IN' &&
+      edge.sourceNodeId === focus &&
+      nodes.get(other)?.kind === 'SemanticModel';
+    const comparison =
+      ['SIMILAR_TO', 'CONFLICTS_WITH'].includes(edge.type) &&
+      nodes.get(other)?.kind === 'ObservedMeasure';
+    if (!model && !comparison) continue;
+    for (const usage of adjacent.get(other) ?? []) {
+      if (usage.targetNodeId !== other) continue;
+      if (model && usage.type === 'BINDS_TO') record(usage, 'SHARED_MODEL', [edge.id]);
+      if (comparison && usage.type === 'DISPLAYS' && usage.properties.direct === true)
+        record(usage, edge.type === 'SIMILAR_TO' ? 'SIMILAR' : 'CONFLICT', [edge.id]);
+    }
+  }
+  return [...links.values()];
 }

@@ -23,6 +23,184 @@ function json(response: { payload: string }): Record<string, unknown> {
 }
 
 describe('MetricGraph API', () => {
+  it('creates an optimized draft-only report plan from descriptive language and integration evidence', async () => {
+    const source = syntheticEstate.observedMeasures.find(({ id }) => id === 'measure-gross-sales')!;
+    const reportRequest = {
+      effectiveDate: '2026-08-04',
+      description: 'Create a comprehensive Gross Sales report by customer region.',
+      semanticModelId: source.semanticModelId,
+      confirmedModel: true,
+      integrationEvidence: {
+        pbiAudit: [
+          {
+            name: source.name,
+            table: source.tableName,
+            formula: source.expression,
+            status: 'USED (Visual + DAX)',
+            pages: 'Executive Summary, Trend',
+            calls_others: 'Returns, Discounts & Rebates',
+          },
+        ],
+        schemaDrift: [
+          {
+            layer: 'gold',
+            drift_type: 'column_drop',
+            severity: 'critical',
+            table: 'Unrelated Inventory',
+            column: 'Legacy Code',
+            old: 'string',
+            new: null,
+            downstream_impact: ['reports:Inventory'],
+            confidence: null,
+            workspace: 'Operations',
+          },
+        ],
+        ontology: {
+          ontologyItem: 'Finance_v1',
+          version: '1',
+          source: 'Finance.pbix',
+          entities: [
+            {
+              name: 'Finance',
+              properties: [
+                { name: 'Date', type: 'date' },
+                { name: 'Region', type: 'string' },
+              ],
+            },
+          ],
+          relationships: [],
+          businessRules: [{ name: source.name, entity: 'Finance', source: `DAX: ${source.name}` }],
+        },
+      },
+    };
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/v1/agent/report/preview',
+      payload: reportRequest,
+    });
+    expect(response.statusCode).toBe(200);
+    expect(json(response)).toEqual(
+      expect.objectContaining({
+        semanticModelId: source.semanticModelId,
+        pages: expect.arrayContaining([
+          expect.objectContaining({ name: 'Executive summary' }),
+          expect.objectContaining({ name: 'Drivers' }),
+          expect.objectContaining({ name: 'Detail' }),
+        ]),
+        evidence: expect.objectContaining({
+          providers: [
+            'METRICGRAPH',
+            'PBI_AUDIT',
+            'FABRIC_SCHEMA_DRIFT_DETECTIVE',
+            'POWERBI_ONTOLOGY_EXTRACTOR',
+          ],
+          selectedMeasureIds: expect.arrayContaining([source.id]),
+        }),
+        publication: {
+          state: 'DRAFT_ONLY',
+          requiresHumanReview: true,
+          targetFormat: 'POWER_BI_REPORT',
+        },
+      }),
+    );
+
+    const artifactResponse = await app.inject({
+      method: 'POST',
+      url: '/api/v1/agent/report/pbir',
+      payload: { ...reportRequest, previewRevision: String(json(response).previewRevision) },
+    });
+    expect(artifactResponse.statusCode).toBe(200);
+    expect(json(artifactResponse)).toEqual(
+      expect.objectContaining({
+        fileName: expect.stringMatching(/\.pbip\.zip$/),
+        mediaType: 'application/zip',
+        base64: expect.stringMatching(/^UEs/),
+        sha256: expect.stringMatching(/^[a-f0-9]{64}$/),
+        entryPoint: expect.stringMatching(/\.pbip$/),
+        manifest: expect.arrayContaining([
+          expect.objectContaining({ path: expect.stringMatching(/definition\.pbir$/) }),
+          expect.objectContaining({ path: expect.stringMatching(/visual\.json$/) }),
+        ]),
+        validation: expect.objectContaining({
+          state: 'PASSED',
+          structural: 'PASSED',
+          officialSchemas: 'NOT_RUN',
+        }),
+        publication: {
+          state: 'DRAFT_ONLY',
+          requiresPowerBiDesktopReview: true,
+          semanticModelWritePerformed: false,
+          reportPublishPerformed: false,
+        },
+      }),
+    );
+
+    const unconfirmed = await app.inject({
+      method: 'POST',
+      url: '/api/v1/agent/report/preview',
+      payload: {
+        description: 'Create an executive Net Revenue report.',
+        semanticModelId: source.semanticModelId,
+        confirmedModel: false,
+      },
+    });
+    expect(unconfirmed.statusCode).toBe(400);
+    expect(json(unconfirmed)).toEqual(
+      expect.objectContaining({ error: 'MODEL_CONFIRMATION_REQUIRED' }),
+    );
+  });
+
+  it('uses current evidence on preview, catalog and export', async () => {
+    const request = {
+      semanticModelId: 'model-finance',
+      description: 'Show Gross Sales by customer region.',
+      confirmedModel: true,
+      effectiveDate: '2026-08-04',
+    };
+    const post = (action: string, payload: Record<string, unknown>) =>
+      app.inject({ method: 'POST', url: '/api/v1/agent/report/' + action, payload });
+    const preview = json(await post('preview', request));
+    expect(preview.decision).toMatchObject({
+      state: 'RECOMMEND',
+      dimensionId: 'dimension-model-finance-region',
+    });
+    const record = json(
+      await app.inject({
+        url: '/api/v1/kpis/kpi-gross-sales?effectiveDate=2026-08-04&regionRole=CUSTOMER_REGION',
+      }),
+    );
+    expect(record.activeResolution).toEqual(preview.decision);
+    const changed = {
+      ...request,
+      description: 'Show Gross Sales by shipment destination.',
+      previewRevision: preview.previewRevision,
+    };
+    expect(json(await post('preview', changed)).decision).toMatchObject({
+      dimensionId: 'shipment-region',
+    });
+    expect(json(await post('pbir', changed)).error).toBe('STALE_PREVIEW');
+    const unknown = {
+      ...request,
+      description: 'Show advertising spend by campaign.',
+      previewRevision: preview.previewRevision,
+      plan: preview,
+    };
+    expect(json(await post('preview', unknown))).toMatchObject({
+      validation: { state: 'BLOCKED' },
+      evidence: { selectedMeasureIds: [] },
+    });
+    expect((await post('pbir', unknown)).statusCode).toBe(409);
+    expect((await post('preview', { ...request, scopeId: 'unavailable' })).statusCode).toBe(404);
+    expect(
+      (await app.inject({ url: '/api/v1/kpis/kpi-gross-sales?effectiveDate=2026-02-31' }))
+        .statusCode,
+    ).toBe(400);
+    expect(
+      json(await app.inject({ url: '/api/v1/kpis/kpi-net-revenue?effectiveDate=2026-08-04' }))
+        .activeResolution,
+    ).toMatchObject({ state: 'WITHHOLD', usage: [{ reportId: 'report-executive-scorecard' }] });
+  });
+
   it('supports provider-free DAX preview and keeps AI credentials server-side', async () => {
     const configurationResponse = await app.inject({
       method: 'GET',
@@ -120,7 +298,7 @@ describe('MetricGraph API', () => {
         workspaces: enterpriseFixtureProfile.workspaces,
         reports: enterpriseFixtureProfile.reports,
         measures: enterpriseFixtureProfile.observedMeasures,
-        kpis: enterpriseFixtureProfile.kpiConcepts,
+        kpis: enterpriseFixtureProfile.kpiConcepts + 1,
       }),
     );
     expect(overview.coverage).toEqual(
@@ -152,8 +330,22 @@ describe('MetricGraph API', () => {
       }),
     );
     const catalog = json(await app.inject({ method: 'GET', url: '/api/v1/kpis' }));
-    expect(catalog.items).toHaveLength(enterpriseFixtureProfile.kpiConcepts);
+    expect(catalog.items).toHaveLength(enterpriseFixtureProfile.kpiConcepts + 1);
     const record = json(await app.inject({ method: 'GET', url: '/api/v1/kpis/kpi-net-revenue' }));
+    const pilotGraph = await app.inject({
+      url: '/api/v1/graph/kpi-gross-sales?lens=BUSINESS&depth=2',
+    });
+    expect(pilotGraph.statusCode).toBe(200);
+    expect(pilotGraph.payload).toContain('measure-gross-sales');
+    const usageView = await app.inject({
+      url: '/api/v1/graph/measure-net-revenue?lens=USAGE_IMPACT&depth=1&effectiveDate=2026-01-01',
+    });
+    expect(usageView.json()).toMatchObject({
+      reportConnections: [{ kind: 'DIRECT', reportId: 'report-executive-scorecard' }],
+      coverage: { state: 'PARTIAL' },
+    });
+    expect((await app.inject({ url: '/api/v1/graph/unknown' })).statusCode).toBe(404);
+
     expect(record.concept).toEqual(expect.objectContaining({ name: 'Net Revenue' }));
     expect((await app.inject({ method: 'GET', url: '/api/v1/kpis/missing' })).statusCode).toBe(404);
     const graph = json(
@@ -203,7 +395,7 @@ describe('MetricGraph API', () => {
     expect(governed.items).toEqual([
       expect.objectContaining({
         triageType: 'GOVERNED',
-        decision: 'APPROVED',
+        decision: 'BOUND',
         governanceContext: expect.objectContaining({
           source: 'BINDING',
           kpiName: expect.any(String),
@@ -325,7 +517,11 @@ describe('MetricGraph API', () => {
           expect.objectContaining({
             key: 'mappingCoverage',
             title: 'Map observed measures to governed KPI contracts',
-            gap: enterpriseFixtureProfile.observedMeasures - enterpriseFixtureProfile.kpiConcepts,
+            gap:
+              enterpriseFixtureProfile.observedMeasures -
+              syntheticEstate.implementationBindings.filter(
+                (b) => b.validationState === 'PASSED' && b.conformance === 'EXACT',
+              ).length,
             targetMaturityLevel: 200,
             route: '/reviews',
           }),
@@ -463,6 +659,32 @@ describe('MetricGraph API', () => {
         })
       ).statusCode,
     ).toBe(404);
+  });
+
+  it('describes nullable capability fields with the OpenAPI 3.0 schema dialect', async () => {
+    const response = [
+      'paths',
+      '/api/v1/connections/microsoft/capabilities:probe',
+      'post',
+      'responses',
+      '200',
+      'content',
+      'application/json',
+      'schema',
+      'properties',
+    ];
+    const document = json(await app.inject({ method: 'GET', url: '/documentation/json' }));
+    const nullableString = { type: 'string', nullable: true };
+    for (const field of ['requiredTenantSetting', 'requiredPermission', 'limitation']) {
+      expect(document).toHaveProperty(
+        [...response, 'capabilities', 'items', 'properties', field],
+        nullableString,
+      );
+    }
+    expect(document).toHaveProperty(
+      [...response, 'identityPolicies', 'items', 'properties', 'downstreamAudience'],
+      nullableString,
+    );
   });
 
   it('resolves workspace ambiguity, preflights access, and completes an asynchronous scan', async () => {

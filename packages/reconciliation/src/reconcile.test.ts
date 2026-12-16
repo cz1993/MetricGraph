@@ -5,6 +5,7 @@ import {
   normalizeFormula,
   normalizeName,
   reconcileMeasures,
+  structuralFingerprint,
 } from './reconcile.js';
 
 const measure = (id: string, name: string, expression: string): ObservedMeasure => ({
@@ -56,6 +57,24 @@ describe('reconciliation', () => {
     expect(normalizeFormula('SUM ( Finance[Amount] ) -- comment')).toBe('SUM([AMOUNT])');
   });
 
+  it('fingerprints BOM and multiline DAX without treating comment markers in strings as comments', () => {
+    const expression = "\ufeffCALCULATE ( SUM ( 'Finance Facts'[Amount] ), /* filter */\n";
+    const withString = `${expression} [Label] = "https://example.test/--not-a-comment" )`;
+    expect(structuralFingerprint(withString)).toBe(
+      'CALCULATE(SUM([AMOUNT]),[LABEL]="https://example.test/--not-a-comment")',
+    );
+    expect(structuralFingerprint('"first line\nsecond ""quoted"" line"')).toBe(
+      '"first line\nsecond ""quoted"" line"',
+    );
+  });
+
+  it('does not turn projection-only scaffold names into a global candidate cluster', () => {
+    const scaffolds = Array.from({ length: 100 }, (_, index) =>
+      measure(`scaffold-${index}`, index % 2 ? 'YTD' : 'Variance', `SUM(Fact[Value${index}])`),
+    );
+    expect(reconcileMeasures(scaffolds)).toEqual([]);
+  });
+
   it('detects exact, normalized, and conflicting pairs', () => {
     const cases = reconcileMeasures([
       measure('a', 'Revenue', 'SUM(Fact[Amount])'),
@@ -70,6 +89,32 @@ describe('reconciliation', () => {
         'SAME_NAME_DIFFERENT_FORMULA',
       ]),
     );
+  });
+
+  it('prioritizes cross-model conflicts over conflicts contained within one model', () => {
+    const withinLeft = measure('within-left', 'Revenue', 'SUM(Fact[Gross])');
+    const withinRight = measure('within-right', 'Revenue', 'SUM(Fact[Net])');
+    const crossLeft = measure('cross-left', 'Margin', 'SUM(Fact[Gross])');
+    const crossRight = {
+      ...measure('cross-right', 'Margin', 'SUM(Fact[Net])'),
+      semanticModelId: 'other-model',
+    };
+    const cases = reconcileMeasures([withinLeft, withinRight, crossLeft, crossRight]);
+    const within = cases.find(
+      ({ leftMeasureId, rightMeasureId, type }) =>
+        leftMeasureId === withinLeft.id &&
+        rightMeasureId === withinRight.id &&
+        type === 'SAME_NAME_DIFFERENT_FORMULA',
+    );
+    const cross = cases.find(
+      ({ leftMeasureId, rightMeasureId, type }) =>
+        leftMeasureId === crossLeft.id &&
+        rightMeasureId === crossRight.id &&
+        type === 'SAME_NAME_DIFFERENT_FORMULA',
+    );
+    expect(cross?.score).toBe(0.98);
+    expect(within?.score).toBe(0.9);
+    expect(cross?.reasons.join(' ')).toContain('crosses a semantic-model boundary');
   });
 
   it('detects projections in the fixture estate', () => {

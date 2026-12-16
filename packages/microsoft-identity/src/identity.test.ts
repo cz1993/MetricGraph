@@ -1,7 +1,7 @@
 import type { AuthenticationResult } from '@azure/msal-node';
 import type { AuthorizedResourceBinding } from '@metricgraph/contracts';
 import type { DelegatedTokenError } from './obo.js';
-import { EntraOboTokenBroker, oboCachePartitionKey } from './obo.js';
+import { createMsalOboClientFactory, EntraOboTokenBroker, oboCachePartitionKey } from './obo.js';
 import {
   assertResourceIsAllowed,
   authorizeIdentityClass,
@@ -54,6 +54,18 @@ describe('Microsoft identity policy', () => {
 });
 
 describe('Entra OBO token broker', () => {
+  it('constructs an MSAL client offline and reuses it only within a tenant and partition', async () => {
+    const factory = createMsalOboClientFactory({
+      clientId: 'test-client',
+      clientSecret: 'test-only',
+    });
+    const client = await factory('tenant-a', 'partition-a');
+    expect(client).toHaveProperty('acquireTokenOnBehalfOf', expect.any(Function));
+    expect(await factory('tenant-a', 'partition-a')).toBe(client);
+    expect(await factory('tenant-b', 'partition-a')).not.toBe(client);
+    expect(await factory('tenant-a', 'partition-b')).not.toBe(client);
+  });
+
   it('partitions token caches by tenant, user, and scope without including the assertion', () => {
     const first = oboCachePartitionKey({
       tenantId: 'tenant-a',

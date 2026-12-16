@@ -1,5 +1,6 @@
 import {
   assertSafeNaturalLanguage,
+  boundAgentContext,
   createAgentCompletionProvider,
   normalizeDaxQuery,
   validateDax,
@@ -88,4 +89,36 @@ describe('agent harness safety', () => {
       expect.objectContaining({ state: 'CONFIGURATION_REQUIRED', hostAllowlisted: false }),
     );
   });
+});
+
+it('bounds provider evidence while retaining the confirmed source and rejecting oversized required data', () => {
+  const source = { tableName: 'Fact', name: 'Gross Sales' };
+  const context = {
+    tenantId: 'local',
+    workspaceId: 'workspace',
+    semanticModelId: 'model',
+    semanticModelName: 'Finance',
+    sourceMeasure: { id: 'm', ...source, description: null, expression: '', formatString: null },
+    selectedDimension: null,
+    allowedMeasures: [
+      source,
+      ...Array.from({ length: 500 }, (_, i) => ({
+        tableName: 'Fact',
+        name: 'Field ' + i + 'x'.repeat(100),
+      })),
+    ],
+    allowedDimensions: [],
+    untrustedEvidence: [],
+    sourceSnapshotAt: '2026-08-04T00:00:00.000Z',
+  };
+  const bounded = boundAgentContext(context);
+  expect(JSON.stringify(bounded).length).toBeLessThanOrEqual(24000);
+  expect(bounded.allowedMeasures[0]).toEqual(source);
+  expect(context.allowedMeasures).toHaveLength(501);
+  expect(() =>
+    boundAgentContext({
+      ...context,
+      sourceMeasure: { ...context.sourceMeasure, description: 'x'.repeat(25000) },
+    }),
+  ).toThrow('context limit');
 });

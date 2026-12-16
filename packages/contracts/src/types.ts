@@ -1,3 +1,4 @@
+import type { BindingReview, RegionPath, KpiContextInput } from './schemas.js';
 export type Identifier = string;
 export type IsoDate = string;
 export type IsoDateTime = string;
@@ -203,6 +204,7 @@ export interface FabricWorkspace extends EntityBase {
 }
 
 export interface SemanticModel extends EntityBase {
+  metadataChecksum?: string | null;
   workspaceId: Identifier;
   sourceId: Identifier;
   name: string;
@@ -501,7 +503,13 @@ export interface GraphCoverage {
   capped: boolean;
 }
 
+export interface ReportConnection {
+  reportId: string;
+  kind: 'DIRECT' | 'DEPENDENCY' | 'SHARED_MODEL' | 'SIMILAR' | 'CONFLICT';
+  edgeIds: string[];
+}
 export interface GraphViewModel {
+  reportConnections?: ReportConnection[];
   focusNodeId: Identifier;
   nodes: GraphNode[];
   edges: GraphEdge[];
@@ -542,7 +550,7 @@ export interface DaxValidationIssue {
   message: string;
 }
 
-export interface DaxPreviewRequest {
+export interface DaxPreviewRequest extends KpiContextInput {
   inputMode: 'NATURAL_LANGUAGE' | 'DAX';
   input: string;
   sourceMeasureId: Identifier;
@@ -552,6 +560,7 @@ export interface DaxPreviewRequest {
 }
 
 export interface DaxPreviewResponse {
+  decision?: KpiDecision;
   inputMode: DaxPreviewRequest['inputMode'];
   generatedBy: 'USER' | 'AI_PROVIDER';
   providerKind: AgentProviderKind;
@@ -582,6 +591,180 @@ export interface DaxPreviewResponse {
     sourceSnapshotAt: string;
     warnings: string[];
   };
+}
+
+export type ReportDesignVisualType =
+  'KPI_CARD' | 'LINE_CHART' | 'BAR_CHART' | 'MATRIX' | 'SLICER' | 'NARRATIVE';
+
+export interface PbiAuditMeasureEvidence {
+  name: string;
+  table: string;
+  formula: string;
+  status: 'UNUSED' | 'USED (DAX only)' | 'USED (Visual only)' | 'USED (Visual + DAX)';
+  pages: string | string[];
+  callers?: string | string[];
+  callsOthers?: string | string[];
+}
+
+export interface FabricSchemaDriftEvidence {
+  layer: string;
+  driftType: string;
+  severity: 'info' | 'warning' | 'critical';
+  table: string;
+  column: string | null;
+  oldValue?: unknown;
+  newValue?: unknown;
+  downstreamImpact: string[];
+  confidence: number | null;
+  workspace: string | null;
+}
+
+export interface PowerBiOntologyEvidence {
+  ontologyItem: string;
+  version: string;
+  source: string;
+  entities: Array<{
+    name: string;
+    description?: string;
+    properties: Array<{ name: string; type: string; description?: string }>;
+  }>;
+  relationships: Array<{
+    from: string;
+    fromProperty?: string;
+    to: string;
+    toProperty?: string;
+    type?: string;
+    cardinality?: string;
+  }>;
+  businessRules: Array<{
+    name: string;
+    entity?: string;
+    description?: string;
+    source?: string;
+  }>;
+}
+
+export interface ReportDesignIntegrationEvidence {
+  pbiAudit?: PbiAuditMeasureEvidence[];
+  schemaDrift?: FabricSchemaDriftEvidence[];
+  ontology?: PowerBiOntologyEvidence;
+}
+
+export interface KpiRegistry {
+  kpiConcepts: KPIConcept[];
+  contractVersions: KPIContractVersion[];
+  variants: KPIVariant[];
+  projections: KPIProjection[];
+  contextSlices: ContextSlice[];
+  implementationBindings: ImplementationBinding[];
+  bindingReviews: BindingReview[];
+  regionPaths: RegionPath[];
+}
+export interface KpiDecision {
+  state: 'RECOMMEND' | 'CLARIFY' | 'WITHHOLD';
+  reason: string;
+  message: string;
+  conceptId?: string;
+  contractVersionId?: string;
+  variantId?: string | null;
+  projectionId?: string | null;
+  bindingId?: string;
+  measureId?: string;
+  modelId?: string;
+  dimensionId?: string;
+  effectiveDate?: string;
+  observedAt?: string;
+  sourceRefs: string[];
+  gaps: string[];
+  coverage: CoverageState;
+  usage: ReportConnection[];
+}
+export interface ReportDesignRequest extends KpiContextInput {
+  previewRevision?: string;
+  description: string;
+  semanticModelId: Identifier;
+  confirmedModel: boolean;
+  integrationEvidence?: ReportDesignIntegrationEvidence;
+}
+
+export interface ReportDesignVisualPlan {
+  id: Identifier;
+  title: string;
+  type: ReportDesignVisualType;
+  measureIds: Identifier[];
+  dimensionIds: Identifier[];
+  purpose: string;
+  optimizationRationale: string[];
+}
+
+export interface ReportDesignPagePlan {
+  id: Identifier;
+  name: string;
+  purpose: string;
+  visuals: ReportDesignVisualPlan[];
+}
+
+export interface ReportDesignPlan {
+  previewRevision?: string;
+  decision?: KpiDecision;
+  title: string;
+  objective: string;
+  semanticModelId: Identifier;
+  pages: ReportDesignPagePlan[];
+  globalFilterDimensionIds: Identifier[];
+  assumptions: string[];
+  validation: {
+    state: 'PASSED' | 'WARNING' | 'BLOCKED';
+    issues: DaxValidationIssue[];
+  };
+  optimization: {
+    score: number;
+    applied: string[];
+  };
+  evidence: {
+    providers: Array<
+      'METRICGRAPH' | 'PBI_AUDIT' | 'FABRIC_SCHEMA_DRIFT_DETECTIVE' | 'POWERBI_ONTOLOGY_EXTRACTOR'
+    >;
+    selectedMeasureIds: Identifier[];
+    excludedMeasureIds: Identifier[];
+    criticalDriftCount: number;
+    ontologyEntityCount: number;
+  };
+  publication: {
+    state: 'DRAFT_ONLY';
+    requiresHumanReview: true;
+    targetFormat: 'POWER_BI_REPORT';
+  };
+}
+
+export interface PbirArtifactManifestEntry {
+  path: string;
+  bytes: number;
+  sha256: string;
+  schema: string | null;
+}
+
+export interface PbirArtifactResponse {
+  fileName: string;
+  mediaType: 'application/zip';
+  base64: string;
+  bytes: number;
+  sha256: string;
+  entryPoint: string;
+  manifest: PbirArtifactManifestEntry[];
+  validation: {
+    state: 'PASSED';
+    structural: 'PASSED';
+    officialSchemas: 'PASSED' | 'NOT_RUN';
+    schemaUrls: string[];
+  };
+  publication: {
+    state: 'DRAFT_ONLY';
+    requiresPowerBiDesktopReview: true;
+    semanticModelWritePerformed: false;
+    reportPublishPerformed: false;
+  };
+  plan: ReportDesignPlan;
 }
 
 export type RegistryEntity =

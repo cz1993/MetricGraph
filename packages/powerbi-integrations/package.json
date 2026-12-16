@@ -1,0 +1,14 @@
+{
+  "name": "@metricgraph/powerbi-integrations",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@metricgraph/contracts": "*",
+    "@metricgraph/domain": "*",
+    "@metricgraph/test-fixtures": "*",
+    "ajv": "^8.20.0",
+    "fflate": "^0.8.3"
+  }
+}

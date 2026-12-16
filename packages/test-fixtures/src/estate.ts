@@ -1323,8 +1323,6 @@ const edgeSeed: Array<[string, string, string]> = [
   ['graph-measure-finance', 'graph-helper-returns', 'DEPENDS_ON'],
   ['graph-kpi-net-revenue', 'graph-dimension-date', 'SCOPED_TO'],
   ['graph-kpi-net-revenue', 'graph-dimension-region', 'SCOPED_TO'],
-  ['graph-report-executive', 'graph-measure-finance', 'DISPLAYS'],
-  ['graph-report-finance', 'graph-measure-finance', 'DISPLAYS'],
   ['graph-sandbox-rebate', 'graph-kpi-net-revenue', 'DERIVED_FROM'],
 ];
 
@@ -1385,7 +1383,7 @@ const generatedEdgeSeed: Array<[string, string, string]> = [
   ...usageObservations.flatMap((usage) => {
     const reportNode = graphNodeIdBySourceId.get(usage.reportId);
     const measureNode = graphNodeIdBySourceId.get(usage.measureId);
-    return reportNode && measureNode
+    return usage.direct && reportNode && measureNode
       ? ([[reportNode, measureNode, 'DISPLAYS']] as Array<[string, string, string]>)
       : [];
   }),
@@ -1418,7 +1416,8 @@ export const graphEdges: GraphEdge[] = [...edgeSeed, ...generatedEdgeSeed].map(
     type,
     provenance: syntheticProvenance(`graph-edge-${index + 1}`),
     properties: {
-      evidenceType: type === 'IMPLEMENTS' ? 'APPROVED_MAPPING' : 'SYNTHETIC_OBSERVATION',
+      ...(type === 'DISPLAYS' ? { direct: true } : {}),
+      evidenceType: type === 'IMPLEMENTS' ? 'OBSERVED_BINDING' : 'SYNTHETIC_OBSERVATION',
     },
     projectionCheckpoint: 1,
   }),

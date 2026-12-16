@@ -56,7 +56,8 @@ describe('ScanWorker', () => {
       }),
       updateBatch: vi.fn(),
       isCancelled: vi.fn().mockResolvedValue(false),
-      persistScanResult: vi.fn(),
+      stageBatch: vi.fn().mockResolvedValue('COMPLETED_WITH_GAPS'),
+      publishBatches: vi.fn(),
     } satisfies Pick<
       PostgresScanJobStore,
       | 'claim'
@@ -67,7 +68,8 @@ describe('ScanWorker', () => {
       | 'createBatch'
       | 'updateBatch'
       | 'isCancelled'
-      | 'persistScanResult'
+      | 'stageBatch'
+      | 'publishBatches'
     >;
     const scanner = {
       startScan: vi.fn().mockResolvedValue({ scanId: 'provider-2' }),
@@ -78,7 +80,7 @@ describe('ScanWorker', () => {
       }),
       getScanResult: vi.fn().mockResolvedValue({
         scanId: 'provider-2',
-        workspaces: [],
+        workspaces: [{ id: 'workspace-101', name: 'Last' }],
         coverage: 'PARTIAL',
         errors: [{ workspaceId: null, code: 'VISUAL_GAP', message: 'Definitions unavailable.' }],
       }),
@@ -92,16 +94,17 @@ describe('ScanWorker', () => {
     expect(scanner.startScan).toHaveBeenCalledWith(
       expect.objectContaining({ workspaceIds: ['workspace-101'] }),
     );
-    expect(store.persistScanResult).toHaveBeenCalledTimes(1);
-    expect(store.updateBatch).toHaveBeenLastCalledWith('batch-2', {
-      status: 'COMPLETED_WITH_GAPS',
-      errorCode: 'COVERAGE_GAP',
-    });
-    expect(updates.at(-1)).toMatchObject({
-      status: 'COMPLETED_WITH_GAPS',
-      stage: 'COMPLETE',
-      progress: 100,
-      leaseOwner: null,
-    });
+    expect(store.stageBatch).toHaveBeenCalledTimes(1);
+    expect(store.publishBatches).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: 'COMPLETED_WITH_GAPS',
+        stage: 'COMPLETE',
+        progress: 100,
+        leaseOwner: null,
+      }),
+      'worker-1',
+      ['batch-1', 'batch-2'],
+    );
+    expect(updates.every((update) => update.status === 'RUNNING')).toBe(true);
   });
 });

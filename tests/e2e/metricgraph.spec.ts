@@ -257,3 +257,36 @@ test('primary shell is accessible, keyboard reachable, reduced-motion aware, and
   await expect(page.getByRole('link', { name: 'Graph Explorer' })).toBeVisible();
   await page.screenshot({ path: 'output/playwright/overview-mobile.png', fullPage: true });
 });
+
+test('Report Designer explains regional support and blocks unrelated exports', async ({ page }) => {
+  await page.goto('/report-designer');
+  const description = page.getByLabel('Describe the dashboard or report');
+  const generate = page.getByRole('button', { name: 'Generate report blueprint' });
+  const download = page.getByRole('button', { name: 'Download validated PBIP project' });
+  await page.getByLabel('I confirm this semantic model').check();
+  await description.fill('Show advertising spend by campaign.');
+  await generate.click();
+  const evidence = page.getByRole('region', { name: 'Implementation evidence' });
+  await expect(evidence).toContainText('WITHHOLD');
+  await expect(download).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Download blueprint JSON' })).toBeDisabled();
+  await description.fill('Show Gross Sales by region.');
+  await generate.click();
+  await expect(evidence).toContainText('CLARIFY');
+  await page
+    .getByRole('combobox', { name: 'Breakdown', exact: true })
+    .selectOption('SHIPMENT_DESTINATION');
+  await generate.click();
+  await expect(evidence).toContainText('RECOMMEND');
+  await expect(evidence).toContainText('shipment-region');
+  await expect(download).toBeEnabled();
+  await evidence.getByText('Usage and source evidence').focus();
+  await page.keyboard.press('Enter');
+  await expect(evidence.getByText(/synthetic-review-shipment-region/)).toBeVisible();
+  await page
+    .getByRole('combobox', { name: 'Breakdown', exact: true })
+    .selectOption('CUSTOMER_REGION');
+  await generate.click();
+  await expect(evidence).toContainText('dimension-model-finance-region');
+  await expect(evidence).not.toContainText('shipment-region');
+});

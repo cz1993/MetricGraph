@@ -25,6 +25,7 @@ import {
   KpiRecordPage,
   MeasuresPage,
   OverviewPage,
+  ReportDesignerPage,
   ReviewPage,
   SandboxPage,
   SearchPage,
@@ -42,7 +43,7 @@ const nav = [
     to: '/reviews',
     label: 'KPI Management',
     icon: AppsListDetailRegular,
-    activeFor: ['/reviews', '/catalog', '/agent', '/sandbox'],
+    activeFor: ['/reviews', '/catalog', '/agent', '/report-designer', '/sandbox'],
   },
   {
     to: '/graph',
@@ -239,6 +240,7 @@ function RouteContent() {
         '/graph',
         '/sandbox',
         '/agent',
+        '/report-designer',
         '/governance',
         '/connections',
         '/settings',
@@ -255,6 +257,7 @@ function RouteContent() {
   if (pathname === '/graph') return <GraphPage />;
   if (pathname === '/sandbox') return <SandboxPage />;
   if (pathname === '/agent') return <AgentPage />;
+  if (pathname === '/report-designer') return <ReportDesignerPage />;
   if (pathname === '/governance') return <GovernancePage />;
   if (pathname === '/connections') return <ConnectionsPage />;
   if (pathname === '/settings') return <SettingsPage />;

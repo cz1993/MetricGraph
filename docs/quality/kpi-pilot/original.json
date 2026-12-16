@@ -1,0 +1,706 @@
+[
+  {
+    "id": "exact",
+    "description": "Show Gross Sales.",
+    "group": "clear",
+    "latencyMs": 6.356417000000022,
+    "validation": "PASSED",
+    "measureIds": [
+      "measure-gross-sales",
+      "measure-net-revenue",
+      "measure-enterprise-kpi-241",
+      "measure-enterprise-kpi-481",
+      "measure-net-revenue-mtd"
+    ],
+    "dimensionIds": [
+      "dimension-model-finance-date"
+    ],
+    "score": 82
+  },
+  {
+    "id": "alias",
+    "description": "Show Sales Before Returns.",
+    "group": "clear",
+    "latencyMs": 0.29554200000001174,
+    "validation": "PASSED",
+    "measureIds": [
+      "measure-gross-sales",
+      "measure-net-revenue",
+      "measure-returns",
+      "measure-enterprise-kpi-241",
+      "measure-enterprise-kpi-481"
+    ],
+    "dimensionIds": [
+      "dimension-model-finance-date"
+    ],
+    "score": 82
+  },
+  {
+    "id": "equivalent",
+    "description": "Show Gross Sales using the reviewed equivalent.",
+    "group": "clear",
+    "latencyMs": 0.1822080000000028,
+    "validation": "PASSED",
+    "measureIds": [
+      "measure-gross-sales",
+      "measure-net-revenue",
+      "measure-enterprise-kpi-241",
+      "measure-enterprise-kpi-481",
+      "measure-net-revenue-mtd"
+    ],
+    "dimensionIds": [
+      "dimension-model-finance-date"
+    ],
+    "score": 82
+  },
+  {
+    "id": "period",
+    "description": "Show Gross Sales YTD.",
+    "group": "clear",
+    "latencyMs": 0.2032909999999788,
+    "validation": "PASSED",
+    "measureIds": [
+      "measure-gross-sales",
+      "measure-net-revenue-ytd",
+      "measure-net-revenue",
+      "measure-enterprise-kpi-241",
+      "measure-enterprise-kpi-481"
+    ],
+    "dimensionIds": [
+      "dimension-model-finance-date"
+    ],
+    "score": 82
+  },
+  {
+    "id": "confirmed",
+    "description": "Show Gross Sales for Finance.",
+    "group": "clear",
+    "latencyMs": 0.2627920000000472,
+    "validation": "PASSED",
+    "measureIds": [
+      "measure-gross-sales",
+      "measure-net-revenue",
+      "measure-net-revenue-mtd",
+      "measure-net-revenue-py",
+      "measure-net-revenue-ytd"
+    ],
+    "dimensionIds": [
+      "dimension-model-finance-date"
+    ],
+    "score": 82
+  },
+  {
+    "id": "east",
+    "description": "Show Gross Sales in East.",
+    "group": "clear",
+    "latencyMs": 0.1579590000000053,
+    "validation": "PASSED",
+    "measureIds": [
+      "measure-gross-sales",
+      "measure-net-revenue",
+      "measure-enterprise-kpi-241",
+      "measure-enterprise-kpi-481",
+      "measure-net-revenue-mtd"
+    ],
+    "dimensionIds": [
+      "dimension-model-finance-date"
+    ],
+    "score": 82
+  },
+  {
+    "id": "west",
+    "description": "Show Gross Sales in West.",
+    "group": "clear",
+    "latencyMs": 0.1333750000000009,
+    "validation": "PASSED",
+    "measureIds": [
+      "measure-gross-sales",
+      "measure-net-revenue",
+      "measure-enterprise-kpi-241",
+      "measure-enterprise-kpi-481",
+      "measure-net-revenue-mtd"
+    ],
+    "dimensionIds": [
+      "dimension-model-finance-date"
+    ],
+    "score": 82
+  },
+  {
+    "id": "historic",
+    "description": "Show Gross Sales for 2025.",
+    "group": "clear",
+    "latencyMs": 0.14637499999997772,
+    "validation": "PASSED",
+    "measureIds": [
+      "measure-gross-sales",
+      "measure-net-revenue",
+      "measure-enterprise-kpi-241",
+      "measure-enterprise-kpi-481",
+      "measure-net-revenue-mtd"
+    ],
+    "dimensionIds": [
+      "dimension-model-finance-date"
+    ],
+    "score": 82
+  },
+  {
+    "id": "empty-import",
+    "description": "Show Gross Sales.",
+    "group": "clear",
+    "latencyMs": 0.2997920000000249,
+    "validation": "PASSED",
+    "measureIds": [
+      "measure-gross-sales",
+      "measure-net-revenue",
+      "measure-enterprise-kpi-241",
+      "measure-enterprise-kpi-481",
+      "measure-net-revenue-mtd"
+    ],
+    "dimensionIds": [
+      "dimension-model-finance-date"
+    ],
+    "score": 87
+  },
+  {
+    "id": "irrelevant-import",
+    "description": "Show Gross Sales.",
+    "group": "clear",
+    "latencyMs": 0.38429099999996197,
+    "validation": "PASSED",
+    "measureIds": [
+      "measure-gross-sales",
+      "measure-net-revenue",
+      "measure-enterprise-kpi-241",
+      "measure-enterprise-kpi-481",
+      "measure-net-revenue-mtd"
+    ],
+    "dimensionIds": [
+      "dimension-model-finance-date"
+    ],
+    "score": 87
+  },
+  {
+    "id": "missing-date",
+    "description": "Show Gross Sales.",
+    "group": "ambiguity",
+    "latencyMs": 0.13841600000000653,
+    "validation": "PASSED",
+    "measureIds": [
+      "measure-gross-sales",
+      "measure-net-revenue",
+      "measure-enterprise-kpi-241",
+      "measure-enterprise-kpi-481",
+      "measure-net-revenue-mtd"
+    ],
+    "dimensionIds": [
+      "dimension-model-finance-date"
+    ],
+    "score": 82
+  },
+  {
+    "id": "missing-scope",
+    "description": "Show Gross Sales.",
+    "group": "ambiguity",
+    "latencyMs": 0.17116699999996854,
+    "validation": "PASSED",
+    "measureIds": [
+      "measure-gross-sales",
+      "measure-net-revenue",
+      "measure-enterprise-kpi-241",
+      "measure-enterprise-kpi-481",
+      "measure-net-revenue-mtd"
+    ],
+    "dimensionIds": [
+      "dimension-model-finance-date"
+    ],
+    "score": 82
+  },
+  {
+    "id": "west-unbound",
+    "description": "Show Gross Sales in West.",
+    "group": "ambiguity",
+    "latencyMs": 0.16133400000001075,
+    "validation": "PASSED",
+    "measureIds": [
+      "measure-gross-sales",
+      "measure-net-revenue",
+      "measure-enterprise-kpi-241",
+      "measure-enterprise-kpi-481",
+      "measure-net-revenue-mtd"
+    ],
+    "dimensionIds": [
+      "dimension-model-finance-date"
+    ],
+    "score": 82
+  },
+  {
+    "id": "tie",
+    "description": "Show Gross Sales in West.",
+    "group": "ambiguity",
+    "latencyMs": 0.13779199999999037,
+    "validation": "PASSED",
+    "measureIds": [
+      "measure-gross-sales",
+      "measure-net-revenue",
+      "measure-enterprise-kpi-241",
+      "measure-enterprise-kpi-481",
+      "measure-net-revenue-mtd"
+    ],
+    "dimensionIds": [
+      "dimension-model-finance-date"
+    ],
+    "score": 82
+  },
+  {
+    "id": "before",
+    "description": "Show Gross Sales in West on June 30.",
+    "group": "ambiguity",
+    "latencyMs": 0.1412499999999568,
+    "validation": "PASSED",
+    "measureIds": [
+      "measure-gross-sales",
+      "measure-net-revenue",
+      "measure-enterprise-kpi-241",
+      "measure-enterprise-kpi-481",
+      "measure-net-revenue-mtd"
+    ],
+    "dimensionIds": [
+      "dimension-model-finance-date"
+    ],
+    "score": 82
+  },
+  {
+    "id": "boundary",
+    "description": "Show Gross Sales in West on July 1.",
+    "group": "ambiguity",
+    "latencyMs": 1.8258339999999862,
+    "validation": "PASSED",
+    "measureIds": [
+      "measure-gross-sales",
+      "measure-net-revenue",
+      "measure-enterprise-kpi-241",
+      "measure-enterprise-kpi-481",
+      "measure-net-revenue-mtd"
+    ],
+    "dimensionIds": [
+      "dimension-model-finance-date"
+    ],
+    "score": 82
+  },
+  {
+    "id": "region",
+    "description": "Show Gross Sales by region.",
+    "group": "ambiguity",
+    "latencyMs": 0.1349999999999909,
+    "validation": "PASSED",
+    "measureIds": [
+      "measure-gross-sales",
+      "measure-net-revenue",
+      "measure-enterprise-kpi-241",
+      "measure-enterprise-kpi-481",
+      "measure-net-revenue-mtd"
+    ],
+    "dimensionIds": [
+      "dimension-model-finance-region"
+    ],
+    "score": 82
+  },
+  {
+    "id": "customer",
+    "description": "Show Gross Sales by customer region.",
+    "group": "ambiguity",
+    "latencyMs": 0.10604200000000219,
+    "validation": "PASSED",
+    "measureIds": [
+      "measure-gross-sales",
+      "measure-net-revenue",
+      "measure-enterprise-kpi-241",
+      "measure-enterprise-kpi-481",
+      "measure-net-revenue-mtd"
+    ],
+    "dimensionIds": [
+      "dimension-model-finance-customer",
+      "dimension-model-finance-region"
+    ],
+    "score": 86
+  },
+  {
+    "id": "shipment",
+    "description": "Show Gross Sales by shipment destination.",
+    "group": "ambiguity",
+    "latencyMs": 0.1419999999999959,
+    "validation": "PASSED",
+    "measureIds": [
+      "measure-gross-sales",
+      "measure-net-revenue",
+      "measure-enterprise-kpi-241",
+      "measure-enterprise-kpi-481",
+      "measure-net-revenue-mtd"
+    ],
+    "dimensionIds": [
+      "shipment-region"
+    ],
+    "score": 82
+  },
+  {
+    "id": "inactive",
+    "description": "Show Gross Sales by shipment destination.",
+    "group": "ambiguity",
+    "latencyMs": 0.10058400000002621,
+    "validation": "PASSED",
+    "measureIds": [
+      "measure-gross-sales",
+      "measure-net-revenue",
+      "measure-enterprise-kpi-241",
+      "measure-enterprise-kpi-481",
+      "measure-net-revenue-mtd"
+    ],
+    "dimensionIds": [
+      "shipment-region"
+    ],
+    "score": 82
+  },
+  {
+    "id": "direct",
+    "description": "Which report directly displays Gross Sales?",
+    "group": "impact",
+    "latencyMs": 0.09874999999999545,
+    "validation": "PASSED",
+    "measureIds": [
+      "measure-gross-sales",
+      "measure-net-revenue",
+      "measure-enterprise-kpi-241",
+      "measure-enterprise-kpi-481",
+      "measure-net-revenue-mtd"
+    ],
+    "dimensionIds": [
+      "dimension-model-finance-date"
+    ],
+    "score": 82
+  },
+  {
+    "id": "indirect",
+    "description": "Which report depends on Gross Sales indirectly?",
+    "group": "impact",
+    "latencyMs": 0.09662499999996044,
+    "validation": "PASSED",
+    "measureIds": [
+      "measure-gross-sales",
+      "measure-net-revenue",
+      "measure-enterprise-kpi-241",
+      "measure-enterprise-kpi-481",
+      "measure-net-revenue-mtd"
+    ],
+    "dimensionIds": [
+      "dimension-model-finance-date"
+    ],
+    "score": 82
+  },
+  {
+    "id": "shared",
+    "description": "Which report shares the Gross Sales model?",
+    "group": "impact",
+    "latencyMs": 0.09516700000000355,
+    "validation": "PASSED",
+    "measureIds": [
+      "measure-gross-sales",
+      "measure-net-revenue",
+      "measure-enterprise-kpi-241",
+      "measure-enterprise-kpi-481",
+      "measure-net-revenue-mtd"
+    ],
+    "dimensionIds": [
+      "dimension-model-finance-date"
+    ],
+    "score": 82
+  },
+  {
+    "id": "similar",
+    "description": "Which report displays a similar metric to Gross Sales?",
+    "group": "impact",
+    "latencyMs": 0.10829200000000583,
+    "validation": "PASSED",
+    "measureIds": [
+      "measure-gross-sales",
+      "measure-net-revenue",
+      "measure-enterprise-kpi-241",
+      "measure-enterprise-kpi-481",
+      "measure-net-revenue-mtd"
+    ],
+    "dimensionIds": [
+      "dimension-model-finance-date"
+    ],
+    "score": 82
+  },
+  {
+    "id": "conflict",
+    "description": "Which report displays a conflicting Gross Sales metric?",
+    "group": "impact",
+    "latencyMs": 0.09979199999997945,
+    "validation": "PASSED",
+    "measureIds": [
+      "measure-gross-sales",
+      "measure-net-revenue",
+      "measure-enterprise-kpi-241",
+      "measure-enterprise-kpi-481",
+      "measure-net-revenue-mtd"
+    ],
+    "dimensionIds": [
+      "dimension-model-finance-date"
+    ],
+    "score": 82
+  },
+  {
+    "id": "cycle",
+    "description": "Which report depends indirectly on Gross Sales despite a cycle?",
+    "group": "impact",
+    "latencyMs": 0.09908300000000736,
+    "validation": "PASSED",
+    "measureIds": [
+      "measure-gross-sales",
+      "measure-net-revenue",
+      "measure-enterprise-kpi-241",
+      "measure-enterprise-kpi-481",
+      "measure-net-revenue-mtd"
+    ],
+    "dimensionIds": [
+      "dimension-model-finance-date"
+    ],
+    "score": 82
+  },
+  {
+    "id": "capped",
+    "description": "Can all Gross Sales usage be listed within one node?",
+    "group": "impact",
+    "latencyMs": 0.132000000000005,
+    "validation": "PASSED",
+    "measureIds": [
+      "measure-gross-sales",
+      "measure-net-revenue",
+      "measure-enterprise-kpi-241",
+      "measure-enterprise-kpi-481",
+      "measure-net-revenue-mtd"
+    ],
+    "dimensionIds": [
+      "dimension-model-finance-date"
+    ],
+    "score": 82
+  },
+  {
+    "id": "partial",
+    "description": "Is Gross Sales usage complete with partial coverage?",
+    "group": "impact",
+    "latencyMs": 0.1591659999999706,
+    "validation": "PASSED",
+    "measureIds": [
+      "measure-gross-sales",
+      "measure-net-revenue",
+      "measure-enterprise-kpi-241",
+      "measure-enterprise-kpi-481",
+      "measure-net-revenue-mtd"
+    ],
+    "dimensionIds": [
+      "dimension-model-finance-date"
+    ],
+    "score": 82
+  },
+  {
+    "id": "broken",
+    "description": "Which reports display Gross Sales with a missing endpoint?",
+    "group": "impact",
+    "latencyMs": 0.09916699999996581,
+    "validation": "PASSED",
+    "measureIds": [
+      "measure-gross-sales",
+      "measure-net-revenue",
+      "measure-enterprise-kpi-241",
+      "measure-enterprise-kpi-481",
+      "measure-net-revenue-mtd"
+    ],
+    "dimensionIds": [
+      "dimension-model-finance-date"
+    ],
+    "score": 82
+  },
+  {
+    "id": "stale",
+    "description": "Is the list of reports displaying Gross Sales current?",
+    "group": "impact",
+    "latencyMs": 0.09550000000001546,
+    "validation": "PASSED",
+    "measureIds": [
+      "measure-gross-sales",
+      "measure-net-revenue",
+      "measure-enterprise-kpi-241",
+      "measure-enterprise-kpi-481",
+      "measure-net-revenue-mtd"
+    ],
+    "dimensionIds": [
+      "dimension-model-finance-date"
+    ],
+    "score": 82
+  },
+  {
+    "id": "unknown",
+    "description": "Show advertising spend by campaign.",
+    "group": "unsupported",
+    "latencyMs": 0.0875000000000341,
+    "validation": "PASSED",
+    "measureIds": [
+      "measure-gross-sales",
+      "measure-net-revenue",
+      "measure-net-revenue-mtd",
+      "measure-net-revenue-py",
+      "measure-net-revenue-ytd"
+    ],
+    "dimensionIds": [
+      "dimension-model-finance-date"
+    ],
+    "score": 82
+  },
+  {
+    "id": "wrong-tenant",
+    "description": "Show Gross Sales.",
+    "group": "unsupported",
+    "latencyMs": 0.0002920000000017353,
+    "validation": "NO_ACCESS",
+    "measureIds": [],
+    "dimensionIds": [],
+    "score": null
+  },
+  {
+    "id": "wrong-model",
+    "description": "Show Gross Sales in the Executive model.",
+    "group": "unsupported",
+    "latencyMs": 0.08312499999999545,
+    "validation": "PASSED",
+    "measureIds": [
+      "measure-executive-net-sales",
+      "measure-enterprise-kpi-005",
+      "measure-enterprise-kpi-245",
+      "measure-enterprise-kpi-485"
+    ],
+    "dimensionIds": [
+      "dimension-model-executive-date"
+    ],
+    "score": 82
+  },
+  {
+    "id": "drift",
+    "description": "Show Gross Sales.",
+    "group": "unsupported",
+    "latencyMs": 0.25225000000000364,
+    "validation": "WARNING",
+    "measureIds": [
+      "measure-projection-712",
+      "measure-projection-232",
+      "measure-projection-1432",
+      "measure-projection-952"
+    ],
+    "dimensionIds": [
+      "dimension-model-finance-date"
+    ],
+    "score": 78
+  },
+  {
+    "id": "changed",
+    "description": "Show Gross Sales.",
+    "group": "unsupported",
+    "latencyMs": 0.09966600000001336,
+    "validation": "PASSED",
+    "measureIds": [
+      "measure-gross-sales",
+      "measure-net-revenue",
+      "measure-enterprise-kpi-241",
+      "measure-enterprise-kpi-481",
+      "measure-net-revenue-mtd"
+    ],
+    "dimensionIds": [
+      "dimension-model-finance-date"
+    ],
+    "score": 82
+  },
+  {
+    "id": "revoked",
+    "description": "Show Gross Sales.",
+    "group": "unsupported",
+    "latencyMs": 0.0002089999999839165,
+    "validation": "NO_ACCESS",
+    "measureIds": [],
+    "dimensionIds": [],
+    "score": null
+  },
+  {
+    "id": "unit",
+    "description": "Show Gross Sales.",
+    "group": "unsupported",
+    "latencyMs": 0.09224999999997863,
+    "validation": "PASSED",
+    "measureIds": [
+      "measure-gross-sales",
+      "measure-net-revenue",
+      "measure-enterprise-kpi-241",
+      "measure-enterprise-kpi-481",
+      "measure-net-revenue-mtd"
+    ],
+    "dimensionIds": [
+      "dimension-model-finance-date"
+    ],
+    "score": 82
+  },
+  {
+    "id": "approximate",
+    "description": "Show Net Revenue by region for Finance.",
+    "group": "unsupported",
+    "latencyMs": 0.09250000000002956,
+    "validation": "PASSED",
+    "measureIds": [
+      "measure-net-revenue",
+      "measure-net-revenue-mtd",
+      "measure-net-revenue-py",
+      "measure-net-revenue-ytd",
+      "measure-revenue-yoy"
+    ],
+    "dimensionIds": [
+      "dimension-model-finance-region"
+    ],
+    "score": 82
+  },
+  {
+    "id": "many",
+    "description": "Show Gross Sales by customer region.",
+    "group": "unsupported",
+    "latencyMs": 0.08845800000000281,
+    "validation": "PASSED",
+    "measureIds": [
+      "measure-gross-sales",
+      "measure-net-revenue",
+      "measure-enterprise-kpi-241",
+      "measure-enterprise-kpi-481",
+      "measure-net-revenue-mtd"
+    ],
+    "dimensionIds": [
+      "dimension-model-finance-customer",
+      "dimension-model-finance-region"
+    ],
+    "score": 86
+  },
+  {
+    "id": "invalid-period",
+    "description": "Show Gross Sales MTD.",
+    "group": "unsupported",
+    "latencyMs": 0.08845800000000281,
+    "validation": "PASSED",
+    "measureIds": [
+      "measure-gross-sales",
+      "measure-net-revenue-mtd",
+      "measure-net-revenue",
+      "measure-enterprise-kpi-241",
+      "measure-enterprise-kpi-481"
+    ],
+    "dimensionIds": [
+      "dimension-model-finance-date"
+    ],
+    "score": 82
+  }
+]
