@@ -224,7 +224,8 @@ const readableMetadata = `WITH allowed AS (${visibleWorkspaces}),
   reconciliation_cases AS (SELECT * FROM public.reconciliation_cases WHERE left_measure_id IN (SELECT id FROM observed_measures) AND right_measure_id IN (SELECT id FROM observed_measures)),
   classification_results AS (SELECT * FROM (${currentClassifications}) c WHERE c.measure_id IN (SELECT id FROM observed_measures)),
   sandbox_metrics AS (SELECT * FROM public.sandbox_metrics WHERE source_kpi_id IN (SELECT id FROM kpi_concepts)),
-  coverage_observations AS (SELECT c.* FROM public.coverage_observations c JOIN scan_jobs j ON c.scan_job_id=j.id JOIN allowed a ON a.scope_id=j.scope_id AND a.workspace_id::text=c.subject_id)`;
+  coverage_observations AS (SELECT c.* FROM public.coverage_observations c JOIN scan_jobs j ON c.scan_job_id=j.id JOIN allowed a ON a.scope_id=j.scope_id AND a.workspace_id::text=c.subject_id
+    JOIN fabric_workspaces w ON w.workspace_id=a.workspace_id AND w.updated_at=c.updated_at)`;
 // The queue and its writes must use the same eligible, scope-filtered evidence.
 const reviewMetadata = `${readableMetadata},
   review_candidates AS (SELECT * FROM classification_results
@@ -423,11 +424,18 @@ export class PostgresRuntimeRepository {
       'SELECT * FROM observed_dimensions WHERE semantic_model_id=$1 AND updated_at=$2 ORDER BY id',
       [model.id, model.updatedAt],
     );
-    const reports = await registryRows<Report>(
+    // Inventory coverage does not imply that a report's visuals could be read.
+    const reports = await registryRows<Report & { visualComplete: boolean }>(
       this.pool,
-      `SELECT DISTINCT r.* FROM reports r JOIN (${visibleWorkspaces}) w USING(workspace_id)
+      `WITH allowed AS (${visibleWorkspaces})
+      SELECT r.*, bool_or(EXISTS(
+        SELECT FROM coverage_observations c JOIN scan_jobs j ON j.id=c.scan_job_id
+        WHERE j.scope_id=w.scope_id AND c.subject_type='WORKSPACE' AND c.subject_id=w.workspace_id::text
+        AND c.updated_at=r.updated_at AND c.visual_usage='COMPLETE'
+      )) AS visual_complete FROM reports r JOIN allowed w USING(workspace_id)
       JOIN fabric_workspaces fw USING(workspace_id) WHERE r.semantic_model_id=$4 AND r.updated_at=fw.updated_at
-      AND EXISTS(SELECT FROM (${visibleWorkspaces}) mw WHERE mw.workspace_id=$5 AND mw.scope_id=w.scope_id)`,
+      AND EXISTS(SELECT FROM allowed mw WHERE mw.workspace_id=$5 AND mw.scope_id=w.scope_id)
+      GROUP BY r.id`,
       [...access, model.workspaceId],
     );
     const measureIds = measures.map((m) => m.id);
@@ -445,6 +453,9 @@ export class PostgresRuntimeRepository {
       dimensions,
       reports,
       usage,
+      usageGaps: reports.some((r) => !r.visualComplete)
+        ? ['Report visual coverage is incomplete. Usage may be missing.']
+        : [],
       registry,
     };
   }
@@ -1148,9 +1159,9 @@ export class PostgresRuntimeRepository {
               count(DISTINCT mu.visual_id)::int AS visual_count
        FROM usage_observations mu
        JOIN dimension_usage_observations du
-         ON du.report_id = mu.report_id AND du.visual_id = mu.visual_id
+         ON du.report_id = mu.report_id AND du.visual_id = mu.visual_id AND du.updated_at=mu.updated_at
        JOIN observed_measures om ON om.id = mu.measure_id
-       JOIN observed_dimensions od ON od.id = du.dimension_id
+       JOIN observed_dimensions od ON od.id = du.dimension_id AND od.semantic_model_id=om.semantic_model_id
        GROUP BY om.id, om.name, od.id, od.table_name, od.column_name
        ORDER BY report_count DESC, visual_count DESC, om.name, od.table_name, od.column_name
        LIMIT $4`,

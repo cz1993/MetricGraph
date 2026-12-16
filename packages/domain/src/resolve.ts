@@ -69,6 +69,7 @@ export function resolveGovernedKpi(q: KpiQuestion, data: ModelEvidence): KpiDeci
     usage: [],
   };
   const gaps = new Set(data.usageGaps);
+  if (gaps.size && facts.coverage === 'COMPLETE') facts.coverage = 'PARTIAL';
   const stop = (reason: string, message: string, clarify = false): KpiDecision => ({
     ...unavailableDecision(reason, message),
     ...facts,

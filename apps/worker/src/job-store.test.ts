@@ -3,6 +3,8 @@ import type { ScanJob } from '@metricgraph/contracts';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import type { Pool } from 'pg';
+import type { FabricProviderSet } from '@metricgraph/fabric-connector';
+import { ScanWorker } from './worker.js';
 import { PostgresScanJobStore } from './job-store.js';
 
 const workspaceId = '11111111-1111-4111-8111-111111111111';
@@ -67,8 +69,12 @@ describe('Postgres scan job persistence', () => {
       expect(claimed).toMatchObject({ id: 'scan-1', status: 'RUNNING', leaseOwner: 'worker-1' });
       await store.renewLease('scan-1', 'worker-1', 90);
 
-      const batch = await store.createBatch('scan-1', [workspaceId]);
-      await store.updateBatch(batch.id, { providerScanId: 'provider-scan-1', status: 'RUNNING' });
+      const batch = await store.createBatch('scan-1', [workspaceId], 'worker-1');
+      await store.updateBatch(
+        batch.id,
+        { providerScanId: 'provider-scan-1', status: 'RUNNING' },
+        'worker-1',
+      );
       expect(await store.listBatches('scan-1')).toEqual([
         expect.objectContaining({ providerScanId: 'provider-scan-1', status: 'RUNNING' }),
       ]);
@@ -214,3 +220,238 @@ describe('Postgres scan job persistence', () => {
     }
   });
 });
+
+async function scanFixture(size: number) {
+  const database = new PGlite();
+  await database.exec(await migration());
+  await database.exec(`INSERT INTO workspace_scopes VALUES ('scope','tenant','Scope',1,'ACTIVE','STRICT','tester',now(),now());
+    INSERT INTO workspace_scope_entries
+    SELECT lpad(n::text,3,'0'),'scope',('11111111-1111-4111-8111-'||lpad(n::text,12,'0'))::uuid,'Input','Old','Old','ACTIVE','tester',now(),now()
+    FROM generate_series(1,${size}) AS n;
+    INSERT INTO scan_jobs(id,scope_id,type,status,stage,started_by,created_at,updated_at)
+    VALUES ('old','scope','INITIAL','QUEUED','RESOLVING_SCOPE','tester',now(),now())`);
+  const store = new PostgresScanJobStore(poolAdapter(database));
+  const ids = await store.listScopeWorkspaceIds('scope');
+  const job = (await store.claim('initial'))!;
+  await store.persistScanResult(job, {
+    scanId: 'previous',
+    coverage: 'COMPLETE',
+    errors: [],
+    workspaces: ids.map((id) => ({ id, name: 'Old' })),
+  });
+  await database.exec(`UPDATE scan_jobs SET status='COMPLETED' WHERE id='old';
+    INSERT INTO scan_jobs(id,scope_id,type,status,stage,started_by,created_at,updated_at)
+    VALUES ('new','scope','INITIAL','QUEUED','RESOLVING_SCOPE','tester',now(),now())`);
+  const snapshot = async () =>
+    (
+      await database.query(`SELECT scan_job_id, stale, cardinality(workspace_ids) as size,
+    (SELECT count(*)::int FROM fabric_workspaces WHERE display_name='Old') AS old,
+    (SELECT count(*)::int FROM usage_observations) AS observations,
+    (SELECT status FROM scan_jobs WHERE id='new') as status
+    FROM graph_scope_snapshots WHERE scope_id='scope'`)
+    ).rows[0];
+  return { database, store, ids, snapshot };
+}
+
+it('keeps the last graph across a failed second batch and resumes the thin report with its later model', async () => {
+  const { database, store, ids, snapshot } = await scanFixture(101);
+  try {
+    const scans: string[][] = [];
+    const scanner = {
+      startScan: async ({ workspaceIds }: { workspaceIds: string[] }) => ({
+        scanId: String(scans.push(workspaceIds)),
+      }),
+      getScanStatus: async (scanId: string) => ({
+        status: scanId === '2' ? 'Failed' : 'Succeeded',
+      }),
+      getScanResult: async (scanId: string) => ({
+        scanId,
+        coverage: 'COMPLETE',
+        errors: [],
+        workspaces: scans[Number(scanId) - 1]!.map((id) => ({
+          id,
+          name: 'New',
+          reports:
+            id === ids[0]
+              ? [{ id: 'thin', name: 'Thin', datasetId: 'shared', datasetWorkspaceId: ids[100] }]
+              : [],
+          datasets:
+            id === ids[100]
+              ? [
+                  {
+                    id: 'shared',
+                    name: 'Shared',
+                    tables: [
+                      {
+                        name: 'Finance',
+                        measures: [{ name: 'Sales', expression: 'SUM(Finance[Amount])' }],
+                      },
+                    ],
+                  },
+                ]
+              : [],
+        })),
+      }),
+    };
+    const getReportDefinition = vi.fn().mockResolvedValue({
+      format: 'PBIR',
+      coverage: 'COMPLETE',
+      limitation: null,
+      parts: [
+        {
+          path: 'definition/pages/Summary/visuals/card/visual.json',
+          payloadType: 'InlineBase64',
+          payload: Buffer.from(
+            JSON.stringify({
+              projections: [
+                {
+                  role: 'Values',
+                  Measure: { Expression: { SourceRef: { Entity: 'Finance' } }, Property: 'Sales' },
+                },
+              ],
+            }),
+          ).toString('base64'),
+        },
+      ],
+    });
+    const providers = {
+      mode: 'synthetic',
+      metadataScanner: scanner,
+      capabilities: { get: () => ({}), isAvailable: () => true },
+      reportDefinitions: { getReportDefinition },
+    } as unknown as FabricProviderSet;
+    const worker = new ScanWorker(store, providers, 'worker');
+    await worker.runOnce();
+    expect(await snapshot()).toEqual({
+      scan_job_id: 'old',
+      stale: true,
+      size: 101,
+      old: 101,
+      observations: 0,
+      status: 'RETRY_SCHEDULED',
+    });
+    expect(scans.map((s) => s.length)).toEqual([100, 1]);
+    // Simulate a delayed retry independently of the test runner's clock precision.
+    await database.exec(
+      "UPDATE scan_snapshots SET retrieved_at=retrieved_at-interval '1 hour' WHERE source_type='SCAN_BATCH_V1'",
+    );
+    const firstReceipt = (
+      await database.query<{ retrieved_at: Date }>(
+        "SELECT retrieved_at FROM scan_snapshots WHERE source_type='SCAN_BATCH_V1' AND scan_job_id='new'",
+      )
+    ).rows[0]!.retrieved_at.toISOString();
+    await database.exec("UPDATE scan_jobs SET next_attempt_at=NULL WHERE id='new'");
+    await worker.runOnce();
+    expect(scans.map((s) => s.length)).toEqual([100, 1, 1]);
+    expect(getReportDefinition).toHaveBeenCalledTimes(1);
+    expect(await snapshot()).toEqual({
+      scan_job_id: 'new',
+      stale: false,
+      size: 101,
+      old: 0,
+      observations: 1,
+      status: 'COMPLETED',
+    });
+    const retained = (
+      await database.query<{
+        report_at: string;
+        usage_at: string;
+        coverage_at: Date;
+        published_at: Date;
+      }>(
+        `SELECT r.provenance->>'lastObservedAt' AS report_at, u.provenance->>'lastObservedAt' AS usage_at,
+        c.observed_at AS coverage_at, r.updated_at AS published_at
+       FROM reports r JOIN usage_observations u ON u.report_id=r.id
+       JOIN coverage_observations c ON c.subject_id=r.workspace_id::text AND c.updated_at=r.updated_at
+       WHERE r.source_id='thin' AND c.scan_job_id='new'`,
+      )
+    ).rows[0]!;
+    expect(retained).toMatchObject({
+      report_at: firstReceipt,
+      usage_at: firstReceipt,
+      coverage_at: new Date(firstReceipt),
+    });
+    expect(retained.published_at).not.toEqual(new Date(firstReceipt));
+    expect(await worker.runOnce()).toBe(false);
+  } finally {
+    await database.close();
+  }
+}, 30000);
+
+it('requires matching receipts, active membership and the current lease for publication', async () => {
+  const { database, store, ids, snapshot } = await scanFixture(1);
+  try {
+    const job = (await store.claim('first'))!;
+    const nextBatch = async (scanId: string) => {
+      const batch = await store.createBatch(job.id, ids, 'first');
+      await store.updateBatch(batch.id, { status: 'RUNNING', providerScanId: scanId }, 'first');
+      return batch;
+    };
+    const batch = await nextBatch('incomplete');
+    await expect(
+      store.stageBatch(
+        job,
+        batch,
+        { scanId: 'incomplete', coverage: 'PARTIAL', errors: [], workspaces: [] },
+        [],
+      ),
+    ).rejects.toThrow('each assigned workspace');
+    expect(
+      (await database.query('SELECT error_code FROM scan_batches WHERE id=$1', [batch.id])).rows,
+    ).toEqual([{ error_code: 'WORKSPACE_GAP' }]);
+    // A legacy completion without the matching parser output is not resumable.
+    await database.exec("UPDATE scan_batches SET status='COMPLETED'");
+    expect(await store.listBatches(job.id)).toEqual([]);
+    const valid = await nextBatch('current');
+    const scan = {
+      scanId: 'current',
+      coverage: 'COMPLETE' as const,
+      errors: [],
+      workspaces: [
+        { id: ids[0], name: 'New' },
+        { id: externalWorkspaceId, name: 'Outside' },
+      ],
+    };
+    await store.stageBatch(job, valid, scan, []);
+    const complete: ScanJob = { ...job, status: 'COMPLETED', stage: 'COMPLETE', progress: 100 };
+    const publish = () => store.publishBatches(complete, 'first', [valid.id]);
+    const receipt = await database.query<{ content_hash: string; normalized_payload: string }>(
+      "SELECT * FROM scan_snapshots WHERE source_type='SCAN_BATCH_V1'",
+    );
+    expect(receipt.rows).toHaveLength(1);
+    expect(receipt.rows[0]!.normalized_payload).not.toContain('Outside');
+    await database.exec(
+      "UPDATE scan_snapshots SET content_hash='invalid' WHERE source_type='SCAN_BATCH_V1'",
+    );
+    expect(await store.listBatches(job.id)).toEqual([]);
+    await expect(publish()).rejects.toThrow('Missing or inconsistent');
+    await database.query(
+      "UPDATE scan_snapshots SET content_hash=$1 WHERE source_type='SCAN_BATCH_V1'",
+      [receipt.rows[0]!.content_hash],
+    );
+    await database.exec("UPDATE workspace_scope_entries SET state='REMOVED'");
+    await expect(publish()).rejects.toThrow('membership changed');
+    await database.exec("UPDATE workspace_scope_entries SET state='ACTIVE'");
+    await database.exec(`CREATE FUNCTION fail_completion() RETURNS trigger LANGUAGE plpgsql AS $$
+       BEGIN IF NEW.status='COMPLETED' THEN RAISE EXCEPTION 'Completion interrupted'; END IF; RETURN NEW; END $$;
+       CREATE TRIGGER interrupt BEFORE UPDATE ON scan_jobs FOR EACH ROW EXECUTE FUNCTION fail_completion()`);
+    await expect(publish()).rejects.toThrow('Completion interrupted');
+    expect(await snapshot()).toMatchObject({ scan_job_id: 'old', old: 1, status: 'RUNNING' });
+    await database.exec(
+      "DROP TRIGGER interrupt ON scan_jobs; UPDATE scan_jobs SET lease_expires_at=now()-interval '1 second' WHERE id='new'",
+    );
+    await expect(store.renewLease(job.id, 'first')).rejects.toThrow('no longer owned');
+    expect((await store.claim('second'))?.id).toBe(job.id);
+    await expect(publish()).rejects.toThrow('lease lost');
+    await store.update({ ...job, status: 'FAILED' }, 'first');
+    expect(await snapshot()).toMatchObject({ scan_job_id: 'old', old: 1, status: 'RUNNING' });
+    await database.exec("UPDATE scan_jobs SET status='CANCELLED' WHERE id='new'");
+    await expect(store.publishBatches(complete, 'second', [valid.id])).rejects.toThrow(
+      'lease lost',
+    );
+    await store.update({ ...job, status: 'RETRY_SCHEDULED' }, 'second');
+    expect(await snapshot()).toMatchObject({ scan_job_id: 'old', old: 1, status: 'CANCELLED' });
+  } finally {
+    await database.close();
+  }
+}, 30000);

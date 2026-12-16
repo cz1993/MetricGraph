@@ -188,6 +188,26 @@ describe('Postgres enterprise runtime', () => {
           notificationDraft: expect.stringContaining('Potential downstream impact'),
         }),
       });
+      await store.persistScanResult(job, scan, [
+        { ...evidence[0]!, observations: evidence[0]!.observations.slice(0, 1) },
+      ]);
+      expect((await runtime.matrix(actor)).cells).toEqual([]);
+      const withoutReport = structuredClone(scan);
+      (withoutReport.workspaces[0] as { reports: unknown[] }).reports = [
+        { id: 'replacement', name: 'Replacement', semanticModelId: 'model-1' },
+      ];
+      await store.persistScanResult(job, withoutReport, [
+        { ...evidence[0]!, reportId: 'replacement', observations: [] },
+      ]);
+      const refreshed = await runtime.listMeasures({ actor, page: 1, pageSize: 10 });
+      expect(refreshed.items.every((m) => m.usageCount === 0)).toBe(true);
+      expect((await runtime.listReviewCases({ actor, triage: 'CANDIDATE' })).total).toBe(0);
+      const removed = refreshed.items.find((m) => 'candidate:' + m.id === candidates.items[0]!.id)!;
+      expect(removed.classification?.classification).toBe('UNRESOLVED_MEASURE');
+      expect(
+        await runtime.promoteCandidateToDraft(candidates.items[0]!.id, actor, 'Removed report'),
+      ).toBeNull();
+      await store.persistScanResult(job, scan, evidence);
       expect(
         await runtime.decideReviewCase(
           candidates.items[0]!.id,

@@ -90,6 +90,35 @@ export interface ReportEvidence {
   observations: ParsedVisualUsage[];
 }
 
+interface ScanEvidence {
+  result: MetadataScanResult;
+  reportEvidence: ReportEvidence[];
+}
+
+interface ReceivedBatch extends ScanEvidence {
+  observedAt: string;
+}
+
+interface StagedBatch extends ScanEvidence {
+  batchId: string;
+  workspaceIds: string[];
+}
+
+// Keep the exact provider field order for source checksums. JSONB objects
+// reorder keys, so store this versioned snapshot as a JSON string.
+const stagedSnapshot = `s.scan_job_id=b.scan_job_id AND s.source_id=b.id
+  AND s.source_type='SCAN_BATCH_V1' AND s.parser_version='metricgraph-scanner-v1'
+  AND s.content_hash=encode(sha256(convert_to(s.normalized_payload #>> '{}','UTF8')),'hex')`;
+
+function hasExactWorkspaces(ids: string[], workspaces: ScannerWorkspace[]) {
+  const actual = new Set(workspaces.map((w) => w.id));
+  return (
+    actual.size === workspaces.length &&
+    actual.size === ids.length &&
+    ids.every((id) => actual.has(id))
+  );
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
@@ -215,25 +244,26 @@ export class PostgresScanJobStore {
     reportId: string,
     semanticModelId: string | null,
     evidence: ReportEvidence,
-    retrievedAt: string,
+    observedAt: string,
+    publishedAt: string,
   ): Promise<void> {
     const provenance = sourceProvenance(
       'FABRIC_REPORT_DEFINITION',
       evidence.reportId,
-      retrievedAt,
+      observedAt,
       evidence.coverage,
       evidence.limitation ? [evidence.limitation] : [],
     );
     const measures = semanticModelId
       ? await client.query<{ id: string; table_name: string; name: string }>(
-          'SELECT id, table_name, name FROM observed_measures WHERE semantic_model_id = $1',
-          [semanticModelId],
+          'SELECT id, table_name, name FROM observed_measures WHERE semantic_model_id = $1 AND updated_at = $2',
+          [semanticModelId, publishedAt],
         )
       : { rows: [] };
     const dimensions = semanticModelId
       ? await client.query<{ id: string; table_name: string; column_name: string }>(
-          'SELECT id, table_name, column_name FROM observed_dimensions WHERE semantic_model_id = $1',
-          [semanticModelId],
+          'SELECT id, table_name, column_name FROM observed_dimensions WHERE semantic_model_id = $1 AND updated_at = $2',
+          [semanticModelId, publishedAt],
         )
       : { rows: [] };
     const measureIds = new Map(
@@ -272,7 +302,7 @@ export class PostgresScanJobStore {
             observation.pageSourceId,
             persistedPages.size,
             JSON.stringify(provenance),
-            retrievedAt,
+            publishedAt,
           ],
         );
         persistedPages.add(pageId);
@@ -285,7 +315,7 @@ export class PostgresScanJobStore {
            VALUES ($1, $2, $3, $3, NULL, 'UNKNOWN', false, $4::jsonb, $5, $5)
            ON CONFLICT (report_page_id, source_id) DO UPDATE SET
              provenance = EXCLUDED.provenance, updated_at = EXCLUDED.updated_at`,
-          [visualId, pageId, observation.visualSourceId, JSON.stringify(provenance), retrievedAt],
+          [visualId, pageId, observation.visualSourceId, JSON.stringify(provenance), publishedAt],
         );
         persistedVisuals.add(visualId);
       }
@@ -313,7 +343,7 @@ export class PostgresScanJobStore {
             observation.role,
             roleClass,
             JSON.stringify(provenance),
-            retrievedAt,
+            publishedAt,
           ],
         );
       } else {
@@ -335,7 +365,7 @@ export class PostgresScanJobStore {
             visualId,
             observation.role,
             JSON.stringify(provenance),
-            retrievedAt,
+            publishedAt,
           ],
         );
       }
@@ -345,7 +375,7 @@ export class PostgresScanJobStore {
   private async finalizeDerivedEvidence(
     client: PoolClient,
     job: ScanJob,
-    retrievedAt: string,
+    publishedAt: string,
   ): Promise<void> {
     const scopeFilter = `IN (
       SELECT se.workspace_id FROM workspace_scope_entries se
@@ -390,14 +420,16 @@ export class PostgresScanJobStore {
       ),
       client.query<Record<string, unknown>>(
         `SELECT u.* FROM usage_observations u JOIN reports r ON r.id=u.report_id AND u.updated_at=r.updated_at AND r.workspace_id ${scopeFilter}
-           JOIN observed_measures om ON om.id = u.measure_id
+           JOIN fabric_workspaces rw ON rw.workspace_id=r.workspace_id AND rw.updated_at=r.updated_at
+           JOIN observed_measures om ON om.id = u.measure_id AND om.semantic_model_id=r.semantic_model_id
            JOIN semantic_models sm ON sm.id = om.semantic_model_id AND om.updated_at=sm.updated_at
            WHERE sm.workspace_id ${scopeFilter} AND sm.updated_at=(SELECT updated_at FROM fabric_workspaces w WHERE w.workspace_id=sm.workspace_id)`,
         [job.scopeId],
       ),
       client.query<Record<string, unknown>>(
         `SELECT u.* FROM dimension_usage_observations u JOIN reports r ON r.id=u.report_id AND u.updated_at=r.updated_at AND r.workspace_id ${scopeFilter}
-           JOIN observed_dimensions od ON od.id = u.dimension_id
+           JOIN fabric_workspaces rw ON rw.workspace_id=r.workspace_id AND rw.updated_at=r.updated_at
+           JOIN observed_dimensions od ON od.id = u.dimension_id AND od.semantic_model_id=r.semantic_model_id
            JOIN semantic_models sm ON sm.id = od.semantic_model_id AND od.updated_at=sm.updated_at
            WHERE sm.workspace_id ${scopeFilter} AND sm.updated_at=(SELECT updated_at FROM fabric_workspaces w WHERE w.workspace_id=sm.workspace_id)`,
         [job.scopeId],
@@ -583,7 +615,7 @@ export class PostgresScanJobStore {
         result.secondaryTags = [...new Set([...result.secondaryTags, 'PLACEHOLDER_EXPRESSION'])];
         result.explanation = `${measure.name} contains a constant, blank, or scaffold expression and is routed to placeholder triage; human review is required.`;
       }
-      result.updatedAt = retrievedAt;
+      result.updatedAt = publishedAt;
       await client.query(
         `INSERT INTO classification_results
            (id, measure_id, classification, secondary_tags, confidence, explanation,
@@ -643,7 +675,7 @@ export class PostgresScanJobStore {
           item.decidedBy,
           item.decidedAt,
           item.createdAt,
-          retrievedAt,
+          publishedAt,
         ],
       );
     }
@@ -685,7 +717,7 @@ export class PostgresScanJobStore {
         job.scopeId,
         workspaces.map((w) => w.workspaceId).sort(),
         job.id,
-        retrievedAt,
+        publishedAt,
         coverageScore === 1 &&
           coverageRows.rows.length === workspaces.length &&
           coverageRows.rows.every((r) => r.dependency === 'COMPLETE') &&
@@ -758,7 +790,7 @@ export class PostgresScanJobStore {
       }
       const updated = await client.query<Record<string, unknown>>(
         `UPDATE scan_jobs
-         SET status = 'RUNNING',
+         SET status = 'RUNNING', stage='RESOLVING_SCOPE', progress=0,
              lease_owner = $2,
              lease_expires_at = now() + ($3 * interval '1 second'),
              started_at = COALESCE(started_at, now()),
@@ -778,14 +810,20 @@ export class PostgresScanJobStore {
     }
   }
 
-  async update(job: ScanJob): Promise<void> {
-    await this.pool.query(
-      `UPDATE scan_jobs
-       SET status = $2, stage = $3, progress = $4, attempt = $5,
-           next_attempt_at = $6, lease_owner = $7, lease_expires_at = $8,
-           watermark = $9, started_at = $10, completed_at = $11,
-           last_error = $12, updated_at = $13
-       WHERE id = $1`,
+  async update(job: ScanJob, workerId: string): Promise<void> {
+    const failed = job.status === 'FAILED' || job.status === 'RETRY_SCHEDULED';
+    const changed = await this.pool.query(
+      `WITH owned AS (
+        UPDATE scan_jobs SET status=$2,stage=$3,progress=$4,attempt=$5,next_attempt_at=$6,
+          lease_owner=CASE WHEN $7 THEN NULL ELSE lease_owner END,
+          lease_expires_at=CASE WHEN $7 THEN NULL ELSE now()+interval '60 seconds' END,
+          completed_at=$8,last_error=$9,updated_at=now()
+        WHERE id=$1 AND status='RUNNING' AND lease_owner=$10 AND lease_expires_at>now()
+        RETURNING id,scope_id,started_at
+      ), mark_stale AS (
+        UPDATE graph_scope_snapshots s SET stale=true FROM owned j
+        WHERE $7 AND s.scope_id=j.scope_id AND s.refreshed_at<=j.started_at
+      ) SELECT id FROM owned`,
       [
         job.id,
         job.status,
@@ -793,22 +831,21 @@ export class PostgresScanJobStore {
         job.progress,
         job.attempt,
         job.nextAttemptAt,
-        job.leaseOwner,
-        job.leaseExpiresAt,
-        job.watermark,
-        job.startedAt,
+        failed,
         job.completedAt,
         job.lastError,
-        job.updatedAt,
+        workerId,
       ],
     );
+    // A former owner cannot replace a cancellation, a new lease or a committed scan.
+    if (!failed && !changed.rows.length) throw new Error('Scan lease lost.');
   }
 
   async renewLease(jobId: string, workerId: string, leaseSeconds = 60): Promise<void> {
     const result = await this.pool.query<{ id: string }>(
       `UPDATE scan_jobs
        SET lease_expires_at = now() + ($3 * interval '1 second'), updated_at = now()
-       WHERE id = $1 AND status = 'RUNNING' AND lease_owner = $2
+       WHERE id = $1 AND status = 'RUNNING' AND lease_owner = $2 AND lease_expires_at>now()
        RETURNING id`,
       [jobId, workerId, leaseSeconds],
     );
@@ -835,8 +872,10 @@ export class PostgresScanJobStore {
       error_code: string | null;
     }>(
       `SELECT id, provider_scan_id, status, workspace_ids, error_code
-       FROM scan_batches
-       WHERE scan_job_id = $1
+       FROM scan_batches b
+       WHERE scan_job_id = $1 AND (status='RUNNING' OR
+         (status IN ('COMPLETED','COMPLETED_WITH_GAPS')
+          AND EXISTS(SELECT FROM scan_snapshots s WHERE ${stagedSnapshot})))
        ORDER BY created_at, id`,
       [jobId],
     );
@@ -849,7 +888,11 @@ export class PostgresScanJobStore {
     }));
   }
 
-  async createBatch(jobId: string, workspaceIds: string[]): Promise<ScanBatchRecord> {
+  async createBatch(
+    jobId: string,
+    workspaceIds: string[],
+    workerId: string,
+  ): Promise<ScanBatchRecord> {
     const timestamp = new Date().toISOString();
     const batch: ScanBatchRecord = {
       id: `scan-batch-${crypto.randomUUID()}`,
@@ -858,26 +901,34 @@ export class PostgresScanJobStore {
       workspaceIds,
       errorCode: null,
     };
-    await this.pool.query(
+    const inserted = await this.pool.query(
       `INSERT INTO scan_batches
          (id, scan_job_id, workspace_ids, status, attempt, created_at, updated_at)
-       VALUES ($1, $2, $3::jsonb, $4, 0, $5, $5)`,
-      [batch.id, jobId, JSON.stringify(workspaceIds), batch.status, timestamp],
+       SELECT $1, id, $3::jsonb, $4, 0, $5, $5 FROM scan_jobs
+       WHERE id=$2 AND lease_owner=$6 AND status='RUNNING' AND lease_expires_at>now()
+       RETURNING id`,
+      [batch.id, jobId, JSON.stringify(workspaceIds), batch.status, timestamp, workerId],
     );
+    if (!inserted.rows.length) throw new Error('Scan lease lost.');
     return batch;
   }
 
   async updateBatch(
     batchId: string,
-    input: { providerScanId?: string; status: string; errorCode?: string | null },
+    input: { providerScanId?: string; status: 'RUNNING' | 'FAILED'; errorCode?: string | null },
+    workerId: string,
   ): Promise<void> {
-    await this.pool.query(
+    const changed = await this.pool.query(
       `UPDATE scan_batches
        SET provider_scan_id = COALESCE($2, provider_scan_id), status = $3,
            error_code = $4, updated_at = now()
-       WHERE id = $1`,
-      [batchId, input.providerScanId ?? null, input.status, input.errorCode ?? null],
+       WHERE id = $1 AND status IN ('STARTING','RUNNING')
+         AND EXISTS(SELECT FROM scan_jobs j WHERE j.id=scan_batches.scan_job_id
+           AND j.lease_owner=$5 AND j.status='RUNNING' AND j.lease_expires_at>now())
+       RETURNING id`,
+      [batchId, input.providerScanId ?? null, input.status, input.errorCode ?? null, workerId],
     );
+    if (!changed.rows.length) throw new Error('Scan batch or lease changed.');
   }
 
   async isCancelled(jobId: string): Promise<boolean> {
@@ -888,13 +939,155 @@ export class PostgresScanJobStore {
     return result.rows[0]?.status === 'CANCELLED';
   }
 
+  async stageBatch(
+    job: ScanJob,
+    batch: ScanBatchRecord,
+    result: MetadataScanResult,
+    evidence: ReportEvidence[],
+  ): Promise<'COMPLETED' | 'COMPLETED_WITH_GAPS'> {
+    const { workspaceIds } = batch;
+    const workspaces = scannerWorkspaces(result).filter((w) => workspaceIds.includes(w.id));
+    if (!job.leaseOwner) throw new Error('Scan lease lost.');
+    if (!hasExactWorkspaces(workspaceIds, workspaces)) {
+      await this.updateBatch(
+        batch.id,
+        { status: 'FAILED', errorCode: 'WORKSPACE_GAP' },
+        job.leaseOwner,
+      );
+      throw new Error('Scanner did not return each assigned workspace exactly once.');
+    }
+    const reportEvidence = evidence.filter((e) =>
+      workspaces.some((w) => w.id === e.workspaceId && w.reports?.some((r) => r.id === e.reportId)),
+    );
+    const incomplete =
+      result.coverage !== 'COMPLETE' ||
+      result.errors.length > 0 ||
+      workspaces.some((w) =>
+        w.reports?.some(
+          (r) =>
+            !reportEvidence.some(
+              (e) => e.workspaceId === w.id && e.reportId === r.id && e.coverage === 'COMPLETE',
+            ),
+        ),
+      );
+    const status = incomplete ? 'COMPLETED_WITH_GAPS' : 'COMPLETED';
+    const payload = JSON.stringify({
+      batchId: batch.id,
+      workspaceIds,
+      result: {
+        scanId: result.scanId,
+        coverage: result.coverage,
+        workspaces,
+        errors: result.errors.filter(
+          (e) => e.workspaceId === null || workspaceIds.includes(e.workspaceId),
+        ),
+      },
+      reportEvidence,
+    } satisfies StagedBatch);
+    const hash = createHash('sha256').update(payload).digest('hex');
+    // A completed batch must always have its durable receipt. No provider
+    // network request runs while a database transaction is held.
+    const staged = await this.pool.query(
+      `WITH owned AS (
+        SELECT j.id FROM scan_jobs j JOIN workspace_scopes ws ON ws.id=j.scope_id
+        WHERE j.id=$1 AND ws.id=$2 AND ws.status='ACTIVE' AND j.lease_owner=$3
+          AND j.status='RUNNING' AND j.lease_expires_at>now()
+          AND (SELECT count(*) FROM workspace_scope_entries e WHERE e.scope_id=ws.id
+               AND e.state='ACTIVE' AND e.workspace_id=ANY($4::uuid[]))=cardinality($4::uuid[])
+        FOR UPDATE OF j
+      ), finished AS (
+        UPDATE scan_batches b SET status=$5,error_code=$6,updated_at=now()
+        FROM owned WHERE b.scan_job_id=owned.id AND b.id=$7 AND b.provider_scan_id=$8
+          AND b.workspace_ids=to_jsonb($4::uuid[]) AND b.status='RUNNING'
+        RETURNING b.id, b.scan_job_id
+      )
+      INSERT INTO scan_snapshots(id,scan_job_id,source_type,source_id,retrieved_at,content_hash,
+        parser_version,api_version,normalized_payload,created_at,updated_at)
+      SELECT $9,scan_job_id,'SCAN_BATCH_V1',id,now(),$10,'metricgraph-scanner-v1',
+        'powerbi-v1.0',to_jsonb($11::text),now(),now() FROM finished RETURNING id`,
+      [
+        job.id,
+        job.scopeId,
+        job.leaseOwner,
+        workspaceIds,
+        status,
+        incomplete ? 'COVERAGE_GAP' : null,
+        batch.id,
+        result.scanId,
+        stableId('stage', job.id, batch.id),
+        hash,
+        payload,
+      ],
+    );
+    if (!staged.rows.length) throw new Error('Scan batch, lease or scope changed before staging.');
+    return status;
+  }
+
+  private async readBatches(
+    client: PoolClient,
+    job: ScanJob,
+    workerId: string,
+    batchIds: string[],
+  ): Promise<ReceivedBatch[]> {
+    const owned = await client.query(
+      `SELECT id FROM scan_jobs WHERE id=$1 AND scope_id=$2
+       AND status='RUNNING' AND lease_owner=$3 AND lease_expires_at>now() FOR UPDATE`,
+      [job.id, job.scopeId, workerId],
+    );
+    if (!owned.rows.length) throw new Error('Scan lease lost.');
+    const selected = await client.query<{
+      id: string;
+      workspace_ids: string[];
+      provider_scan_id: string;
+      payload: string;
+      retrieved_at: Date;
+      status: string;
+    }>(
+      `SELECT b.id,b.workspace_ids,b.provider_scan_id,b.status,s.retrieved_at,s.normalized_payload AS payload
+       FROM scan_batches b JOIN scan_snapshots s ON ${stagedSnapshot}
+       WHERE b.scan_job_id=$1 AND b.id=ANY($2::text[]) AND b.status IN ('COMPLETED','COMPLETED_WITH_GAPS')
+       ORDER BY array_position($2::text[],b.id) FOR SHARE OF b,s`,
+      [job.id, batchIds],
+    );
+    const hasGaps = selected.rows.some((row) => row.status === 'COMPLETED_WITH_GAPS');
+    if (
+      !batchIds.length ||
+      selected.rows.length !== batchIds.length ||
+      job.status !== (hasGaps ? 'COMPLETED_WITH_GAPS' : 'COMPLETED')
+    )
+      throw new Error('Missing or inconsistent scan batches.');
+    return selected.rows.map((row) => {
+      const saved = JSON.parse(row.payload) as StagedBatch;
+      if (
+        saved.batchId !== row.id ||
+        saved.result.scanId !== row.provider_scan_id ||
+        JSON.stringify(saved.workspaceIds) !== JSON.stringify(row.workspace_ids) ||
+        !hasExactWorkspaces(row.workspace_ids, scannerWorkspaces(saved.result))
+      ) {
+        throw new Error('Staged scan does not match the assigned batch.');
+      }
+      return { ...saved, observedAt: timestamp(row.retrieved_at) };
+    });
+  }
+
+  async publishBatches(job: ScanJob, workerId: string, batchIds: string[]): Promise<void> {
+    return this.publish(job, { workerId, batchIds });
+  }
+
   async persistScanResult(
     job: ScanJob,
     result: MetadataScanResult,
     reportEvidence: ReportEvidence[] = [],
   ): Promise<void> {
+    return this.publish(job, { result, reportEvidence });
+  }
+
+  private async publish(
+    job: ScanJob,
+    source: ScanEvidence | { workerId: string; batchIds: string[] },
+  ): Promise<void> {
     const client = await this.pool.connect();
-    const retrievedAt = new Date().toISOString();
+    const publishedAt = new Date().toISOString();
 
     try {
       await client.query('BEGIN');
@@ -911,30 +1104,44 @@ export class PostgresScanJobStore {
         [job.scopeId],
       );
       const permitted = new Set(membership.rows.map((r) => r.workspace_id));
-      const workspaces = scannerWorkspaces(result).filter((w) => permitted.has(w.id));
-      if (!workspaces.length)
-        throw new Error('No returned workspace belongs to this active scope.');
-      // The scanner can include evidence-only upstream workspaces. Retain the
-      // external reference on the thin report, never the upstream inventory.
-      const payload = JSON.stringify(workspaces);
-      const contentHash = createHash('sha256').update(payload).digest('hex');
-      await client.query(
-        `INSERT INTO scan_snapshots
+      const staged = 'batchIds' in source;
+      const batches = staged
+        ? await this.readBatches(client, job, source.workerId, source.batchIds)
+        : [{ ...source, observedAt: publishedAt }];
+      const sources = new Map<string, ReceivedBatch>();
+      const workspaces: ScannerWorkspace[] = [];
+      for (const batch of batches) {
+        const { result } = batch;
+        const returned = scannerWorkspaces(result).filter((w) => staged || permitted.has(w.id));
+        for (const workspace of returned) sources.set(workspace.id, batch);
+        workspaces.push(...returned);
+        // The scanner can include evidence-only upstream workspaces. Retain the
+        // external reference on the thin report, never the upstream inventory.
+        const payload = JSON.stringify(returned);
+        const contentHash = createHash('sha256').update(payload).digest('hex');
+        await client.query(
+          `INSERT INTO scan_snapshots
            (id, scan_job_id, source_type, source_id, retrieved_at, content_hash,
             parser_version, api_version, normalized_payload, warnings, errors, created_at, updated_at)
          VALUES ($1, $2, 'POWER_BI_ADMIN_SCAN', $3, $4, $5, 'metricgraph-scanner-v1',
-                 'powerbi-v1.0', $6::jsonb, '[]'::jsonb, $7::jsonb, $4, $4)
+                 'powerbi-v1.0', $6::jsonb, '[]'::jsonb, $7::jsonb, $8, $8)
          ON CONFLICT (scan_job_id, source_type, source_id, content_hash) DO NOTHING`,
-        [
-          stableId('snapshot', job.id, result.scanId, contentHash),
-          job.id,
-          result.scanId,
-          retrievedAt,
-          contentHash,
-          payload,
-          JSON.stringify(result.errors),
-        ],
-      );
+          [
+            stableId('snapshot', job.id, result.scanId, contentHash),
+            job.id,
+            result.scanId,
+            batch.observedAt,
+            contentHash,
+            payload,
+            JSON.stringify(result.errors),
+            publishedAt,
+          ],
+        );
+      }
+      if (!workspaces.length)
+        throw new Error('No returned workspace belongs to this active scope.');
+      if (!hasExactWorkspaces([...permitted], workspaces))
+        throw new Error('Active workspace membership changed or the scan is incomplete.');
 
       // Serialize overlapping workspace refreshes, including the initial insert.
       for (const id of [...new Set(workspaces.map((w) => w.id))].sort())
@@ -944,49 +1151,14 @@ export class PostgresScanJobStore {
         [workspaces.map((w) => w.id), tenantId],
       );
       if (wrongTenant.rows.length) throw new Error('Workspace tenant mismatch.');
-      // Insert every model before any report so a thin report can bind to a shared model that
-      // appears later in the same scanner batch. The main pass performs the complete idempotent
-      // upsert again with measures and dimensions.
+      // Resolve thin reports only after every batch's measures and dimensions exist.
+      const provenanceByWorkspace = new Map<string, Provenance>();
       for (const workspace of workspaces) {
-        for (const dataset of workspace.datasets ?? []) {
-          const modelProvenance = sourceProvenance(
-            'POWER_BI_ADMIN_SCANNER',
-            dataset.id,
-            retrievedAt,
-            result.coverage,
-            result.errors.length ? ['Scanner reported incomplete metadata.'] : [],
-          );
-          await client.query(
-            `INSERT INTO semantic_models
-               (id, workspace_id, source_id, name, description, endorsement, sensitivity_label,
-                owner_id, provenance, created_at, updated_at)
-             VALUES ($1, $2::uuid, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $10)
-             ON CONFLICT (workspace_id, source_id) DO UPDATE SET
-               name = EXCLUDED.name, description = EXCLUDED.description,
-               endorsement = EXCLUDED.endorsement, sensitivity_label = EXCLUDED.sensitivity_label,
-               owner_id = EXCLUDED.owner_id, provenance = EXCLUDED.provenance,
-               updated_at = EXCLUDED.updated_at`,
-            [
-              stableId('semantic-model', workspace.id, dataset.id),
-              workspace.id,
-              dataset.id,
-              dataset.name,
-              dataset.description ?? null,
-              dataset.endorsementDetails?.endorsement ?? null,
-              dataset.sensitivityLabel?.labelId ?? null,
-              dataset.configuredBy ?? null,
-              JSON.stringify(modelProvenance),
-              retrievedAt,
-            ],
-          );
-        }
-      }
-
-      for (const workspace of workspaces) {
+        const { result, observedAt } = sources.get(workspace.id)!;
         const provenance = sourceProvenance(
           'POWER_BI_ADMIN_SCANNER',
           workspace.id,
-          retrievedAt,
+          observedAt,
           result.coverage,
           result.errors.length ? ['Scanner reported incomplete metadata.'] : [],
         );
@@ -1008,11 +1180,11 @@ export class PostgresScanJobStore {
             workspace.domainId ?? null,
             workspace.state ?? 'Active',
             JSON.stringify(provenance),
-            retrievedAt,
+            publishedAt,
           ],
         );
 
-        const modelIds = new Set((workspace.datasets ?? []).map(({ id }) => id));
+        provenanceByWorkspace.set(workspace.id, provenance);
         for (const dataset of workspace.datasets ?? []) {
           const semanticModelId = stableId('semantic-model', workspace.id, dataset.id);
           await client.query(
@@ -1035,7 +1207,7 @@ export class PostgresScanJobStore {
               dataset.sensitivityLabel?.labelId ?? null,
               dataset.configuredBy ?? null,
               JSON.stringify({ ...provenance, sourceId: dataset.id }),
-              retrievedAt,
+              publishedAt,
             ],
           );
           await client.query('UPDATE semantic_models SET metadata_checksum=$2 WHERE id=$1', [
@@ -1093,7 +1265,7 @@ export class PostgresScanJobStore {
                   measure.isHidden ?? false,
                   createHash('sha256').update(normalizedExpression(expression)).digest('hex'),
                   JSON.stringify({ ...provenance, sourceId }),
-                  retrievedAt,
+                  publishedAt,
                 ],
               );
             }
@@ -1117,7 +1289,7 @@ export class PostgresScanJobStore {
                   column.dataType ?? 'UNKNOWN',
                   column.isHidden ?? false,
                   JSON.stringify({ ...provenance, sourceId }),
-                  retrievedAt,
+                  publishedAt,
                 ],
               );
             }
@@ -1160,14 +1332,19 @@ export class PostgresScanJobStore {
                     targetType,
                     targetId,
                     JSON.stringify({ ...provenance, sourceId: sourceId }),
-                    retrievedAt,
+                    publishedAt,
                   ],
                 );
               }
             }
           }
         }
+      }
 
+      for (const workspace of workspaces) {
+        const { result, reportEvidence, observedAt } = sources.get(workspace.id)!;
+        const provenance = provenanceByWorkspace.get(workspace.id)!;
+        const modelIds = new Set((workspace.datasets ?? []).map(({ id }) => id));
         for (const report of workspace.reports ?? []) {
           const reference = reportModelReference(report);
           let modelId =
@@ -1212,7 +1389,7 @@ export class PostgresScanJobStore {
               report.sensitivityLabel?.labelId ?? null,
               report.configuredBy ?? null,
               JSON.stringify({ ...provenance, sourceId: report.id }),
-              retrievedAt,
+              publishedAt,
             ],
           );
           if (reference.id && reference.workspaceId && reference.workspaceId !== workspace.id) {
@@ -1231,7 +1408,7 @@ export class PostgresScanJobStore {
                 reference.workspaceId,
                 reference.id,
                 JSON.stringify({ ...provenance, evidenceOnly: true }),
-                retrievedAt,
+                publishedAt,
               ],
             );
           }
@@ -1246,7 +1423,8 @@ export class PostgresScanJobStore {
               stableId('report', workspace.id, report.id),
               modelId,
               evidence,
-              retrievedAt,
+              observedAt,
+              publishedAt,
             );
           }
         }
@@ -1273,7 +1451,7 @@ export class PostgresScanJobStore {
           `INSERT INTO coverage_observations
              (id, scan_job_id, subject_type, subject_id, inventory, semantic_metadata,
               visual_usage, dependency, restriction_reason, observed_at, created_at, updated_at)
-           VALUES ($1, $2, 'WORKSPACE', $3, $4, $4, $5, 'PARTIAL', $6, $7, $7, $7)
+           VALUES ($1, $2, 'WORKSPACE', $3, $4, $4, $5, 'PARTIAL', $6, $7, $8, $8)
            ON CONFLICT (id) DO UPDATE SET inventory = EXCLUDED.inventory,
              semantic_metadata = EXCLUDED.semantic_metadata, visual_usage = EXCLUDED.visual_usage,
              dependency = EXCLUDED.dependency,
@@ -1286,19 +1464,29 @@ export class PostgresScanJobStore {
             result.coverage,
             visualCoverage,
             limitations.length > 0 ? limitations.join(' ') : null,
-            retrievedAt,
+            observedAt,
+            publishedAt,
           ],
         );
       }
-      await this.finalizeDerivedEvidence(client, job, retrievedAt);
+      await this.finalizeDerivedEvidence(client, job, publishedAt);
+      // readBatches locked this running job. Finish it atomically with the projection.
+      if (staged)
+        await client.query(
+          `UPDATE scan_jobs SET status=$2,stage='COMPLETE',progress=100,lease_owner=NULL,
+         lease_expires_at=NULL,next_attempt_at=NULL,watermark=$3,completed_at=now(),last_error=NULL,updated_at=now()
+         WHERE id=$1`,
+          [job.id, job.status, job.watermark],
+        );
       await client.query('COMMIT');
     } catch (error) {
       await safeRollback(client);
+      if ('batchIds' in source) throw error;
       await client
         .query(
           `UPDATE graph_scope_snapshots SET stale=true WHERE scope_id=$1 AND refreshed_at<=$2
         AND EXISTS(SELECT FROM scan_jobs WHERE id=$3 AND scope_id=$1)`,
-          [job.scopeId, retrievedAt, job.id],
+          [job.scopeId, publishedAt, job.id],
         )
         .catch(() => undefined);
       throw error;

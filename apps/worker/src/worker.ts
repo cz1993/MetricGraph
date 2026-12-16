@@ -13,7 +13,8 @@ type ScanJobStore = Pick<
   | 'createBatch'
   | 'updateBatch'
   | 'isCancelled'
-  | 'persistScanResult'
+  | 'stageBatch'
+  | 'publishBatches'
 >;
 
 const scannerRequest = {
@@ -32,6 +33,7 @@ export class ScanWorker {
   ) {}
 
   private async collectReportEvidence(
+    jobId: string,
     result: {
       workspaces: unknown[];
     },
@@ -67,7 +69,12 @@ export class ScanWorker {
     }
     const parser = new PbirVisualUsageProvider();
     const evidence: ReportEvidence[] = [];
+    let renewedAt = Date.now();
     for (const report of reports) {
+      if (Date.now() - renewedAt >= 15_000) {
+        await this.store.renewLease(jobId, this.workerId);
+        renewedAt = Date.now();
+      }
       try {
         const definition = await this.providers.reportDefinitions.getReportDefinition(
           report.workspaceId,
@@ -118,7 +125,7 @@ export class ScanWorker {
         completedAt: terminal ? now.toISOString() : null,
         updatedAt: now.toISOString(),
       };
-      await this.store.update(failed);
+      await this.store.update(failed, this.workerId);
     }
     return true;
   }
@@ -130,34 +137,46 @@ export class ScanWorker {
       { status: 'RUNNING', stage: 'INVENTORYING_ITEMS', progress: 15, error: null },
       now,
     );
-    await this.store.update(running);
+    await this.store.update(running, this.workerId);
     const scopeIds = await this.store.listScopeWorkspaceIds(job.scopeId);
     if (scopeIds.length === 0) throw new Error('The workspace scope has no active entries.');
     const workspaceBatches = Array.from({ length: Math.ceil(scopeIds.length / 100) }, (_, index) =>
       scopeIds.slice(index * 100, index * 100 + 100),
     );
     const persistedBatches = await this.store.listBatches(job.id);
-    let completedWithGaps = persistedBatches.some(({ status }) => status === 'COMPLETED_WITH_GAPS');
+    const selected: string[] = [];
+    let completedWithGaps = false;
     for (const [index, workspaceIds] of workspaceBatches.entries()) {
-      const existing = persistedBatches.find(
+      const attempts = persistedBatches.filter(
         (candidate) =>
           candidate.workspaceIds.length === workspaceIds.length &&
           candidate.workspaceIds.every(
             (workspaceId, itemIndex) => workspaceId === workspaceIds[itemIndex],
           ),
       );
-      if (existing?.status === 'COMPLETED' || existing?.status === 'COMPLETED_WITH_GAPS') continue;
-      let batch = existing;
+      const saved = attempts.findLast(
+        (b) => b.status === 'COMPLETED' || b.status === 'COMPLETED_WITH_GAPS',
+      );
+      if (saved) {
+        selected.push(saved.id);
+        completedWithGaps ||= saved.status === 'COMPLETED_WITH_GAPS';
+        continue;
+      }
+      let batch = attempts.findLast((b) => b.status === 'RUNNING' && b.providerScanId);
       let scanId =
         batch?.status === 'RUNNING' && batch.providerScanId ? batch.providerScanId : null;
       if (!scanId) {
-        batch = await this.store.createBatch(job.id, workspaceIds);
+        batch = await this.store.createBatch(job.id, workspaceIds, this.workerId);
         const scan = await this.providers.metadataScanner.startScan({
           workspaceIds,
           ...scannerRequest,
         });
         scanId = scan.scanId;
-        await this.store.updateBatch(batch.id, { providerScanId: scanId, status: 'RUNNING' });
+        await this.store.updateBatch(
+          batch.id,
+          { providerScanId: scanId, status: 'RUNNING' },
+          this.workerId,
+        );
       }
       if (!batch) throw new Error('Scan batch state could not be established.');
       let status = await this.providers.metadataScanner.getScanStatus(scanId);
@@ -166,10 +185,7 @@ export class ScanWorker {
         (status.status === 'NotStarted' || status.status === 'Running') && poll < 120;
         poll += 1
       ) {
-        if (await this.store.isCancelled(job.id)) {
-          await this.store.updateBatch(batch.id, { status: 'CANCELLED' });
-          return;
-        }
+        if (await this.store.isCancelled(job.id)) return;
         await this.store.renewLease(job.id, this.workerId);
         await new Promise((resolve) =>
           setTimeout(resolve, this.providers.mode === 'synthetic' ? 25 : 30_000),
@@ -177,35 +193,30 @@ export class ScanWorker {
         status = await this.providers.metadataScanner.getScanStatus(scanId);
       }
       if (status.status !== 'Succeeded') {
-        await this.store.updateBatch(batch.id, {
-          status: 'FAILED',
-          errorCode: status.status,
-        });
+        await this.store.updateBatch(
+          batch.id,
+          {
+            status: 'FAILED',
+            errorCode: status.status,
+          },
+          this.workerId,
+        );
         throw new Error(status.error ?? `Scanner ended in ${status.status}.`);
       }
       const result = await this.providers.metadataScanner.getScanResult(scanId);
-      await this.store.update({
-        ...running,
-        stage: 'ENRICHING_REPORT_USAGE',
-        progress: Math.max(running.progress, 75),
-        updatedAt: new Date().toISOString(),
-      });
-      const reportEvidence = await this.collectReportEvidence(result, workspaceIds);
-      await this.store.persistScanResult(running, result, reportEvidence);
-      const batchHasGaps =
-        result.errors.length > 0 ||
-        result.coverage !== 'COMPLETE' ||
-        reportEvidence.some(({ coverage }) => coverage !== 'COMPLETE');
-      completedWithGaps ||= batchHasGaps;
-      await this.store.updateBatch(batch.id, {
-        status: batchHasGaps ? 'COMPLETED_WITH_GAPS' : 'COMPLETED',
-        errorCode: batchHasGaps ? 'COVERAGE_GAP' : null,
-      });
-      await this.store.update({
-        ...running,
-        progress: Math.round(((index + 1) / workspaceBatches.length) * 90),
-        updatedAt: new Date().toISOString(),
-      });
+      await this.store.update(
+        {
+          ...running,
+          stage: 'ENRICHING_REPORT_USAGE',
+          progress: Math.round(15 + ((index + 0.5) / workspaceBatches.length) * 75),
+          updatedAt: new Date().toISOString(),
+        },
+        this.workerId,
+      );
+      const reportEvidence = await this.collectReportEvidence(job.id, result, workspaceIds);
+      const statusCode = await this.store.stageBatch(running, batch, result, reportEvidence);
+      selected.push(batch.id);
+      completedWithGaps ||= statusCode === 'COMPLETED_WITH_GAPS';
     }
     const complete = transitionScanJob(
       running,
@@ -219,6 +230,6 @@ export class ScanWorker {
     complete.leaseOwner = null;
     complete.leaseExpiresAt = null;
     complete.watermark = new Date().toISOString();
-    await this.store.update(complete);
+    await this.store.publishBatches(complete, this.workerId, selected);
   }
 }

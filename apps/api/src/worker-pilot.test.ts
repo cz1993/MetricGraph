@@ -302,16 +302,40 @@ it('serves only granted registry evidence and rechecks a changed scan on worker 
     ).toContain('IMPLEMENTS');
     const exportInput = { ...payload, previewRevision: plan.previewRevision };
     expect((await request('report/pbir', exportInput)).statusCode).toBe(200);
-    const dax = await request('dax/preview', {
+    const daxInput = {
       ...payload,
       sourceMeasureId: item.id,
       inputMode: 'DAX',
       input: '[Invoice Sales] * 1.1',
-    });
+    };
+    const dax = await request('dax/preview', daxInput);
     expect(dax.json()).toMatchObject({
       execution: { state: 'NOT_EXECUTED' },
       decision: { state: 'RECOMMEND' },
     });
+    await store.persistScanResult(job, scan, [
+      {
+        ...report[0]!,
+        coverage: 'UNAVAILABLE',
+        limitation: 'No visual definition.',
+        observations: [],
+      },
+    ]);
+    for (const response of [
+      await request('report/preview', payload),
+      await request('dax/preview', daxInput),
+    ]) {
+      expect(response.json()).toMatchObject({
+        decision: {
+          state: 'RECOMMEND',
+          coverage: 'PARTIAL',
+          usage: [],
+          gaps: expect.arrayContaining([expect.stringContaining('visual')]),
+        },
+      });
+    }
+    expect((await request('report/pbir', exportInput)).statusCode).toBe(409);
+    await store.persistScanResult(job, scan, report);
     // Only the other scope can see the restricted thin report on this shared model.
     const restricted = '22222222-2222-4222-8222-222222222222';
     await db.exec(`INSERT INTO workspace_scopes VALUES ('other','synthetic-tenant','Other',1,'ACTIVE','STRICT','scanner',now(),now());
