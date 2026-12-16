@@ -204,7 +204,10 @@ const visibleWorkspaces = `SELECT se.workspace_id, ws.id AS scope_id,ws.revision
 const visibleModels = `SELECT DISTINCT sm.* FROM semantic_models sm JOIN (${visibleWorkspaces}) w USING(workspace_id)
   JOIN fabric_workspaces fw USING(workspace_id) WHERE fw.updated_at=sm.updated_at`;
 const availableProjections = `SELECT s.scope_id FROM graph_scope_snapshots s
-  WHERE s.workspace_ids<>ARRAY[]::uuid[] AND s.workspace_ids=ARRAY(
+  WHERE NOT s.stale AND NOT EXISTS(
+    SELECT FROM public.fabric_workspaces fw WHERE fw.workspace_id=ANY(s.workspace_ids)
+      AND fw.updated_at<>s.refreshed_at)
+    AND s.workspace_ids<>ARRAY[]::uuid[] AND s.workspace_ids=ARRAY(
     SELECT workspace_id FROM allowed a WHERE a.scope_id=s.scope_id AND a.revision=s.revision ORDER BY workspace_id)`;
 const currentClassifications = `SELECT DISTINCT ON (c.measure_id) c.* FROM public.classification_results c
   WHERE c.scope_id IN (${availableProjections}) ORDER BY c.measure_id,c.updated_at DESC,c.id`;

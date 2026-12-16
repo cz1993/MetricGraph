@@ -58,7 +58,11 @@ it('limits review decisions and draft evidence to eligible classifications in th
       errors: [],
       workspaces: [source],
     };
+    const actor = { id: 'development-user', tenantId: 'synthetic-tenant' };
     await store.persistScanResult(job, scan, []);
+    expect((await runtime.listMeasures({ actor })).items[0]!.classification?.classification).toBe(
+      'UNRESOLVED_MEASURE',
+    );
     await store.persistScanResult(
       { ...job, id: 'scan-b', scopeId: 'both' },
       {
@@ -96,9 +100,9 @@ it('limits review decisions and draft evidence to eligible classifications in th
         },
       ],
     );
-    const actor = { id: 'development-user', tenantId: 'synthetic-tenant' };
     const item = (await runtime.listMeasures({ actor })).items[0]!;
-    expect(item.classification?.classification).toBe('UNRESOLVED_MEASURE');
+    // The shared workspace changed. Only a new scan in this scope can classify it again.
+    expect(item.classification).toBeNull();
     expect((await runtime.listReviewCases({ actor })).items).toEqual([]);
     const candidate = 'candidate:' + item.id;
     const reason = 'Check the source with its steward.';
@@ -377,9 +381,27 @@ it('serves only granted registry evidence and rechecks a changed scan on worker 
     expect((await runtime.modelEvidence(actor, model.id))?.usage).toHaveLength(1);
     expect(await runtime.modelEvidence({ ...actor, tenantId: 'another' }, model.id)).toBeNull();
     expect((await app.inject({ url: '/api/v1/graph/' + privateId })).statusCode).toBe(404);
+    const earlier = await store.createBatch(job.id, [workspace], 'worker');
+    await store.updateBatch(
+      earlier.id,
+      { providerScanId: scan.scanId, status: 'RUNNING' },
+      'worker',
+    );
+    await store.stageBatch(job, earlier, scan, report);
     scan.workspaces[0]!.datasets[0]!.tables[0]!.measures[0]!.expression = 'SUM(Fact[Revised])';
-    await store.persistScanResult(job, scan, report);
+    await store.persistScanResult(
+      { ...job, id: 'scan-other', scopeId: 'other' },
+      { ...scan, workspaces: [...scan.workspaces, extra] },
+      [...report, { ...report[0]!, workspaceId: restricted, reportId: 'secret-report' }],
+    );
+    await expect(
+      store.publishBatches({ ...job, status: 'COMPLETED' }, 'worker', [earlier.id]),
+    ).rejects.toThrow('superseded');
     expect((await request('report/pbir', exportInput)).statusCode).toBe(409);
+    expect((await request('report/preview', payload)).json()).toMatchObject({
+      decision: { state: 'WITHHOLD', reason: 'STALE_REVIEW' },
+    });
+    await store.persistScanResult(job, scan, report);
     expect((await request('report/preview', payload)).json()).toMatchObject({
       decision: { state: 'WITHHOLD', reason: 'STALE_REVIEW' },
     });

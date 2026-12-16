@@ -322,6 +322,30 @@ describe('Postgres enterprise runtime', () => {
         INSERT INTO metadata_scope_grants VALUES ('scope-b','tenant-1','reader-b');
         INSERT INTO scan_jobs (id,scope_id,type,status,stage,progress,attempt,max_attempts,started_by,created_at,updated_at)
           VALUES ('scan-b','scope-b','INITIAL','RUNNING','INVENTORYING_ITEMS',20,0,5,'tester',now(),now())`);
+      await store.persistScanResult({ ...job, id: 'scan-b', scopeId: 'scope-b' }, withoutReport, [
+        { ...evidence[0]!, reportId: 'replacement', observations: [] },
+      ]);
+      const obsolete = (await runtime.listMeasures({ actor, pageSize: 10 })).items.find(
+        (m) => 'candidate:' + m.id === candidates.items[0]!.id,
+      )!;
+      expect(obsolete.usageCount).toBe(0);
+      expect(obsolete.classification).toBeNull();
+      expect((await runtime.listReviewCases({ actor, triage: 'CANDIDATE' })).items).toEqual([]);
+      expect(
+        await runtime.decideReviewCase(
+          candidates.items[0]!.id,
+          'ENDORSEMENT_REVIEW_STARTED',
+          actor,
+        ),
+      ).toBe(false);
+      expect(
+        await runtime.promoteCandidateToDraft(
+          candidates.items[0]!.id,
+          actor,
+          'Superseded evidence',
+        ),
+      ).toBeNull();
+      expect((await runtime.graph(read))?.coverage.limitations.join(' ')).toContain('Stale');
       await store.persistScanResult({ ...job, id: 'scan-b', scopeId: 'scope-b' }, scan, evidence);
       const snapshot = (scope: string) =>
         database

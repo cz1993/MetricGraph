@@ -110,6 +110,14 @@ const stagedSnapshot = `s.scan_job_id=b.scan_job_id AND s.source_id=b.id
   AND s.source_type='SCAN_BATCH_V1' AND s.parser_version='metricgraph-scanner-v1'
   AND s.content_hash=encode(sha256(convert_to(s.normalized_payload #>> '{}','UTF8')),'hex')`;
 
+// Recheck under the overlap locks before publication. A provider request
+// started before a different scope refreshed the workspace may carry old data.
+const supersededBatch = `EXISTS (
+  SELECT FROM jsonb_array_elements_text(b.workspace_ids) AS assigned(id)
+  JOIN fabric_workspaces fw ON fw.workspace_id=assigned.id::uuid
+  WHERE fw.updated_at>=date_trunc('milliseconds', b.created_at)
+)`;
+
 function hasExactWorkspaces(ids: string[], workspaces: ScannerWorkspace[]) {
   const actual = new Set(workspaces.map((w) => w.id));
   return (
@@ -873,7 +881,7 @@ export class PostgresScanJobStore {
     }>(
       `SELECT id, provider_scan_id, status, workspace_ids, error_code
        FROM scan_batches b
-       WHERE scan_job_id = $1 AND (status='RUNNING' OR
+       WHERE scan_job_id = $1 AND NOT ${supersededBatch} AND (status='RUNNING' OR
          (status IN ('COMPLETED','COMPLETED_WITH_GAPS')
           AND EXISTS(SELECT FROM scan_snapshots s WHERE ${stagedSnapshot})))
        ORDER BY created_at, id`,
@@ -893,7 +901,6 @@ export class PostgresScanJobStore {
     workspaceIds: string[],
     workerId: string,
   ): Promise<ScanBatchRecord> {
-    const timestamp = new Date().toISOString();
     const batch: ScanBatchRecord = {
       id: `scan-batch-${crypto.randomUUID()}`,
       providerScanId: null,
@@ -904,10 +911,10 @@ export class PostgresScanJobStore {
     const inserted = await this.pool.query(
       `INSERT INTO scan_batches
          (id, scan_job_id, workspace_ids, status, attempt, created_at, updated_at)
-       SELECT $1, id, $3::jsonb, $4, 0, $5, $5 FROM scan_jobs
-       WHERE id=$2 AND lease_owner=$6 AND status='RUNNING' AND lease_expires_at>now()
+       SELECT $1, id, $3::jsonb, $4, 0, now(), now() FROM scan_jobs
+       WHERE id=$2 AND lease_owner=$5 AND status='RUNNING' AND lease_expires_at>now()
        RETURNING id`,
-      [batch.id, jobId, JSON.stringify(workspaceIds), batch.status, timestamp, workerId],
+      [batch.id, jobId, JSON.stringify(workspaceIds), batch.status, workerId],
     );
     if (!inserted.rows.length) throw new Error('Scan lease lost.');
     return batch;
@@ -1041,9 +1048,11 @@ export class PostgresScanJobStore {
       provider_scan_id: string;
       payload: string;
       retrieved_at: Date;
+      superseded: boolean;
       status: string;
     }>(
-      `SELECT b.id,b.workspace_ids,b.provider_scan_id,b.status,s.retrieved_at,s.normalized_payload AS payload
+      `SELECT b.id,b.workspace_ids,b.provider_scan_id,b.status,s.retrieved_at,s.normalized_payload AS payload,
+        ${supersededBatch} AS superseded
        FROM scan_batches b JOIN scan_snapshots s ON ${stagedSnapshot}
        WHERE b.scan_job_id=$1 AND b.id=ANY($2::text[]) AND b.status IN ('COMPLETED','COMPLETED_WITH_GAPS')
        ORDER BY array_position($2::text[],b.id) FOR SHARE OF b,s`,
@@ -1057,6 +1066,7 @@ export class PostgresScanJobStore {
     )
       throw new Error('Missing or inconsistent scan batches.');
     return selected.rows.map((row) => {
+      if (row.superseded) throw new Error('Another scope superseded this batch. Fetch it again.');
       const saved = JSON.parse(row.payload) as StagedBatch;
       if (
         saved.batchId !== row.id ||
@@ -1087,7 +1097,7 @@ export class PostgresScanJobStore {
     source: ScanEvidence | { workerId: string; batchIds: string[] },
   ): Promise<void> {
     const client = await this.pool.connect();
-    const publishedAt = new Date().toISOString();
+    let publishedAt = new Date().toISOString();
 
     try {
       await client.query('BEGIN');
@@ -1104,6 +1114,17 @@ export class PostgresScanJobStore {
         [job.scopeId],
       );
       const permitted = new Set(membership.rows.map((r) => r.workspace_id));
+      // Serialize overlapping workspace refreshes, including the initial insert.
+      for (const id of [...permitted].sort())
+        await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [id]);
+      // Use the same database clock as batch creation. Publish each refresh
+      // under a distinct millisecond even when scopes finish together.
+      const clock = await client.query<{ published: Date }>(
+        `SELECT greatest(clock_timestamp(), max(updated_at) + interval '1 millisecond') AS published
+         FROM fabric_workspaces WHERE workspace_id=ANY($1::uuid[])`,
+        [[...permitted]],
+      );
+      publishedAt = timestamp(clock.rows[0]!.published);
       const staged = 'batchIds' in source;
       const batches = staged
         ? await this.readBatches(client, job, source.workerId, source.batchIds)
@@ -1143,9 +1164,6 @@ export class PostgresScanJobStore {
       if (!hasExactWorkspaces([...permitted], workspaces))
         throw new Error('Active workspace membership changed or the scan is incomplete.');
 
-      // Serialize overlapping workspace refreshes, including the initial insert.
-      for (const id of [...new Set(workspaces.map((w) => w.id))].sort())
-        await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [id]);
       const wrongTenant = await client.query(
         'SELECT 1 FROM fabric_workspaces WHERE workspace_id=ANY($1::uuid[]) AND tenant_id<>$2',
         [workspaces.map((w) => w.id), tenantId],

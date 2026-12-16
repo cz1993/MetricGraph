@@ -455,3 +455,72 @@ it('requires matching receipts, active membership and the current lease for publ
     await database.close();
   }
 }, 30000);
+
+it('refetches an older batch if another scope has published a newer version of a shared workspace', async () => {
+  const { database, store, ids } = await scanFixture(1);
+  try {
+    const job = (await store.claim('retry'))!;
+    const snapshot = (scanId: string, name: string) => ({
+      scanId,
+      coverage: 'COMPLETE' as const,
+      errors: [],
+      workspaces: [{ id: ids[0]!, name: 'Shared', datasets: [{ id: 'shared', name }] }],
+    });
+    const batch = await store.createBatch(job.id, ids, 'retry');
+    await store.updateBatch(batch.id, { providerScanId: 'older', status: 'RUNNING' }, 'retry');
+    await store.stageBatch(job, batch, snapshot('older', 'Original'), []);
+    expect(await store.listBatches(job.id)).toHaveLength(1);
+
+    await database.exec(`INSERT INTO workspace_scopes VALUES ('overlap','tenant','Overlapping',1,'ACTIVE','STRICT','tester',now(),now());
+      INSERT INTO workspace_scope_entries VALUES ('overlap-id','overlap','${ids[0]}','Shared','Shared','Shared','ACTIVE','tester',now(),now());
+      INSERT INTO scan_jobs(id,scope_id,type,status,stage,started_by,created_at,updated_at)
+      VALUES ('concurrent','overlap','INITIAL','RUNNING','INVENTORYING_ITEMS','tester',now(),now())`);
+    await store.persistScanResult(
+      { ...job, id: 'concurrent', scopeId: 'overlap' },
+      snapshot('newer', 'Revised'),
+    );
+    const registry = async () =>
+      (await database.query('SELECT name, metadata_checksum FROM semantic_models')).rows;
+    const revised = await registry();
+    expect(revised).toMatchObject([{ name: 'Revised', metadata_checksum: expect.any(String) }]);
+    await expect(
+      store.publishBatches({ ...job, status: 'COMPLETED' }, 'retry', [batch.id]),
+    ).rejects.toThrow('superseded');
+    expect(await registry()).toEqual(revised);
+    expect(await store.listBatches(job.id)).toEqual([]);
+
+    // A receipt started 100 microseconds into the same publication millisecond
+    // cannot be ordered safely against the registry's JS Date precision.
+    await database.query(
+      `UPDATE scan_batches SET created_at=(
+      SELECT updated_at + interval '100 microseconds' FROM fabric_workspaces WHERE workspace_id=$1
+    ) WHERE id=$2`,
+      [ids[0], batch.id],
+    );
+    expect(await store.listBatches(job.id)).toEqual([]);
+    await expect(
+      store.publishBatches({ ...job, status: 'COMPLETED' }, 'retry', [batch.id]),
+    ).rejects.toThrow('superseded');
+
+    await database.exec(
+      "UPDATE scan_jobs SET status='RETRY_SCHEDULED',next_attempt_at=NULL WHERE id='new'",
+    );
+    const startScan = vi.fn().mockResolvedValue({ scanId: 'fresh' });
+    const providers = {
+      mode: 'synthetic',
+      metadataScanner: {
+        startScan,
+        getScanStatus: async () => ({ status: 'Succeeded' }),
+        getScanResult: async () => snapshot('fresh', 'Revised'),
+      },
+    } as unknown as FabricProviderSet;
+    await new ScanWorker(store, providers, 'retry').runOnce();
+    expect(startScan).toHaveBeenCalledTimes(1);
+    expect(await registry()).toEqual(revised);
+    expect((await database.query("SELECT status FROM scan_jobs WHERE id='new'")).rows).toEqual([
+      { status: 'COMPLETED' },
+    ]);
+  } finally {
+    await database.close();
+  }
+}, 30000);
