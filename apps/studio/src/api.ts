@@ -285,7 +285,9 @@ export type ResolutionView = ResolvedWorkspace;
 
 export const queries = {
   session: () =>
-    api<{ actor: { id: string; roles: string[]; authenticationMode: string } }>('/api/v1/session'),
+    api<{ actor: { id: string; roles: string[]; tenantId?: string; mode?: string } }>(
+      '/api/v1/session',
+    ),
   overview: () => api<OverviewData>('/api/v1/overview'),
   kpis: () => api<{ items: KPIConcept[] }>('/api/v1/kpis'),
   kpi: (id: string, options: Record<string, string> = {}) =>

@@ -1,16 +1,28 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
+import type { MeasureView, Paginated } from '../../apps/studio/src/api.js';
 
 test('catalog and KPI record keep business meaning primary', async ({ page }) => {
   await page.goto('/catalog');
-  await expect(page.getByRole('navigation', { name: 'KPI Management views' })).toBeVisible();
+  await expect(
+    page
+      .getByRole('navigation', { name: 'Workspace' })
+      .getByRole('link', { name: 'KPI Catalog', exact: true }),
+  ).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('heading', { name: 'KPI Catalog' })).toBeVisible();
   await expect(page.getByRole('link', { name: /Net Revenue/ })).toContainText(/approved/i);
   await page.getByRole('link', { name: /Net Revenue/ }).click();
   await expect(page.getByRole('heading', { name: 'Net Revenue', level: 1 })).toBeVisible();
   await expect(page.getByText('Approved business definition')).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByText('Synthetic data · Local demo', { exact: true })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   await page.getByRole('tab', { name: 'Technical' }).click();
   await expect(page.getByText(/temporal contract and audit model/)).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  const implementations = page.getByRole('tab', { name: 'Implementations' });
+  await expect(implementations).toBeFocused();
+  await expect(implementations).toHaveAttribute('aria-selected', 'true');
 });
 
 test('workspace names resolve to stable IDs and complete an asynchronous scan', async ({
@@ -37,9 +49,20 @@ test('review decisions and sandbox promotion remain explicit human actions', asy
     'aria-selected',
     'true',
   );
-  await expect(page.getByRole('heading', { name: 'KPI stage kanban' })).toBeVisible();
-  await expect(page.getByText('Next: steward validation and business-owner review')).toBeVisible();
-  await expect(page.getByLabel('KPI candidates case preview')).toBeVisible();
+  await expect(page.getByRole('tablist', { name: 'Review stages' }).getByRole('tab')).toHaveCount(
+    5,
+  );
+  await expect(
+    page.getByText('Next step · steward validation and business-owner review'),
+  ).toBeVisible();
+  await page.getByText('Preview cases', { exact: true }).click();
+  await expect(
+    page
+      .getByLabel('KPI candidates case preview')
+      .getByText(/Net Revenue/)
+      .first(),
+  ).toBeVisible();
+  await page.getByText('Preview cases', { exact: true }).click();
   const proposedDefinition = page.getByText(/Proposed KPI candidate definition/);
   const promotedCandidate = page.locator('.workbench .status-badge', {
     hasText: 'PROMOTED_TO_DRAFT',
@@ -60,7 +83,9 @@ test('review decisions and sandbox promotion remain explicit human actions', asy
     ).toBeVisible();
   }
   await expect(
-    page.getByText('ENDORSEMENT_REVIEW_STARTED').or(page.getByText('PROMOTED_TO_DRAFT')).first(),
+    page
+      .locator('.workbench-head .status-badge')
+      .filter({ hasText: /ENDORSEMENT_REVIEW_STARTED|PROMOTED_TO_DRAFT/ }),
   ).toBeVisible();
   const createDraft = page.getByRole('button', { name: 'Create governed draft' });
   const draftCreated = page.locator('.workbench .status-badge', { hasText: 'PROMOTED_TO_DRAFT' });
@@ -115,7 +140,11 @@ test('Draft & Simulate accepts direct DAX and routes provider setup to Connectio
 }) => {
   await page.goto('/agent');
   await expect(page.getByRole('heading', { name: 'Draft & Simulate', level: 1 })).toBeVisible();
-  await expect(page.getByRole('navigation', { name: 'KPI Management views' })).toBeVisible();
+  await expect(
+    page
+      .getByRole('navigation', { name: 'Workspace' })
+      .getByRole('link', { name: 'Draft & Simulate', exact: true }),
+  ).toHaveAttribute('aria-current', 'page');
   await expect(
     page.getByText(/Paste DAX remains available while AI connectivity is disabled or incomplete/),
   ).toBeVisible();
@@ -146,8 +175,13 @@ test('Draft & Simulate accepts direct DAX and routes provider setup to Connectio
   expect(
     accessibility.violations.filter(({ impact }) => impact === 'critical' || impact === 'serious'),
   ).toEqual([]);
-  await page.screenshot({ path: 'output/playwright/ai-agent-dax-preview.png', fullPage: true });
+  await page.screenshot({
+    path: test.info().outputPath('ai-agent-dax-preview.png'),
+    fullPage: true,
+  });
 
+  await page.getByLabel('Effective date', { exact: true }).fill('2026-09-15');
+  await expect(page.getByText('Validation passed')).toHaveCount(0);
   await page.goto('/connections');
   await expect(page.getByRole('heading', { name: 'AI model', level: 2 })).toBeVisible();
   await expect(page.getByText('Microsoft Foundry + Entra ID')).toBeVisible();
@@ -162,7 +196,11 @@ test('measure evidence, matrix coverage, typed triage, and global search are ope
 }) => {
   await page.goto('/measures');
   await expect(page.getByRole('heading', { name: 'Measures', level: 1 })).toBeVisible();
-  await expect(page.getByRole('navigation', { name: 'Graph Explorer views' })).toBeVisible();
+  await expect(
+    page
+      .getByRole('navigation', { name: 'Workspace' })
+      .getByRole('link', { name: 'Measures', exact: true }),
+  ).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('cell', { name: /CANONICAL KPI CANDIDATE/ }).first()).toBeVisible();
   await page.getByPlaceholder('Search measure, table, or semantic model').fill('Net Revenue');
   await page.getByPlaceholder('Search measure, table, or semantic model').press('Enter');
@@ -171,7 +209,7 @@ test('measure evidence, matrix coverage, typed triage, and global search are ope
   expect(
     accessibility.violations.filter(({ impact }) => impact === 'critical' || impact === 'serious'),
   ).toEqual([]);
-  await page.screenshot({ path: 'output/playwright/measures-inventory.png', fullPage: true });
+  await page.screenshot({ path: test.info().outputPath('measures-inventory.png'), fullPage: true });
   await page.getByRole('button', { name: 'Usage matrix' }).click();
   await expect(page.getByRole('heading', { name: 'Measure × dimension matrix' })).toBeVisible();
   await expect(
@@ -188,8 +226,8 @@ test('measure evidence, matrix coverage, typed triage, and global search are ope
   await page.getByRole('tab', { name: 'duplicate' }).click();
   await expect(page.getByText(/duplicate cases/)).toBeVisible();
 
-  await page.getByLabel('Search MetricGraph').fill('Executive Scorecard');
-  await page.getByLabel('Search MetricGraph').press('Enter');
+  await page.getByLabel('Search Meridian').fill('Executive Scorecard');
+  await page.getByLabel('Search Meridian').press('Enter');
   await expect(
     page.getByRole('heading', { name: /Results for “Executive Scorecard”/ }),
   ).toBeVisible();
@@ -202,7 +240,7 @@ test('graph provides a focused, interactive 3D force-directed explorer', async (
     'aria-selected',
     'true',
   );
-  await expect(page.getByRole('img', { name: /Interactive 3D MetricGraph/ })).toBeVisible();
+  await expect(page.getByRole('img', { name: /Interactive 3D Meridian/ })).toBeVisible();
   await expect(page.getByRole('button', { name: '2D' })).toHaveCount(0);
   const nodeFinder = page.getByLabel('Find node');
   const workspaceOption = nodeFinder.locator('option').filter({ hasText: 'Workspace' }).first();
@@ -224,7 +262,7 @@ test('graph provides a focused, interactive 3D force-directed explorer', async (
     await page.mouse.move(box.x + box.width * 0.38, box.y + box.height * 0.33, { steps: 8 });
     await page.mouse.up();
   }
-  await page.screenshot({ path: 'output/playwright/graph-3d-force.png', fullPage: true });
+  await page.screenshot({ path: test.info().outputPath('graph-3d-force.png'), fullPage: true });
   await page.getByRole('button', { name: 'Reset view' }).click();
 });
 
@@ -251,11 +289,16 @@ test('primary shell is accessible, keyboard reachable, reduced-motion aware, and
   await expect(page.getByRole('link', { name: 'Skip to main content' })).toBeFocused();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
+  await page.getByRole('button', { name: 'Open menu' }).click();
   await expect(page.getByRole('navigation', { name: 'Workspace' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Overview' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'KPI Management' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Work Queue', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'KPI Catalog' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Graph Explorer' })).toBeVisible();
-  await page.screenshot({ path: 'output/playwright/overview-mobile.png', fullPage: true });
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Open menu' })).toBeFocused();
+  await expect(page.getByRole('heading', { name: 'Needs attention' })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('overview-mobile.png'), fullPage: true });
 });
 
 test('Report Designer explains regional support and blocks unrelated exports', async ({ page }) => {
@@ -289,4 +332,107 @@ test('Report Designer explains regional support and blocks unrelated exports', a
   await generate.click();
   await expect(evidence).toContainText('dimension-model-finance-region');
   await expect(evidence).not.toContainText('shipment-region');
+  const date = page.getByLabel('Effective date', { exact: true });
+  await expect(date).toHaveCount(1);
+  await expect(download).toBeEnabled();
+  await date.fill('2026-10-01');
+  await expect(download).toHaveCount(0);
+  await expect(evidence).toHaveCount(0);
+  await generate.click();
+  await expect(evidence).toContainText('2026-10-01');
+});
+
+test('Overview links to conflict evidence and queue routes retain stage, page and case', async ({
+  page,
+}) => {
+  await page.goto('/overview');
+  await page.getByRole('link', { name: /Conflicting implementations/ }).click();
+  const conflicts = page.getByRole('tab', { name: 'conflicting' });
+  await expect(conflicts).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByText(/conflicting cases/)).toBeVisible();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByText(/Page 2 of/)).toBeVisible();
+  await page.locator('.review-case').nth(1).click();
+  await page.reload();
+  await expect(page.locator('.review-case').nth(1)).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText(/Page 2 of/)).toBeVisible();
+  await conflicts.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('tab', { name: 'duplicate' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(page.getByText(/Page 1 of/)).toBeVisible();
+  await page.goBack();
+  await expect(conflicts).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByText(/Page 2 of/)).toBeVisible();
+  await page.goto('/reviews?triage=invalid&page=-1');
+  await expect(page.getByRole('tab', { name: 'candidate' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(page.getByText(/Page 1 of/)).toBeVisible();
+});
+
+test('search, help, themes and owner filtering work from the keyboard', async ({ page }) => {
+  await page.goto('/catalog');
+  const input = page.getByLabel('Filter KPI catalog');
+  const search = page.getByLabel('Search Meridian');
+  await input.fill('owner-kpi-2');
+  await expect(page.locator('.kpi-card').first()).toContainText('Win Rate');
+  await expect(page.locator('.kpi-card').first()).not.toContainText(
+    'Customers retained from the eligible starting cohort.',
+  );
+  await expect(search).toHaveValue('');
+  for (const chord of ['Control+k', 'Meta+k']) {
+    await input.focus();
+    await page.keyboard.press(chord);
+    await expect(search).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(input).toBeFocused();
+  }
+  await page.getByRole('button', { name: 'Workspace help' }).click();
+  await expect(page.getByRole('dialog')).toContainText('Confirm the model');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Use dark theme' }).click();
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Use light theme' })).toBeVisible();
+  await page.getByRole('button', { name: 'Clear filter' }).click();
+  await expect(input).toHaveValue('');
+});
+
+test('a failed overview read can be retried without leaving the page', async ({ page }) => {
+  await page.route('**/api/v1/overview', (route) =>
+    route.fulfill({ status: 503, json: { message: 'Temporary interruption' } }),
+  );
+  await page.goto('/overview');
+  await expect(page.getByRole('alert')).toContainText('Temporary interruption');
+  await page.unroute('**/api/v1/overview');
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('heading', { name: 'Needs attention' })).toBeVisible();
+});
+
+test('measure evidence distinguishes missing counts from measured zero', async ({ page }) => {
+  await page.route('**/api/v1/measures?*', async (route) => {
+    const response = await route.fetch();
+    const data = (await response.json()) as Paginated<MeasureView>;
+    const [first, second] = data.items;
+    if (!first || !second) throw new Error('Expected two synthetic measure records');
+    delete first.usageCount;
+    delete first.reportCount;
+    delete first.inboundDependencyCount;
+    second.usageCount = 0;
+    second.reportCount = 1;
+    await route.fulfill({ response, json: data });
+  });
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.goto('/measures');
+  const rows = page.getByRole('row');
+  await expect(rows.nth(1)).toContainText('Visual count unknown');
+  await expect(rows.nth(1)).toContainText('Report count unknown');
+  await expect(rows.nth(1).getByRole('cell').nth(3)).toHaveText('Unknown');
+  await expect(rows.nth(2)).toContainText('0 visuals');
+  await expect(rows.nth(2)).toContainText('1 report');
+  await expect(rows.nth(2)).not.toContainText('1 reports');
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });

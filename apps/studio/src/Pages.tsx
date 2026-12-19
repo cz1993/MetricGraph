@@ -1,4 +1,8 @@
 import {
+  BookOpenRegular,
+  TableRegular,
+  DocumentRegular,
+  AppsListDetailRegular,
   ArrowExportRegular,
   ArrowRightRegular,
   ArrowSyncRegular,
@@ -17,10 +21,10 @@ import {
   SparkleRegular,
   WarningRegular,
 } from '@fluentui/react-icons';
-import { Button, ProgressBar, Tab, TabList, Textarea } from '@fluentui/react-components';
+import { Button, ProgressBar, Textarea } from '@fluentui/react-components';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
-import { lazy, Suspense, useState } from 'react';
-import { Link, NavLink, useParams, useSearchParams } from './router.js';
+import { lazy, Suspense, useState, useRef, useEffect } from 'react';
+import { Link, useParams, useSearchParams } from './router.js';
 import type {
   DaxPreviewRequest,
   KPIConcept,
@@ -38,6 +42,7 @@ import {
   ExplanationPath,
   LoadingState,
   MetricCard,
+  moveTab,
   PageHeader,
   SectionTitle,
   StatusBadge,
@@ -53,11 +58,11 @@ function QueryBoundary<T>({
   query,
   children,
 }: {
-  query: { data: T; error: Error | null; isLoading: boolean };
+  query: { data: T; error: Error | null; isLoading: boolean; refetch: () => Promise<unknown> };
   children: (data: NonNullable<T>) => React.ReactNode;
 }) {
   if (query.isLoading) return <LoadingState />;
-  if (query.error) return <ErrorState error={query.error} />;
+  if (query.error) return <ErrorState error={query.error} retry={() => void query.refetch()} />;
   if (!query.data)
     return (
       <EmptyState
@@ -66,41 +71,6 @@ function QueryBoundary<T>({
       />
     );
   return children(query.data);
-}
-
-const kpiManagementViews = [
-  { to: '/reviews', label: 'Work Queue' },
-  { to: '/catalog', label: 'KPI Catalog' },
-  { to: '/agent', label: 'Draft & Simulate' },
-  { to: '/report-designer', label: 'Report Designer' },
-  { to: '/sandbox', label: 'Sandbox' },
-];
-
-function KpiManagementNav() {
-  return (
-    <nav className="workspace-subnav" aria-label="KPI Management views">
-      <span>KPI Management</span>
-      {kpiManagementViews.map(({ to, label }) => (
-        <NavLink key={to} to={to} className={({ isActive }) => (isActive ? 'active' : '')}>
-          {label}
-        </NavLink>
-      ))}
-    </nav>
-  );
-}
-
-function GraphExplorerNav() {
-  return (
-    <nav className="workspace-subnav" aria-label="Graph Explorer views">
-      <span>Graph Explorer</span>
-      <NavLink to="/graph" className={({ isActive }) => (isActive ? 'active' : '')}>
-        3D Graph
-      </NavLink>
-      <NavLink to="/measures" className={({ isActive }) => (isActive ? 'active' : '')}>
-        Measures (2D)
-      </NavLink>
-    </nav>
-  );
 }
 
 function propertyText(value: unknown): string {
@@ -114,6 +84,7 @@ function formatDate(value: string) {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
+    timeZone: /^\d{4}-\d{2}-\d{2}$/.test(value) ? 'UTC' : undefined,
   }).format(new Date(value));
 }
 
@@ -127,7 +98,7 @@ function OverviewGovernanceSection() {
     >
       <div className="overview-section-heading">
         <div>
-          <span className="eyebrow">Measurable governance</span>
+          <span className="eyebrow">Workspace</span>
           <h2 id="governance-heading">Governance health</h2>
           <p>Control coverage, maturity, and the highest-value actions for this KPI scope.</p>
         </div>
@@ -229,159 +200,221 @@ function Pagination({
   );
 }
 
+function CoverageDial({ fraction }: { fraction: number }) {
+  const percentage = Math.round(fraction * 100);
+  return (
+    <figure className="coverage-dial">
+      <svg viewBox="0 0 240 130" aria-hidden>
+        {Array.from({ length: 81 }, (_, i) => (
+          <path
+            key={i}
+            d={'M 120 6 V ' + (i % 8 === 0 ? 37 : 29)}
+            transform={'rotate(' + ((i * 180) / 80 - 90) + ' 120 120)'}
+            stroke={i < Math.round(81 * fraction) ? '#c1facf' : '#497165'}
+            strokeWidth="2.3"
+          />
+        ))}
+        <path
+          d="M 42 120 A 78 78 0 0 1 198 120"
+          pathLength="100"
+          fill="none"
+          stroke="#ff986b"
+          strokeWidth="2"
+          strokeDasharray={fraction * 100 + ' 100'}
+        />
+        <circle
+          cx="42"
+          cy="120"
+          r="4"
+          transform={'rotate(' + fraction * 180 + ' 120 120)'}
+          fill="#ff986b"
+        />
+      </svg>
+      <figcaption>
+        <strong>
+          {percentage}
+          <span>%</span>
+        </strong>
+        Visual usage
+      </figcaption>
+    </figure>
+  );
+}
+
 export function OverviewPage() {
   const overview = useQuery({ queryKey: ['overview'], queryFn: queries.overview });
   return (
-    <div className="page">
-      <PageHeader
-        eyebrow="Enterprise KPI scope"
-        title="Good morning. Here’s what needs attention."
-        description="A governed view of definitions, implementations, evidence, and change across your KPI estate."
-        actions={
-          <Link className="button-link primary" to="/reviews">
-            <SparkleRegular />
-            Review priority work
-          </Link>
-        }
-      />
+    <div className="page overview">
+      <div className="page-header">
+        <div>
+          <h1>Overview</h1>
+          <p>Track KPI definitions, review decisions and evidence across workspaces.</p>
+        </div>
+        <Link className="button-link primary" to="/reviews">
+          Open work queue <ArrowRightRegular />
+        </Link>
+      </div>
       <QueryBoundary query={overview}>
-        {(data) => (
+        {({ estate, coverage, attention, recentActivity }) => (
           <>
-            <section className="metric-grid" aria-label="Estate summary">
-              <MetricCard
-                label="Governed KPIs"
-                value={data.estate.kpis}
-                meta="Governed business definitions"
-              />
-              <MetricCard
-                label="Observed measures"
-                value={data.estate.measures}
-                meta={`Across ${data.estate.semanticModels} semantic models · ${data.estate.dimensions ?? 0} dimensions`}
-                tone="blue"
-              />
-              <MetricCard
-                label="Reports in scope"
-                value={data.estate.reports}
-                meta={`${Math.round(data.coverage.visualUsage * 100)}% visual evidence · ${data.estate.orphanedReports ?? 0} unlinked`}
-                tone="amber"
-              />
-              <MetricCard
-                label="Review work"
-                value={data.attention.pendingReviews}
-                meta={`${data.attention.conflicts} conflicts · ${data.attention.placeholders ?? 0} placeholders`}
-                tone="violet"
-              />
+            <section className="estate-strip panel" aria-label="Estate summary">
+              {(
+                [
+                  [
+                    BookOpenRegular,
+                    'Governed KPIs',
+                    estate.kpis,
+                    'Business definitions',
+                    '/catalog',
+                  ],
+                  [
+                    TableRegular,
+                    'Observed measures',
+                    estate.measures,
+                    estate.semanticModels.toLocaleString() +
+                      ' semantic models · ' +
+                      (estate.dimensions ?? 0).toLocaleString() +
+                      ' dimensions',
+                    '/measures',
+                  ],
+                  [
+                    DocumentRegular,
+                    'Reports in scope',
+                    estate.reports,
+                    (estate.orphanedReports ?? 0).toLocaleString() + ' unlinked reports',
+                    '/graph',
+                  ],
+                  [
+                    AppsListDetailRegular,
+                    'Pending reviews',
+                    attention.pendingReviews,
+                    (attention.placeholders ?? 0).toLocaleString() + ' placeholders',
+                    '/reviews',
+                  ],
+                ] as const
+              ).map(([Icon, label, value, detail, to]) => (
+                <Link key={label} to={to}>
+                  <span>
+                    <Icon aria-hidden />
+                    {label}
+                  </span>
+                  <strong>{value.toLocaleString()}</strong>
+                  <small>{detail}</small>
+                </Link>
+              ))}
             </section>
             <div className="overview-layout">
               <section className="panel attention-panel">
-                <SectionTitle
-                  title="Priority attention"
-                  action={
-                    <Link className="text-link" to="/reviews">
-                      Open review queue <ArrowRightRegular />
-                    </Link>
-                  }
-                />
+                <SectionTitle title="Needs attention" />
                 <div className="attention-list">
-                  <Link to="/reviews" className="attention-row critical">
-                    <span className="attention-icon">
-                      <WarningRegular />
-                    </span>
-                    <span>
-                      <strong>{data.attention.conflicts} conflicting implementations</strong>
-                      <small>Same KPI identity, materially different logic</small>
-                    </span>
-                    <StatusBadge tone="danger">High impact</StatusBadge>
-                    <ChevronRightRegular />
-                  </Link>
-                  <Link to="/sandbox" className="attention-row warning">
-                    <span className="attention-icon">
-                      <ClockRegular />
-                    </span>
-                    <span>
-                      <strong>{data.attention.expiringSandbox} sandbox metric expiring</strong>
-                      <small>Decision required before its review date</small>
-                    </span>
-                    <StatusBadge tone="warning">Due soon</StatusBadge>
-                    <ChevronRightRegular />
-                  </Link>
-                  <Link to="/connections" className="attention-row info">
-                    <span className="attention-icon">
-                      <DatabaseSearchRegular />
-                    </span>
-                    <span>
-                      <strong>{data.attention.coverageGaps} evidence coverage gaps</strong>
-                      <small>Definitions unavailable for restricted reports</small>
-                    </span>
-                    <StatusBadge tone="info">Partial</StatusBadge>
-                    <ChevronRightRegular />
-                  </Link>
+                  {(
+                    [
+                      [
+                        WarningRegular,
+                        'Conflicting implementations',
+                        'Compare formulas for the same KPI',
+                        attention.conflicts,
+                        '/reviews?triage=CONFLICTING',
+                        'critical',
+                      ],
+                      [
+                        DatabaseSearchRegular,
+                        'Evidence gaps',
+                        'Check missing report definitions',
+                        attention.coverageGaps,
+                        '/connections',
+                        'info',
+                      ],
+                      [
+                        ClockRegular,
+                        'Expiring sandbox metrics',
+                        'Decide what to keep before the review date',
+                        attention.expiringSandbox,
+                        '/sandbox',
+                        'warning',
+                      ],
+                    ] as const
+                  ).map(([Icon, label, detail, count, to, tone]) => (
+                    <Link to={to} key={label} className={'attention-row ' + tone}>
+                      <span className="attention-icon">
+                        <Icon aria-hidden />
+                      </span>
+                      <span>
+                        <strong>{label}</strong>
+                        <small>{detail}</small>
+                      </span>
+                      <b>{count.toLocaleString()}</b>
+                      <ChevronRightRegular aria-hidden />
+                    </Link>
+                  ))}
                 </div>
               </section>
-              <section className="panel coverage-panel">
+              <section className="coverage-panel">
                 <SectionTitle
                   title="Evidence coverage"
-                  action={<CoverageBadge state="PARTIAL" />}
+                  action={
+                    <span className="evidence-state">
+                      {[
+                        coverage.visualUsage,
+                        coverage.inventory,
+                        coverage.semanticMetadata,
+                        coverage.dependency,
+                      ].every((n) => n === 1)
+                        ? 'Complete'
+                        : 'Incomplete'}
+                    </span>
+                  }
                 />
-                <div className="coverage-score">
-                  <div>
-                    <strong>{Math.round(data.coverage.visualUsage * 100)}%</strong>
-                    <span>visual usage</span>
-                  </div>
-                  <svg viewBox="0 0 120 120" aria-hidden>
-                    <circle cx="60" cy="60" r="49" />
-                    <circle
-                      className="progress"
-                      cx="60"
-                      cy="60"
-                      r="49"
-                      pathLength="100"
-                      strokeDasharray={`${data.coverage.visualUsage * 100} 100`}
-                    />
-                  </svg>
-                </div>
+                <CoverageDial fraction={coverage.visualUsage} />
                 <div className="coverage-bars">
-                  {[
-                    ['Estate inventory', data.coverage.inventory],
-                    ['Semantic metadata', data.coverage.semanticMetadata],
-                    ['Dependencies', data.coverage.dependency],
-                  ].map(([label, value]) => (
-                    <div key={String(label)}>
+                  {(
+                    [
+                      ['Inventory', coverage.inventory],
+                      ['Model metadata', coverage.semanticMetadata],
+                      ['Dependencies', coverage.dependency],
+                    ] as const
+                  ).map(([label, value]) => (
+                    <div key={label}>
                       <span>{label}</span>
-                      <b>{Math.round(Number(value) * 100)}%</b>
                       <i>
-                        <em style={{ width: `${Number(value) * 100}%` }} />
+                        <em style={{ width: value * 100 + '%' }} />
                       </i>
+                      <b>{Math.round(value * 100)}%</b>
                     </div>
                   ))}
                 </div>
-                <p className="coverage-note">
-                  <InfoRegular /> Missing visual evidence never becomes evidence that a measure is
-                  not a KPI.
-                </p>
-                {data.coverage.limitationSummary?.length ? (
-                  <div className="coverage-risk-list" aria-label="Coverage risk summary">
-                    {data.coverage.limitationSummary.slice(0, 3).map((risk) => (
-                      <article key={risk.reason} className={`coverage-risk ${risk.severity}`}>
-                        <div>
-                          <WarningRegular />
-                          <strong>{risk.count} affected reports</strong>
-                        </div>
-                        <p>{risk.reason}</p>
-                        {risk.affectedSubjects.length ? (
-                          <small>Examples: {risk.affectedSubjects.join(', ')}</small>
-                        ) : null}
-                        <em>{risk.recommendedAction}</em>
-                      </article>
-                    ))}
-                  </div>
-                ) : null}
               </section>
             </div>
+            {coverage.limitationSummary?.length ? (
+              <section className="panel risk-summary" aria-label="Coverage risk summary">
+                <SectionTitle
+                  title="Coverage limitations"
+                  action={
+                    <Link className="text-link" to="/connections">
+                      Check connections <ArrowRightRegular />
+                    </Link>
+                  }
+                />
+                <p>Missing visual evidence can hide usage. It does not rule out a KPI.</p>
+                {coverage.limitationSummary.map((risk) => (
+                  <details key={risk.reason}>
+                    <summary>
+                      <span>{risk.reason}</span>
+                      <b>{risk.count.toLocaleString()} affected reports</b>
+                    </summary>
+                    <p>{risk.recommendedAction}</p>
+                    {risk.affectedSubjects.length ? (
+                      <small>Examples include {risk.affectedSubjects.join(', ')}.</small>
+                    ) : null}
+                  </details>
+                ))}
+              </section>
+            ) : null}
+            <OverviewGovernanceSection />
             <section className="panel activity-panel">
               <SectionTitle title="Recent governed activity" />
               <div className="activity-grid">
-                {data.recentActivity.slice(0, 4).map((event) => (
+                {recentActivity.slice(0, 4).map((event) => (
                   <article key={event.id}>
                     <span className="activity-mark">
                       <CheckmarkCircleRegular />
@@ -395,22 +428,16 @@ export function OverviewPage() {
                   </article>
                 ))}
               </div>
+              {!recentActivity.length ? <p>No recent governance decisions in this view.</p> : null}
             </section>
           </>
         )}
       </QueryBoundary>
-      <OverviewGovernanceSection />
     </div>
   );
 }
 
 function KpiCard({ concept }: { concept: KPIConcept }) {
-  const definition =
-    concept.name === 'Net Revenue'
-      ? 'Recognized sales after returns, discounts, and approved allowances.'
-      : concept.name === 'Gross Margin %'
-        ? 'Gross profit as a share of recognized net revenue.'
-        : 'Customers retained from the eligible starting cohort.';
   return (
     <Link to={`/catalog/${concept.id}`} className="kpi-card">
       <div className="kpi-card-top">
@@ -418,21 +445,19 @@ function KpiCard({ concept }: { concept: KPIConcept }) {
           {concept.domain.slice(0, 1)}
         </span>
         <div>
-          <StatusBadge tone="success">{concept.lifecycle}</StatusBadge>
+          <StatusBadge tone={concept.lifecycle === 'APPROVED' ? 'success' : 'neutral'}>
+            {concept.lifecycle}
+          </StatusBadge>
           <StatusBadge>{concept.criticality}</StatusBadge>
         </div>
       </div>
       <h3>{concept.name}</h3>
-      <p>{definition}</p>
+      <p>{concept.businessQuestion}</p>
       <div className="kpi-meta">
         <span>
           <ShieldCheckmarkRegular /> {concept.domain}
         </span>
         <span>Owner · {concept.ownerId.replace('owner-', '').replaceAll('-', ' ')}</span>
-      </div>
-      <div className="kpi-health">
-        <span>Governance state</span>
-        <strong>{concept.lifecycle.replaceAll('_', ' ')}</strong>
       </div>
       <div className="kpi-card-footer">
         <span>{concept.aliases.length} aliases</span>
@@ -449,17 +474,16 @@ export function CatalogPage() {
   const [params, setParams] = useSearchParams();
   const query = params.get('q') ?? '';
   const filtered = kpis.data?.items.filter((item) =>
-    `${item.name} ${item.aliases.join(' ')} ${item.domain}`
+    `${item.name} ${item.aliases.join(' ')} ${item.domain} ${item.ownerId} ${item.ownerId.replaceAll('-', ' ')}`
       .toLowerCase()
       .includes(query.toLowerCase()),
   );
   return (
     <div className="page">
-      <KpiManagementNav />
       <PageHeader
-        eyebrow="KPI Management · trusted definitions"
+        eyebrow="Workspace"
         title="KPI Catalog"
-        description="Find the approved definition, owner, active context, and conforming implementations to use."
+        description="Find a business definition and check its owner, approval status and implementations."
       />
       <div className="catalog-toolbar">
         <label className="inline-search">
@@ -467,9 +491,20 @@ export function CatalogPage() {
           <input
             value={query}
             onChange={(event) => setParams(event.target.value ? { q: event.target.value } : {})}
+            aria-label="Filter KPI catalog"
             placeholder="Search by KPI, alias, owner, or domain"
           />
         </label>
+        {filtered && (
+          <span className="filter-tally" role="status">
+            {filtered.length.toLocaleString()} results
+          </span>
+        )}
+        {query && (
+          <button type="button" className="button-link" onClick={() => setParams({})}>
+            Clear filter
+          </button>
+        )}
       </div>
       <QueryBoundary query={kpis}>
         {() =>
@@ -511,6 +546,12 @@ function MeasureClassification({ item }: { item: MeasureView }) {
   );
 }
 
+function usageLabel(count: number | undefined, unit: 'visual' | 'report') {
+  if (typeof count !== 'number')
+    return unit === 'visual' ? 'Visual count unknown' : 'Report count unknown';
+  return count.toLocaleString() + ' ' + unit + (count === 1 ? '' : 's');
+}
+
 export function MeasuresPage() {
   const [params] = useSearchParams();
   const initialQuery = params.get('q') ?? '';
@@ -531,11 +572,10 @@ export function MeasuresPage() {
   });
   return (
     <div className="page">
-      <GraphExplorerNav />
       <PageHeader
-        eyebrow="Graph Explorer · 2D evidence"
+        eyebrow="Explore"
         title="Measures"
-        description="Inspect every observed measure, its explainable classification, usage evidence, dependencies, and coverage. A KPI candidate is not a governed KPI."
+        description="Inspect formulas, classifications and report usage. Candidates need approval before they become governed KPIs."
       />
       <div className="catalog-toolbar measures-toolbar panel">
         <form
@@ -571,7 +611,7 @@ export function MeasuresPage() {
             <option value="UNRESOLVED_MEASURE">Unresolved</option>
           </select>
         </label>
-        <div className="view-switch" aria-label="Measures view">
+        <div className="view-switch" role="group" aria-label="Measures view">
           <button
             className={view === 'inventory' ? 'active' : ''}
             aria-pressed={view === 'inventory'}
@@ -621,12 +661,18 @@ export function MeasuresPage() {
                             <MeasureClassification item={item} />
                           </td>
                           <td>
-                            <strong>{item.usageCount ?? 0} visuals</strong>
-                            <span className="cell-sub">{item.reportCount ?? 0} reports</span>
+                            <strong>{usageLabel(item.usageCount, 'visual')}</strong>
+                            <span className="cell-sub">
+                              {usageLabel(item.reportCount, 'report')}
+                            </span>
                           </td>
                           <td>
-                            {(item.inboundDependencyCount ?? 0) +
-                              (item.outboundDependencyCount ?? 0)}
+                            {typeof item.inboundDependencyCount === 'number' &&
+                            typeof item.outboundDependencyCount === 'number'
+                              ? (
+                                  item.inboundDependencyCount + item.outboundDependencyCount
+                                ).toLocaleString()
+                              : 'Unknown'}
                           </td>
                           <td>
                             <CoverageBadge state={item.provenance.coverageState} />
@@ -715,7 +761,7 @@ export function SearchPage() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow="Enterprise metadata search"
+        eyebrow="Search"
         title={`Results for “${query}”`}
         description="Search spans governed KPIs, observed measures, and reports in the active registry."
       />
@@ -812,7 +858,12 @@ function DecisionPanel({ decision }: { decision: KpiDecision | undefined }) {
     );
   if (!decision) return null;
   return (
-    <section className="kpi-decision" aria-label="Implementation evidence" aria-live="polite">
+    <section
+      className="kpi-decision"
+      data-state={decision.state}
+      aria-label="Implementation evidence"
+      aria-live="polite"
+    >
       <strong>
         {decision.state} · {decision.reason.replaceAll('_', ' ')}
       </strong>
@@ -829,6 +880,7 @@ function DecisionPanel({ decision }: { decision: KpiDecision | undefined }) {
           .join(' · ')}
       </p>
       <span>
+        {decision.effectiveDate ? 'Effective ' + decision.effectiveDate + ' · ' : ''}
         Source coverage {decision.coverage.toLowerCase()}{' '}
         {decision.observedAt ? ' · observed ' + decision.observedAt.slice(0, 10) : ''}
       </span>
@@ -864,7 +916,6 @@ export function KpiRecordPage() {
   const [tab, setTab] = useState('summary');
   return (
     <div className="page">
-      <KpiManagementNav />
       <QueryBoundary query={record}>
         {(data) => {
           const version =
@@ -933,20 +984,30 @@ export function KpiRecordPage() {
                 </label>
               ) : null}
               <DecisionPanel decision={data.activeResolution} />
-              <TabList
-                selectedValue={tab}
-                onTabSelect={(_, value) => setTab(String(value.value))}
-                className="record-tabs"
-              >
-                <Tab value="summary">Summary</Tab>
-                <Tab value="business">Business</Tab>
-                <Tab value="technical">Technical</Tab>
-                <Tab value="implementations">Implementations</Tab>
-                <Tab value="variants">Variants & projections</Tab>
-                <Tab value="impact">Impact</Tab>
-                <Tab value="validation">Validation</Tab>
-                <Tab value="history">History</Tab>
-              </TabList>
+              <div className="record-tabs" role="tablist" aria-label="KPI record">
+                {Object.entries({
+                  summary: 'Summary',
+                  business: 'Business',
+                  technical: 'Technical',
+                  implementations: 'Implementations',
+                  variants: 'Variants & projections',
+                  impact: 'Impact',
+                  validation: 'Validation',
+                  history: 'History',
+                }).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === value}
+                    tabIndex={tab === value ? 0 : -1}
+                    onKeyDown={moveTab}
+                    onClick={() => setTab(value)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
               {tab === 'summary' ? (
                 <div className="record-layout">
                   <section className="panel definition-card">
@@ -972,7 +1033,14 @@ export function KpiRecordPage() {
                       </div>
                       <div>
                         <span>Effective</span>
-                        <strong>{version ? formatDate(version.validFrom) : '—'} → current</strong>
+                        <strong>
+                          {version ? formatDate(version.validFrom) : '—'} →{' '}
+                          {version
+                            ? version.validTo
+                              ? formatDate(version.validTo)
+                              : 'open-ended'
+                            : '—'}
+                        </strong>
                       </div>
                     </div>
                     <div className="formula-anatomy">
@@ -1145,42 +1213,36 @@ const triageColumns: Array<{
   title: string;
   description: string;
   nextAction: string;
-  tone: 'success' | 'danger' | 'warning' | 'neutral';
 }> = [
   {
     key: 'GOVERNED',
     title: 'Governed KPI',
     description: 'Approved KPI implementations bound to current contract versions.',
     nextAction: 'audit conformance and endorsement drift',
-    tone: 'success',
   },
   {
     key: 'CANDIDATE',
     title: 'KPI candidates',
     description: 'Presented and canonical KPI candidates awaiting owner validation.',
     nextAction: 'steward validation and business-owner review',
-    tone: 'neutral',
   },
   {
     key: 'CONFLICTING',
     title: 'Conflicting',
     description: 'Same KPI name or business claim with materially different DAX.',
     nextAction: 'select the governed business rule',
-    tone: 'danger',
   },
   {
     key: 'DUPLICATE',
     title: 'Duplicate / replicated',
     description: 'Formula copies and renamed replicas that need alias or ownership decisions.',
     nextAction: 'confirm alias, owner, or deprecation',
-    tone: 'warning',
   },
   {
     key: 'PLACEHOLDER',
     title: 'Placeholder',
     description: 'Zero, BLANK(), string, or scaffold measures kept out of duplicate buckets.',
     nextAction: 'replace scaffold formula before KPI review',
-    tone: 'neutral',
   },
 ];
 
@@ -1214,7 +1276,7 @@ function interpretDax(expression: string | undefined): string {
     return 'This iterates rows to derive a result; reviewers should check row grain, filters, and whether the row logic matches the business definition.';
   if (/^SUM\(/i.test(dax))
     return 'This aggregates a column directly and is likely a base metric or component measure.';
-  return 'MetricGraph captured the expression, but this first-pass interpreter needs steward review for the exact business meaning.';
+  return 'Meridian captured the expression, but this first-pass interpreter needs steward review for the exact business meaning.';
 }
 
 function usageSummary(item: ReviewCaseView) {
@@ -1250,8 +1312,20 @@ function graphLink(
 }
 
 export function ReviewPage() {
-  const [page, setPage] = useState(1);
-  const [triage, setTriage] = useState<ReviewCaseView['triageType']>('CANDIDATE');
+  const [params, setParams] = useSearchParams();
+  const stage =
+    triageColumns.find((c) => c.key === params.get('triage')?.toUpperCase()) ?? triageColumns[1]!;
+  const triage = stage.key;
+  const tabs = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const selected = tabs.current?.querySelector<HTMLElement>('[aria-selected=true]');
+    if (selected && tabs.current)
+      tabs.current.scrollLeft =
+        selected.offsetLeft - (tabs.current.clientWidth - selected.offsetWidth) / 2;
+  }, [triage]);
+  const requested = Number(params.get('page'));
+  const page =
+    Number.isSafeInteger(requested) && requested > 0 && requested <= 100000 ? requested : 1;
   const board = useQueries({
     queries: triageColumns.map((column) => ({
       queryKey: ['reviews', 'board', column.key],
@@ -1262,64 +1336,56 @@ export function ReviewPage() {
     queryKey: ['reviews', page, triage],
     queryFn: () => queries.reviews({ page, pageSize: 25, triage }),
   });
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const stagePreview = board[triageColumns.indexOf(stage)];
+  const selectedId = params.get('case');
   const selected =
     reviews.data?.items.find((item) => item.id === selectedId) ?? reviews.data?.items[0];
   return (
     <div className="page review-page">
-      <KpiManagementNav />
       <PageHeader
-        eyebrow="KPI governance operations"
+        eyebrow="Review"
         title="Work Queue"
-        description="Kanban triage for KPI candidates, conflicting definitions, replicated measures, placeholders, approvals, endorsement, and impact review."
+        description="Choose a stage, inspect the supporting evidence and record your decision."
       />
-      <section className="kanban-summary panel" aria-labelledby="kanban-title">
-        <div>
-          <span className="card-kicker">Operating model</span>
-          <h2 id="kanban-title">KPI stage kanban</h2>
-          <p>
-            Stage load, next governance action, and live examples from each queue. Select a lane to
-            inspect DAX, impact, approval, endorsement, and draft-promotion evidence.
-          </p>
-        </div>
-      </section>
-      <div className="triage-board" role="tablist" aria-label="KPI management stages">
+      <div ref={tabs} className="triage-board" role="tablist" aria-label="Review stages">
         {triageColumns.map((column, index) => (
           <button
             key={column.key}
             role="tab"
             aria-selected={triage === column.key}
-            aria-label={
-              column.key === 'DUPLICATE'
-                ? 'duplicate'
-                : column.key === 'CANDIDATE'
-                  ? 'candidate'
-                  : column.key === 'GOVERNED'
-                    ? 'governed'
-                    : column.key.toLocaleLowerCase()
-            }
-            className={`${triage === column.key ? 'active' : ''} ${column.tone}`}
-            onClick={() => {
-              setSelectedId(null);
-              setPage(1);
-              setTriage(column.key);
-            }}
+            tabIndex={triage === column.key ? 0 : -1}
+            className={triage === column.key ? 'active' : ''}
+            onKeyDown={moveTab}
+            onClick={() => setParams({ triage: column.key })}
           >
             <span>{column.title}</span>
-            <strong>{board[index]?.data?.total?.toLocaleString() ?? '…'}</strong>
-            <small>{column.description}</small>
-            <em>Next: {column.nextAction}</em>
-            <div className="stage-preview-list" aria-label={`${column.title} case preview`}>
-              {(board[index]?.data?.items ?? []).map((item) => (
-                <i key={item.id}>
-                  {item.left?.name ?? item.leftMeasureId}
-                  <b>{item.decision}</b>
-                </i>
-              ))}
-              {board[index]?.data?.items.length === 0 ? <i>No current cases</i> : null}
-            </div>
+            <strong>
+              {board[index]?.isError ? '—' : (board[index]?.data?.total?.toLocaleString() ?? '…')}
+            </strong>
           </button>
         ))}
+      </div>
+      <div className="stage-context">
+        <div>
+          <strong>{stage.description}</strong>
+          <p>Next step · {stage.nextAction}</p>
+        </div>
+        <details>
+          <summary>Preview cases</summary>
+          <div
+            className="stage-preview-list"
+            role="group"
+            aria-label={stage.title + ' case preview'}
+          >
+            {stagePreview?.data?.items.map((item) => (
+              <span key={item.id}>
+                {item.left?.name ?? item.leftMeasureId} · {item.decision}
+              </span>
+            ))}
+            {stagePreview?.isError ? 'Preview unavailable' : null}
+            {stagePreview?.data?.items.length === 0 ? 'No current cases' : null}
+          </div>
+        </details>
       </div>
       <QueryBoundary query={reviews}>
         {(data) =>
@@ -1335,7 +1401,14 @@ export function ReviewPage() {
                   <button
                     key={item.id}
                     className={`review-case ${selected?.id === item.id ? 'active' : ''}`}
-                    onClick={() => setSelectedId(item.id)}
+                    aria-pressed={selected?.id === item.id}
+                    onClick={() => {
+                      setParams({ triage, page: String(page), case: item.id });
+                      if (window.matchMedia('(max-width:980px)').matches)
+                        requestAnimationFrame(() =>
+                          document.getElementById('case-evidence')?.focus(),
+                        );
+                    }}
                   >
                     <span
                       className={`case-mark ${
@@ -1367,16 +1440,22 @@ export function ReviewPage() {
                   totalPages={data.totalPages}
                   total={data.total}
                   onPage={(next) => {
-                    setSelectedId(null);
-                    setPage(next);
+                    setParams({ triage, page: String(next) });
                   }}
                 />
               </section>
-              {selected ? <ReviewWorkbench item={selected} /> : null}
+              {selected ? <ReviewWorkbench key={selected.id} item={selected} /> : null}
+            </div>
+          ) : page > 1 ? (
+            <div className="empty-state">
+              <h3>This queue page is no longer available</h3>
+              <Link className="text-link" to={'/reviews?triage=' + triage}>
+                Return to the first page
+              </Link>
             </div>
           ) : (
             <EmptyState
-              title="This KPI management stage is clear"
+              title="This stage is clear"
               body="New discovery and governance exceptions will appear here."
             />
           )
@@ -1461,7 +1540,7 @@ function ReviewWorkbench({ item }: { item: ReviewCaseView }) {
   const impactWorkspaces = reviewPacket?.impactWorkspaces ?? [];
   const notificationDraft =
     reviewPacket?.notificationDraft ??
-    `Review proposed MetricGraph change for ${item.left?.name ?? 'this measure'}. No downstream visual usage was observed in the current scan coverage; please validate manually before any semantic model update or Power BI endorsement request.`;
+    `Review proposed Meridian change for ${item.left?.name ?? 'this measure'}. No downstream visual usage was observed in the current scan coverage; please validate manually before any semantic model update or Power BI endorsement request.`;
   const approvalSteps = reviewPacket?.approvalSteps ?? [
     item.triageType === 'GOVERNED'
       ? 'KPI approval is already represented by the active contract binding.'
@@ -1485,7 +1564,12 @@ function ReviewWorkbench({ item }: { item: ReviewCaseView }) {
     onSuccess: () => void client.invalidateQueries({ queryKey: ['reviews'] }),
   });
   return (
-    <section className="panel workbench">
+    <section
+      className="panel workbench"
+      id="case-evidence"
+      tabIndex={-1}
+      aria-label="Case evidence"
+    >
       <div className="workbench-head">
         <div>
           <span className="card-kicker">{item.type.replaceAll('_', ' ')}</span>
@@ -1493,10 +1577,10 @@ function ReviewWorkbench({ item }: { item: ReviewCaseView }) {
             {item.triageType === 'GOVERNED'
               ? 'Inspect governed KPI implementation'
               : item.triageType === 'CANDIDATE'
-                ? 'Validate KPI candidate and endorsement readiness'
+                ? 'Review this KPI candidate'
                 : item.triageType === 'PLACEHOLDER'
-                  ? 'Triage placeholder before it pollutes reconciliation'
-                  : 'Compare the claimed KPI identity'}
+                  ? 'Check this placeholder before comparison'
+                  : 'Compare implementations'}
           </h2>
           <p>{item.reasons.join(' · ')}</p>
         </div>
@@ -1590,7 +1674,7 @@ function ReviewWorkbench({ item }: { item: ReviewCaseView }) {
             ))}
           </div>
           <small>{relatedUsage.workspaces.join(' · ') || 'No workspace usage observed'}</small>
-          <div className="evidence-actions" aria-label="Evidence navigation">
+          <div className="evidence-actions" role="group" aria-label="Evidence navigation">
             <Link
               className="button-link primary"
               to={graphLink(focusMeasureId, 'USAGE_IMPACT', 3, 'UPSTREAM')}
@@ -1709,7 +1793,11 @@ function ReviewWorkbench({ item }: { item: ReviewCaseView }) {
               </strong>
             </div>
           </div>
-          <div className="mini-bars" aria-label="Current and proposed metric value preview">
+          <div
+            className="mini-bars"
+            role="group"
+            aria-label="Current and proposed metric value preview"
+          >
             <span style={{ width: '74%' }} />
             <span style={{ width: `${Math.max(18, Math.min(92, 74 + previewDelta))}%` }} />
           </div>
@@ -1765,7 +1853,7 @@ function ReviewWorkbench({ item }: { item: ReviewCaseView }) {
       <div className="evidence-strip">
         <InfoRegular />
         <div>
-          <strong>Why MetricGraph raised this case</strong>
+          <strong>Why Meridian raised this case</strong>
           <p>
             {item.reasons.join('. ')}. Classification remains reviewable and does not grant KPI
             approval.
@@ -1881,11 +1969,10 @@ export function GraphPage() {
   };
   return (
     <div className="page graph-page">
-      <GraphExplorerNav />
       <PageHeader
-        eyebrow="Enterprise relationship intelligence"
+        eyebrow="Explore"
         title="Graph Explorer"
-        description="See all observed measures as an enterprise map: KPI candidates in green, conflicts in red, duplicates in orange, reports in blue, and workspaces as 3D grouping nodes."
+        description="Trace a KPI to its measures and reports. Choose a lens and select a node to inspect its evidence."
       />
       <section className="graph-toolbar panel">
         <div className="lens-tabs" role="tablist" aria-label="Graph lens">
@@ -1894,6 +1981,8 @@ export function GraphPage() {
               key={value}
               role="tab"
               aria-selected={lens === value}
+              tabIndex={lens === value ? 0 : -1}
+              onKeyDown={moveTab}
               className={lens === value ? 'active' : ''}
               onClick={() => setLens(value)}
             >
@@ -1918,7 +2007,7 @@ export function GraphPage() {
           <strong>{lens.replaceAll('_', ' ')} lens.</strong> {lensDescriptions[lens]}
         </span>
       </div>
-      <div className="graph-command-bar" aria-label="Graph navigation commands">
+      <div className="graph-command-bar" role="group" aria-label="Graph navigation commands">
         <Button size="small" onClick={() => setRendererKey((value) => value + 1)}>
           Fit graph
         </Button>
@@ -2116,7 +2205,7 @@ export function GraphPage() {
                   <p className="inspector-definition">
                     {selected.kind === 'KPIConcept'
                       ? 'Open the KPI record for the effective business definition.'
-                      : 'Evidence-backed relationship in the active MetricGraph scope.'}
+                      : 'Evidence-backed relationship in the active Meridian scope.'}
                   </p>
                   <dl className="inspector-facts">
                     {Object.entries(selected.properties).map(([key, value]) => (
@@ -2222,11 +2311,10 @@ export function SandboxPage() {
   });
   return (
     <div className="page">
-      <KpiManagementNav />
       <PageHeader
-        eyebrow="KPI Management · controlled experimentation"
+        eyebrow="Create"
         title="Sandbox"
-        description="Test temporary definitions without confusing experimental metrics with trusted KPI contracts."
+        description="Track temporary metrics, review expiry dates and prepare drafts for approval."
       />
       <div className="sandbox-banner">
         <BeakerRegular />
@@ -2448,11 +2536,10 @@ export function AgentPage() {
 
   return (
     <div className="page agent-page">
-      <KpiManagementNav />
       <PageHeader
-        eyebrow="KPI Management · controlled experimentation"
+        eyebrow="Create"
         title="Draft & Simulate"
-        description="Describe a KPI variant or paste mature DAX, then validate and preview it without changing the production semantic model."
+        description="Test a KPI variation or paste DAX for a preview. The production model stays unchanged."
       />
       <QueryBoundary query={configuration}>
         {(config) => (
@@ -2486,6 +2573,7 @@ export function AgentPage() {
               <QueryBoundary query={measures}>
                 {(measureData) => (
                   <form
+                    onChange={() => preview.reset()}
                     onSubmit={(event) => {
                       event.preventDefault();
                       if (!selectedMeasure) return;
@@ -2500,7 +2588,7 @@ export function AgentPage() {
                     }}
                   >
                     {business.fields}
-                    <div className="agent-mode-switch" aria-label="DAX input mode">
+                    <div className="agent-mode-switch" role="group" aria-label="DAX input mode">
                       {agentInputModes.map((option) => (
                         <button
                           type="button"
@@ -2698,11 +2786,10 @@ export function ReportDesignerPage() {
 
   return (
     <div className="page report-designer-page">
-      <KpiManagementNav />
       <PageHeader
-        eyebrow="KPI Management · semantic report composition"
+        eyebrow="Create"
         title="Report Designer"
-        description="Request one approved KPI for a confirmed model and business date. Review the mapping and observed usage before exporting a draft."
+        description="Build a report from one approved KPI. Verify the business date and model before exporting a draft."
       />
       <QueryBoundary query={measures}>
         {(measureData) => {
@@ -2726,8 +2813,8 @@ export function ReportDesignerPage() {
             <section className="panel agent-workbench report-designer-workbench">
               <div className="agent-workbench-heading">
                 <div>
-                  <span className="card-kicker">Draft-only information architecture</span>
-                  <h2>Compose a governed report blueprint</h2>
+                  <span className="card-kicker">Draft only</span>
+                  <h2>Report brief</h2>
                   <p>
                     {staticDemo
                       ? 'Governed previews and PBIR downloads require the connected API.'
@@ -2793,7 +2880,7 @@ export function ReportDesignerPage() {
                     </select>
                   </label>
                   <div className="agent-model-context">
-                    <span>Generation boundary</span>
+                    <span>Available fields</span>
                     <strong>Existing measures and dimensions only</strong>
                     <small>Draft blueprint · no report publication or semantic-model write</small>
                   </div>
@@ -3018,9 +3105,9 @@ export function GovernancePage() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow="Measurable governance"
+        eyebrow="Workspace"
         title="Governance Health"
-        description="See where definition, ownership, mapping, evidence, and lifecycle controls are improving—and exactly how each score is calculated."
+        description="Check how each score is calculated and which actions will improve it."
       />
       <QueryBoundary query={governance}>
         {(data) => {
@@ -3092,6 +3179,7 @@ export function GovernancePage() {
                       <strong>{score.score}%</strong>
                     </div>
                     <ProgressBar
+                      aria-label={score.label}
                       value={score.score / 100}
                       color={score.score < 60 ? 'warning' : 'brand'}
                     />
@@ -3176,9 +3264,9 @@ export function ConnectionsPage() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow="Administration · integrations"
+        eyebrow="Manage"
         title="Connections"
-        description="Configure and verify the infrastructure connections used for Fabric metadata, semantic queries, and optional AI-assisted DAX drafting."
+        description="Check Fabric metadata access, semantic queries and optional AI connections."
       />
       <section className="connection-section-heading">
         <span className="card-kicker">Data estate</span>
@@ -3210,8 +3298,8 @@ export function ConnectionsPage() {
               <div className="scope-note">
                 <LockClosedRegular />
                 <span>
-                  <strong>Read-only by design.</strong> MetricGraph inventories metadata, evidence,
-                  and lineage. It does not copy report data or write to semantic models.
+                  <strong>Read-only by design.</strong> Meridian inventories metadata, evidence, and
+                  lineage. It does not copy report data or write to semantic models.
                 </span>
               </div>
               <Button
@@ -3264,7 +3352,11 @@ export function ConnectionsPage() {
                   </div>
                 ))}
               </div>
-              <div className="trust-plane-list" aria-label="Operation identity boundaries">
+              <div
+                className="trust-plane-list"
+                role="group"
+                aria-label="Operation identity boundaries"
+              >
                 <strong>Operation identities</strong>
                 {data.identityPolicies.map((policy) => (
                   <div key={policy.trustPlane}>
@@ -3441,12 +3533,12 @@ export function ConnectionsPage() {
               <p>
                 {currentScan.status === 'COMPLETED_WITH_GAPS'
                   ? 'Discovery completed with explicit coverage limitations.'
-                  : 'MetricGraph is projecting evidence into the registry and graph.'}
+                  : 'Meridian is projecting evidence into the registry and graph.'}
               </p>
             </div>
             <strong>{currentScan.progress}%</strong>
           </div>
-          <ProgressBar value={currentScan.progress / 100} />
+          <ProgressBar aria-label="Scan progress" value={currentScan.progress / 100} />
           <div className="scan-stages">
             {[
               'Scope',
@@ -3481,13 +3573,13 @@ export function SettingsPage() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow="Administration"
+        eyebrow="Manage"
         title="Settings"
-        description="Review the policy posture enforced by this MetricGraph deployment."
+        description="Check the decision rules and accessibility preferences in this workspace."
       />
       <div className="settings-layout">
         <section className="panel settings-panel">
-          <SectionTitle title="Active policy posture" />
+          <SectionTitle title="Workspace policies" />
           <div className="settings-row">
             <div>
               <strong>Require rationale for every decision</strong>
@@ -3497,15 +3589,17 @@ export function SettingsPage() {
           </div>
           <div className="settings-row">
             <div>
-              <strong>Fail closed on temporal ambiguity</strong>
-              <p>Block active-definition resolution when variants overlap at equal precedence.</p>
+              <strong>Overlapping definitions</strong>
+              <p>
+                Withhold a recommendation when two equally ranked variants apply to the same date.
+              </p>
             </div>
             <StatusBadge tone="success">Fail closed</StatusBadge>
           </div>
           <div className="settings-row">
             <div>
-              <strong>Reduced motion by default</strong>
-              <p>Disable graph fly-to animation unless a user explicitly enables it.</p>
+              <strong>Motion preferences</strong>
+              <p>Graph transitions follow the reduced motion setting on your device.</p>
             </div>
             <StatusBadge>System preference</StatusBadge>
           </div>

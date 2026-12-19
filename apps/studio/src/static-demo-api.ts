@@ -176,6 +176,8 @@ function loadFile<T>(name: DemoFile): Promise<T> {
     if (!response.ok) throw new Error(`Static demo data could not be loaded (${response.status}).`);
     return response.json() as Promise<T>;
   });
+  // A failed fetch must not poison every retry in this browser session.
+  void pending.catch(() => fileCache.delete(name));
   fileCache.set(name, pending);
   return pending;
 }

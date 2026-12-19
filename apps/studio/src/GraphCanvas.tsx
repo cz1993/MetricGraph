@@ -324,7 +324,7 @@ export function GraphCanvas({
       graphForCleanup = graph;
       graphRef.current = graph;
       graph
-        .backgroundColor('#071018')
+        .backgroundColor('#0c2522')
         .showNavInfo(false)
         .nodeId('id')
         .nodeLabel(labelFor)
@@ -404,7 +404,7 @@ export function GraphCanvas({
         ref={containerRef}
         className="force-graph-canvas"
         role="img"
-        aria-label={`Interactive 3D MetricGraph with ${model.nodes.length} nodes and ${model.edges.length} relationships`}
+        aria-label={`Interactive 3D Meridian with ${model.nodes.length} nodes and ${model.edges.length} relationships`}
       />
       <label className="graph-node-finder">
         <span>Find node</span>

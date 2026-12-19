@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import App from './App.js';
 import { RouterProvider } from './router.js';
+import '@fontsource-variable/dm-sans';
+import '@fontsource-variable/source-serif-4';
 import './styles.css';
 
 const queryClient = new QueryClient({

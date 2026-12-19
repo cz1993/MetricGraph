@@ -1,21 +1,30 @@
 import {
   AppsListDetailRegular,
-  ArrowSyncRegular,
+  BookOpenRegular,
   DataAreaRegular,
   DatabaseSearchRegular,
   GridRegular,
   HomeRegular,
-  PersonCircleRegular,
   SearchRegular,
   SettingsRegular,
   WeatherMoonRegular,
   WeatherSunnyRegular,
+  NavigationRegular,
+  DismissRegular,
+  BeakerRegular,
+  DocumentRegular,
+  ShieldCheckmarkRegular,
+  TableRegular,
+  QuestionCircleRegular,
+  EditRegular,
+  BuildingRegular,
+  ChevronDownRegular,
 } from '@fluentui/react-icons';
-import { Button, FluentProvider, webDarkTheme, webLightTheme } from '@fluentui/react-components';
+import { FluentProvider, webDarkTheme, webLightTheme } from '@fluentui/react-components';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { queries } from './api.js';
-import { NavLink, useLocation, useNavigate } from './router.js';
+import { Link, NavLink, useLocation, useNavigate } from './router.js';
 import {
   CatalogPage,
   ConnectionsPage,
@@ -32,85 +41,81 @@ import {
   SettingsPage,
 } from './Pages.js';
 
-const nav = [
+const groups = [
   {
-    to: '/overview',
-    label: 'Overview',
-    icon: HomeRegular,
-    activeFor: ['/overview', '/governance'],
+    name: 'Workspace',
+    links: [
+      ['/overview', 'Overview', HomeRegular],
+      ['/reviews', 'Work Queue', AppsListDetailRegular],
+      ['/catalog', 'KPI Catalog', BookOpenRegular],
+      ['/governance', 'Governance', ShieldCheckmarkRegular],
+    ],
   },
   {
-    to: '/reviews',
-    label: 'KPI Management',
-    icon: AppsListDetailRegular,
-    activeFor: ['/reviews', '/catalog', '/agent', '/report-designer', '/sandbox'],
+    name: 'Explore',
+    links: [
+      ['/graph', 'Graph Explorer', GridRegular],
+      ['/measures', 'Measures', TableRegular],
+    ],
   },
   {
-    to: '/graph',
-    label: 'Graph Explorer',
-    icon: GridRegular,
-    activeFor: ['/graph', '/measures'],
+    name: 'Create',
+    links: [
+      ['/agent', 'Draft & Simulate', EditRegular],
+      ['/report-designer', 'Report Designer', DocumentRegular],
+      ['/sandbox', 'Sandbox', BeakerRegular],
+    ],
   },
-];
+  {
+    name: 'Manage',
+    links: [
+      ['/connections', 'Connections', DatabaseSearchRegular],
+      ['/settings', 'Settings', SettingsRegular],
+    ],
+  },
+] as const;
+const destinations = groups.flatMap(({ links }) => [...links]);
+const staticDemo = import.meta.env.VITE_METRICGRAPH_STATIC_DEMO === 'true';
 
-const adminNav = [
-  {
-    to: '/connections',
-    label: 'Connections',
-    icon: DatabaseSearchRegular,
-    activeFor: ['/connections'],
-  },
-  { to: '/settings', label: 'Settings', icon: SettingsRegular, activeFor: ['/settings'] },
-];
-
-function Sidebar() {
+function Brand() {
   return (
-    <aside className="sidebar">
-      <div className="brand">
-        <div className="brand-mark">
-          <DataAreaRegular />
-        </div>
-        <div>
-          <strong>MetricGraph</strong>
-          <span>Trusted KPI intelligence</span>
-        </div>
+    <span className="brand">
+      <img src={import.meta.env.BASE_URL + 'favicon.svg'} alt="" width="40" height="40" />
+      Meridian
+    </span>
+  );
+}
+
+function Navigation({ close }: { close?: () => void }) {
+  return (
+    <>
+      <div className="brand-row">
+        <Brand />
+        {close && (
+          <button type="button" className="icon-button" aria-label="Close menu" onClick={close}>
+            <DismissRegular />
+          </button>
+        )}
       </div>
       <nav aria-label="Workspace">
-        <span className="nav-heading">Workspace</span>
-        {nav.map(({ to, label, icon: Icon, activeFor }) => (
-          <NavLink
-            key={to}
-            to={to}
-            activeFor={activeFor}
-            aria-label={label}
-            className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
-          >
-            <Icon aria-hidden />
-            <span>{label}</span>
-          </NavLink>
-        ))}
-        <span className="nav-heading admin">Administration</span>
-        {adminNav.map(({ to, label, icon: Icon }) => (
-          <NavLink
-            key={to}
-            to={to}
-            aria-label={label}
-            className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
-          >
-            <Icon aria-hidden />
-            <span>{label}</span>
-          </NavLink>
+        {groups.map((group) => (
+          <div className="nav-group" key={group.name}>
+            <span className="nav-heading">{group.name}</span>
+            {group.links.map(([to, label, Icon]) => (
+              <NavLink
+                key={to}
+                to={to}
+                onClick={() => close?.()}
+                className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
+              >
+                <Icon aria-hidden />
+                {label}
+              </NavLink>
+            ))}
+          </div>
         ))}
       </nav>
-      <div className="connector-status">
-        <span className="pulse-dot" />
-        <div>
-          <strong>Fabric connector</strong>
-          <span>Metadata provider · see Connections</span>
-        </div>
-        <ArrowSyncRegular aria-hidden />
-      </div>
-    </aside>
+    </>
   );
 }
 
@@ -124,71 +129,202 @@ function AppHeader({
   const location = useLocation();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
+  const search = useRef<HTMLInputElement>(null);
+  const previous = useRef<HTMLElement | null>(null);
+  const drawer = useRef<HTMLDialogElement>(null);
+  const help = useRef<HTMLDialogElement>(null);
   const scopes = useQuery({ queryKey: ['scopes'], queryFn: queries.scopes });
   const session = useQuery({ queryKey: ['session'], queryFn: queries.session });
-  const activeScope = scopes.data?.items.find(({ status }) => status === 'ACTIVE');
   const actor = session.data?.actor;
-  const title =
-    [...nav, ...adminNav].find(({ to, activeFor }) =>
-      (activeFor ?? [to]).some(
-        (path) => location.pathname === path || location.pathname.startsWith(`${path}/`),
-      ),
-    )?.label ?? 'KPI Record';
+  const active = scopes.data?.items.filter((s) => s.status === 'ACTIVE') ?? [];
+  const access = scopes.isError
+    ? 'Scope unavailable'
+    : scopes.isLoading
+      ? 'Loading access…'
+      : active.length === 1
+        ? active[0]?.name
+        : active.length
+          ? active.length + ' active scopes'
+          : 'No active scope';
+  useEffect(() => {
+    setQuery(
+      location.pathname === '/search' ? (new URLSearchParams(location.search).get('q') ?? '') : '',
+    );
+  }, [location.pathname, location.search]);
+  useEffect(() => {
+    function shortcut(event: KeyboardEvent) {
+      if (
+        (event.metaKey || event.ctrlKey) &&
+        event.key.toLowerCase() === 'k' &&
+        !document.querySelector('dialog[open]')
+      ) {
+        event.preventDefault();
+        if (
+          document.activeElement instanceof HTMLElement &&
+          document.activeElement !== search.current
+        )
+          previous.current = document.activeElement;
+        search.current?.focus();
+        search.current?.select();
+      }
+    }
+    window.addEventListener('keydown', shortcut);
+    return () => window.removeEventListener('keydown', shortcut);
+  }, []);
   return (
-    <header className="app-header">
-      <div className="breadcrumb">
-        <span>{activeScope?.name ?? 'KPI scope'}</span>
-        <span>/</span>
-        <strong>{title}</strong>
-      </div>
-      <form
-        className="global-search"
-        role="search"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (query.trim()) void navigate(`/search?q=${encodeURIComponent(query.trim())}`);
-        }}
-      >
-        <SearchRegular aria-hidden />
-        <input
-          aria-label="Search MetricGraph"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search KPIs, measures, reports…"
+    <>
+      <header className="app-header">
+        <button
+          type="button"
+          className="icon-button menu-toggle"
+          aria-label="Open menu"
+          onClick={() => drawer.current?.showModal()}
+        >
+          <NavigationRegular />
+        </button>
+        <img
+          className="mobile-mark"
+          src={import.meta.env.BASE_URL + 'favicon.svg'}
+          alt="Meridian"
+          width="32"
+          height="32"
         />
-        <kbd>⌘ K</kbd>
-      </form>
-      <div className="header-control" aria-label="Current scope">
+        <dialog className="drawer" ref={drawer} aria-label="Navigation">
+          <Navigation close={() => drawer.current?.close()} />
+        </dialog>
+        <div className="access">
+          <BuildingRegular aria-hidden />
+          <span>{access}</span>
+        </div>
+        <form
+          className="global-search"
+          role="search"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (query.trim()) navigate('/search?q=' + encodeURIComponent(query.trim()));
+          }}
+        >
+          <SearchRegular aria-hidden />
+          <input
+            aria-label="Search Meridian"
+            placeholder="Search KPIs, measures, reports…"
+            ref={search}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                setQuery('');
+                if (previous.current?.isConnected) previous.current.focus();
+                else search.current?.blur();
+                previous.current = null;
+              }
+            }}
+          />
+          <kbd>{navigator.platform.includes('Mac') ? '⌘' : 'Ctrl'} K</kbd>
+        </form>
+        <div className="utilities">
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Workspace help"
+            onClick={() => help.current?.showModal()}
+          >
+            <QuestionCircleRegular />
+          </button>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={'Use ' + (theme === 'dark' ? 'light' : 'dark') + ' theme'}
+            onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+          >
+            {theme === 'dark' ? <WeatherSunnyRegular /> : <WeatherMoonRegular />}
+          </button>
+          <button
+            className="account"
+            type="button"
+            aria-label="Account and access"
+            popoverTarget="identity"
+          >
+            <span>{actor?.id.slice(0, 2).toUpperCase() ?? '–'}</span>
+            <ChevronDownRegular />
+          </button>
+          <div popover="auto" id="identity" className="floating-panel">
+            <strong>
+              {actor?.id ?? (session.isLoading ? 'Loading account…' : 'Account unavailable')}
+            </strong>
+            <p>{actor?.roles.join(' · ') || 'No active roles'}</p>
+            <h3>Active scopes</h3>
+            <p>{active.length ? active.map((s) => s.name).join(', ') : access}</p>
+            <Link
+              className="text-link"
+              to="/connections"
+              onClick={() => document.getElementById('identity')?.hidePopover()}
+            >
+              Manage connections
+            </Link>
+          </div>
+        </div>
+        <dialog ref={help} aria-labelledby="help-heading" className="floating-panel">
+          <form method="dialog">
+            <button className="icon-button" aria-label="Close help">
+              <DismissRegular />
+            </button>
+          </form>
+          <h2 id="help-heading">Working in Meridian</h2>
+          <h3>Find a definition</h3>
+          <p>
+            Press ⌘ K or Ctrl K to search. Open a KPI in the catalog to check the date, owner and
+            approved implementation.
+          </p>
+          <h3>Resolve a conflict</h3>
+          <p>
+            Open Work Queue and choose Conflicting. Compare the formulas and affected reports before
+            recording a decision.
+          </p>
+          <h3>Prepare a report</h3>
+          <p>
+            Confirm the model and effective date in Report Designer. Review coverage gaps before
+            downloading a draft. Publication requires separate approval.
+          </p>
+        </dialog>
+      </header>
+      {!staticDemo && actor?.tenantId === 'synthetic-tenant' ? (
+        <div className="mobile-environment">Synthetic data · Local demo</div>
+      ) : null}
+    </>
+  );
+}
+
+function Sidebar() {
+  const session = useQuery({ queryKey: ['session'], queryFn: queries.session });
+  const demo = staticDemo || session.data?.actor.tenantId === 'synthetic-tenant';
+  return (
+    <aside className="sidebar">
+      <Navigation />
+      <div className="environment">
+        <DataAreaRegular aria-hidden />
         <span>
-          <small>Scope</small>
-          {activeScope?.name ?? (scopes.isLoading ? 'Loading…' : 'No active scope')}
+          {demo ? 'Synthetic data' : session.data ? 'Metadata access' : 'Session status'}
+          <small>
+            {staticDemo
+              ? 'Browser session only'
+              : demo
+                ? 'Local demo'
+                : session.isError
+                  ? 'Unavailable'
+                  : session.isLoading
+                    ? 'Connecting…'
+                    : 'See Connections'}
+          </small>
         </span>
       </div>
-      <label className="date-control">
-        <small>Effective date</small>
-        <input type="date" defaultValue={new Date().toISOString().slice(0, 10)} />
-      </label>
-      <Button
-        appearance="subtle"
-        icon={theme === 'dark' ? <WeatherSunnyRegular /> : <WeatherMoonRegular />}
-        aria-label={`Use ${theme === 'dark' ? 'light' : 'dark'} theme`}
-        onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-      />
-      <div className="profile" aria-label="Current user">
-        <PersonCircleRegular />
-        <span>
-          <strong>{actor?.id ?? 'Unauthenticated'}</strong>
-          <small>{actor?.roles.join(' · ') ?? 'No active roles'}</small>
-        </span>
-      </div>
-    </header>
+    </aside>
   );
 }
 
 export default function App() {
-  const staticDemo = import.meta.env.VITE_METRICGRAPH_STATIC_DEMO === 'true';
   const [theme, setTheme] = useState<'light' | 'dark'>(() =>
-    localStorage.getItem('metricgraph-theme') === 'light' ? 'light' : 'dark',
+    localStorage.getItem('metricgraph-theme') === 'dark' ? 'dark' : 'light',
   );
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -196,10 +332,24 @@ export default function App() {
   }, [theme]);
   return (
     <FluentProvider
-      theme={theme === 'dark' ? webDarkTheme : webLightTheme}
+      theme={{
+        ...(theme === 'dark' ? webDarkTheme : webLightTheme),
+        fontFamilyBase: "'DM Sans Variable', sans-serif",
+        colorBrandBackground: theme === 'dark' ? '#9fe6c4' : '#175744',
+        colorBrandBackgroundHover: theme === 'dark' ? '#b3f6d7' : '#103e32',
+        colorNeutralForegroundOnBrand: theme === 'dark' ? '#102c23' : '#fff',
+        colorBrandForeground1: theme === 'dark' ? '#9fe6c4' : '#175744',
+      }}
       className={`app-provider${staticDemo ? ' static-demo' : ''}`}
     >
-      <a className="skip-link" href="#main-content">
+      <a
+        className="skip-link"
+        href="#main-content"
+        onClick={(event) => {
+          event.preventDefault();
+          document.getElementById('main-content')?.focus();
+        }}
+      >
         Skip to main content
       </a>
       {staticDemo ? (
@@ -216,7 +366,7 @@ export default function App() {
         <Sidebar />
         <div className="workspace">
           <AppHeader theme={theme} setTheme={setTheme} />
-          <main id="main-content">
+          <main id="main-content" tabIndex={-1}>
             <RouteContent />
           </main>
         </div>
@@ -229,23 +379,12 @@ function RouteContent() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   useEffect(() => {
-    if (
-      pathname === '/' ||
-      ![
-        '/overview',
-        '/catalog',
-        '/measures',
-        '/reviews',
-        '/search',
-        '/graph',
-        '/sandbox',
-        '/agent',
-        '/report-designer',
-        '/governance',
-        '/connections',
-        '/settings',
-      ].some((route) => pathname === route || pathname.startsWith(`${route}/`))
-    ) {
+    const route = destinations.find(([path]) => path === pathname);
+    const record = pathname.startsWith('/catalog/');
+    document.title =
+      (record ? 'KPI record' : pathname === '/search' ? 'Search' : (route?.[1] ?? 'Overview')) +
+      ' · Meridian';
+    if (!route && !record && pathname !== '/search') {
       navigate('/overview', { replace: true });
     }
   }, [navigate, pathname]);
