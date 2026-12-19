@@ -1,5 +1,7 @@
 # MetricGraph
 
+[Meridian](docs/implementation/UI_UX_REMASTER_EXECUTION_PLAN.md) is the Studio interface for MetricGraph. Use **Overview** to open conflicts, **KPI Catalog** to verify definitions and **Report Designer** to prepare a draft. Press Command or Control plus K to search. Use the help button for review and export guidance.
+
 MetricGraph is a business-facing KPI discovery, reconciliation, governance, experimentation, and impact-intelligence application for Microsoft Fabric and Power BI estates. It treats measures as technical evidence—not automatic KPI truth—and keeps the relational registry authoritative while projecting a rebuildable graph for explanation and impact traversal.
 
 The initial product runs end to end with a deterministic synthetic estate and includes a configuration-ready, metadata-only Microsoft Fabric connector. Live tenant validation is pending authorized credentials; no live Fabric test is claimed by this repository.
@@ -38,11 +40,11 @@ Demo mode intentionally uses the in-memory registry. With demo mode disabled and
 - Plane-specific identity-policy contracts, a fixed-scope delegated Power BI OBO broker, user/tenant/scope-partitioned in-memory MSAL caches, saved-scope capability probes, and explicit scanner/query/AI/publisher identity diagnostics.
 - A server-only AI-provider framework with Microsoft Foundry/Entra and allowlisted OpenAI-compatible profiles, versioned bounded context and instructions, a minimal skill/tool allowlist, prompt-injection checks, structured-output validation, and a provider-free pasted-DAX path.
 - A [governed KPI pilot](docs/implementation/KPI_ONTOLOGY_EXECUTION_PLAN.md) that checks a confirmed model, business date, variant, period and reviewed binding before drafting. Report Designer distinguishes customer region from shipment destination. Optional drift evidence can block a field. Imported ontology terms cannot grant approval. PBIR export rechecks the preview against current metadata and requires Power BI Desktop review.
-- A KPI Management workspace that groups the Work Queue, KPI Catalog, Draft & Simulate, and Sandbox. Draft & Simulate requires semantic-model confirmation, validates model references and forbidden operations, and returns only ephemeral synthetic demo previews with explicit evidence warnings and no production write.
+- Work Queue links retain the selected stage, page and case. Draft & Simulate requires semantic-model confirmation, validates model references and forbidden operations, and returns only ephemeral synthetic demo previews with explicit evidence warnings and no production write.
 - The complete relational registry schema and repository, temporal KPI contracts/variants, immutable approvals, sandbox trust boundaries, classifications, reconciliation cases, audit history, and database-backed resumable job leases.
 - Deterministic classification and reconciliation with human-readable evidence; no opaque model makes governance decisions.
 - Bounded graph queries, reachability, blast radius, shortest explanation path, connected components, topological ordering, and cycle detection.
-- A responsive Fluent UI business application with dark/light themes and three task-oriented workspaces: Overview with governance health, KPI Management with catalog/drafting/sandbox workflows, and Graph Explorer with focused 3D exploration plus a 2D measures inventory/matrix. Fabric and optional AI infrastructure are configured together under Connections.
+- Meridian provides direct navigation to governance, review and discovery. Explore includes Graph Explorer and the measures inventory and matrix. Create groups Draft & Simulate, Report Designer and Sandbox. Manage contains Connections and Settings. Both themes share the same navigation and keyboard controls.
 - Keyboard node finding, visible focus, reduced motion, orbit/drag interaction, click-to-focus, and an axe-checked WCAG 2.2 AA primary shell.
 
 ## Architecture
@@ -101,7 +103,7 @@ mkdir -p artifacts && npm run sbom
 
 The deterministic domain packages enforce at least 80% statement, branch, function, and line coverage. Browser tests cover catalog, onboarding/scan completion, reconciliation, sandbox promotion, the 3D force-directed graph, orbit interaction, keyboard node finding, axe accessibility, reduced motion, and mobile layout.
 
-Primary visual evidence:
+The current browser suite writes captures to each test’s output directory under `test-results/`. These earlier examples show the interface before the Meridian redesign.
 
 - [GitHub Pages demo build](output/playwright/github-pages-demo.png)
 - [Draft & Simulate pasted-DAX preview](output/playwright/ai-agent-dax-preview.png)

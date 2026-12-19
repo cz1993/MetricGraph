@@ -45,7 +45,7 @@ describe('MetricGraph UI primitives', () => {
     const graph = renderToStaticMarkup(
       <GraphCanvas model={model} selectedId={model.focusNodeId} onSelect={() => undefined} />,
     );
-    expect(graph).toContain('Interactive 3D MetricGraph');
+    expect(graph).toContain('Interactive 3D Meridian');
     expect(graph).toContain('<select>');
     expect(graph).toContain('Net Revenue · KPIConcept');
     expect(graph).not.toContain('<svg');

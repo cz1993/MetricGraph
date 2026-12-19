@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { KeyboardEvent, ReactNode } from 'react';
 import { ArrowRightRegular, CheckmarkCircleRegular, WarningRegular } from '@fluentui/react-icons';
 
 export function Eyebrow({ children }: { children: ReactNode }) {
@@ -90,13 +90,18 @@ export function LoadingState({ label = 'Loading current evidence' }: { label?: s
   );
 }
 
-export function ErrorState({ error }: { error: Error }) {
+export function ErrorState({ error, retry }: { error: Error; retry?: () => void }) {
   return (
     <div className="notice error" role="alert">
       <WarningRegular aria-hidden />
       <div>
         <strong>We could not load this view.</strong>
         <p>{error.message}</p>
+        {retry ? (
+          <button type="button" className="button-link" onClick={retry}>
+            Try again
+          </button>
+        ) : null}
       </div>
     </div>
   );
@@ -122,4 +127,26 @@ export function ExplanationPath({ items }: { items: string[] }) {
       ))}
     </ol>
   );
+}
+
+export function moveTab(event: KeyboardEvent<HTMLButtonElement>) {
+  const list = event.currentTarget.parentElement;
+  if (!list) return;
+  const tabs = Array.from(list.querySelectorAll('button'));
+  const index = tabs.indexOf(event.currentTarget);
+  const last = tabs.length - 1;
+  const next =
+    event.key === 'ArrowRight'
+      ? (index + 1) % tabs.length
+      : event.key === 'ArrowLeft'
+        ? (index + last) % tabs.length
+        : event.key === 'Home'
+          ? 0
+          : event.key === 'End'
+            ? last
+            : null;
+  if (next === null) return;
+  event.preventDefault();
+  tabs[next]?.focus();
+  tabs[next]?.click();
 }
