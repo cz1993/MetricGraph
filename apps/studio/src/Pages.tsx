@@ -2717,10 +2717,12 @@ export function ReportDesignerPage() {
                     <div className="notice success report-artifact-validation">
                       <CheckmarkCircleRegular />
                       <span>
-                        PBIP archive validated. Official schema validation{' '}
-                        {pbir.data.validation.officialSchemas.toLowerCase()}. SHA-256{' '}
-                        {pbir.data.sha256.slice(0, 12)}…<br />
-                        No model write or report publication. performed
+                        PBIP structure validated.{' '}
+                        {pbir.data.validation.officialSchemas === 'PASSED'
+                          ? 'Official schema validation passed.'
+                          : 'Official schema validation was not run.'}{' '}
+                        SHA-256 {pbir.data.sha256.slice(0, 12)}…<br />
+                        MetricGraph did not change the model or publish the report.
                       </span>
                     </div>
                   ) : null}

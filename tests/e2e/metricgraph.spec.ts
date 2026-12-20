@@ -1,4 +1,5 @@
 import { AxeBuilder } from '@axe-core/playwright';
+import type { PbirArtifactResponse } from '@metricgraph/contracts';
 import { expect, test } from '@playwright/test';
 import type { MeasureView, Paginated } from '../../apps/studio/src/api.js';
 
@@ -338,11 +339,32 @@ test('Report Designer explains regional support and blocks unrelated exports', a
   const date = page.getByLabel('Effective date', { exact: true });
   await expect(date).toHaveCount(1);
   await expect(download).toBeEnabled();
+  const [archive, response] = await Promise.all([
+    page.waitForEvent('download'),
+    page.waitForResponse((result) => result.url().endsWith('/api/v1/agent/report/pbir')),
+    download.click(),
+  ]);
+  const artifact: PbirArtifactResponse = await response.json();
+  expect(archive.suggestedFilename()).toBe(artifact.fileName);
+  expect(await archive.failure()).toBeNull();
+  const confirmation = page.getByText(/PBIP structure validated/);
+  // A reused development API can have performed the optional online schema check.
+  const messages = {
+    PASSED: 'Official schema validation passed.',
+    NOT_RUN: 'Official schema validation was not run.',
+  };
+  await expect(confirmation).toContainText(messages[artifact.validation.officialSchemas]);
+  await expect(confirmation).toContainText(artifact.sha256.slice(0, 12));
+  await expect(confirmation).toContainText(
+    'MetricGraph did not change the model or publish the report.',
+  );
   await date.fill('2026-10-01');
+  await expect(confirmation).toHaveCount(0);
   await expect(download).toHaveCount(0);
   await expect(evidence).toHaveCount(0);
   await generate.click();
   await expect(evidence).toContainText('2026-10-01');
+  await expect(confirmation).toHaveCount(0);
 });
 
 test('Overview links to conflict evidence and queue routes retain stage, page and case', async ({
