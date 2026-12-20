@@ -20,7 +20,8 @@ import {
   BuildingRegular,
   ChevronDownRegular,
 } from '@fluentui/react-icons';
-import { FluentProvider, webDarkTheme, webLightTheme } from '@fluentui/react-components';
+import { FluentProvider } from '@fluentui/react-components';
+import { studioThemes } from './fluentTheme.js';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState, useRef } from 'react';
 import { queries } from './api.js';
@@ -81,7 +82,7 @@ function Brand() {
   return (
     <span className="brand">
       <img src={import.meta.env.BASE_URL + 'favicon.svg'} alt="" width="40" height="40" />
-      Meridian
+      MetricGraph
     </span>
   );
 }
@@ -99,7 +100,7 @@ function Navigation({ close }: { close?: () => void }) {
       </div>
       <nav aria-label="Workspace">
         {groups.map((group) => (
-          <div className="nav-group" key={group.name}>
+          <div className="nav-group" role="group" aria-label={group.name} key={group.name}>
             <span className="nav-heading">{group.name}</span>
             {group.links.map(([to, label, Icon]) => (
               <NavLink
@@ -185,7 +186,7 @@ function AppHeader({
         <img
           className="mobile-mark"
           src={import.meta.env.BASE_URL + 'favicon.svg'}
-          alt="Meridian"
+          alt="MetricGraph"
           width="32"
           height="32"
         />
@@ -206,7 +207,10 @@ function AppHeader({
         >
           <SearchRegular aria-hidden />
           <input
-            aria-label="Search Meridian"
+            name="q"
+            autoComplete="off"
+            aria-keyshortcuts="Control+k Meta+k"
+            aria-label="Search MetricGraph"
             placeholder="Search KPIs, measures, reports…"
             ref={search}
             value={query}
@@ -220,7 +224,10 @@ function AppHeader({
               }
             }}
           />
-          <kbd>{navigator.platform.includes('Mac') ? '⌘' : 'Ctrl'} K</kbd>
+          <span className="shortcut" aria-hidden="true">
+            <kbd>{navigator.platform.includes('Mac') ? '⌘' : 'Ctrl'}</kbd>
+            <kbd>K</kbd>
+          </span>
         </form>
         <div className="utilities">
           <button
@@ -252,7 +259,7 @@ function AppHeader({
             <strong>
               {actor?.id ?? (session.isLoading ? 'Loading account…' : 'Account unavailable')}
             </strong>
-            <p>{actor?.roles.join(' · ') || 'No active roles'}</p>
+            <p>{actor?.roles.join(', ') || 'No active roles'}</p>
             <h3>Active scopes</h3>
             <p>{active.length ? active.map((s) => s.name).join(', ') : access}</p>
             <Link
@@ -270,7 +277,7 @@ function AppHeader({
               <DismissRegular />
             </button>
           </form>
-          <h2 id="help-heading">Working in Meridian</h2>
+          <h2 id="help-heading">Working in MetricGraph</h2>
           <h3>Find a definition</h3>
           <p>
             Press ⌘ K or Ctrl K to search. Open a KPI in the catalog to check the date, owner and
@@ -324,22 +331,20 @@ function Sidebar() {
 
 export default function App() {
   const [theme, setTheme] = useState<'light' | 'dark'>(() =>
-    localStorage.getItem('metricgraph-theme') === 'dark' ? 'dark' : 'light',
+    document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light',
   );
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    localStorage.setItem('metricgraph-theme', theme);
-  }, [theme]);
+  function changeTheme(next: 'light' | 'dark') {
+    document.documentElement.dataset.theme = next;
+    setTheme(next);
+    try {
+      localStorage.setItem('metricgraph-theme', next);
+    } catch {
+      // The toggle still works for this visit when storage is unavailable.
+    }
+  }
   return (
     <FluentProvider
-      theme={{
-        ...(theme === 'dark' ? webDarkTheme : webLightTheme),
-        fontFamilyBase: "'DM Sans Variable', sans-serif",
-        colorBrandBackground: theme === 'dark' ? '#9fe6c4' : '#175744',
-        colorBrandBackgroundHover: theme === 'dark' ? '#b3f6d7' : '#103e32',
-        colorNeutralForegroundOnBrand: theme === 'dark' ? '#102c23' : '#fff',
-        colorBrandForeground1: theme === 'dark' ? '#9fe6c4' : '#175744',
-      }}
+      theme={studioThemes[theme]}
       className={`app-provider${staticDemo ? ' static-demo' : ''}`}
     >
       <a
@@ -356,8 +361,8 @@ export default function App() {
         <div className="static-demo-banner" role="status">
           <strong>GitHub Pages demo</strong>
           <span>
-            Representative synthetic metadata · session-local interactions · no tenant access or
-            production writes
+            Representative synthetic metadata. Session-local interactions. No tenant access or
+            production writes.
           </span>
           <a href="https://github.com/cz1993/MetricGraph">View source</a>
         </div>
@@ -365,7 +370,7 @@ export default function App() {
       <div className="app-shell">
         <Sidebar />
         <div className="workspace">
-          <AppHeader theme={theme} setTheme={setTheme} />
+          <AppHeader theme={theme} setTheme={changeTheme} />
           <main id="main-content" tabIndex={-1}>
             <RouteContent />
           </main>
@@ -383,7 +388,7 @@ function RouteContent() {
     const record = pathname.startsWith('/catalog/');
     document.title =
       (record ? 'KPI record' : pathname === '/search' ? 'Search' : (route?.[1] ?? 'Overview')) +
-      ' · Meridian';
+      ' · MetricGraph';
     if (!route && !record && pathname !== '/search') {
       navigate('/overview', { replace: true });
     }

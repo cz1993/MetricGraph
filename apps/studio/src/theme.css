@@ -1,0 +1,452 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: Cobalt (by request) · redesign: full
+ * nav: grouped workspace rail and mobile drawer · signature: paired formula evidence and 3D network
+ * states: loading, empty, error, full, blocked and selected · imagery: product data · data: sample in demo
+ * axes: light/grotesk-sans/cool · posture: restrained · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S5 R4 V4 · weakest: H, clickable stages and record states looked alike. Raised keys now select stages and icons identify status. */
+/* Hallmark · waive 39b · keyboard-selectable case rows include the measure, classification and evidence score · capping review records at button height would hide the evidence needed to choose a case. */
+/* Hallmark · finish-review: subagent · 2 findings · 2 resolved · gap: none */
+/* Hallmark · reworded "disabled" to "AI model connection" · The heading names the connection. Its current state remains visible under it. */
+/* Hallmark · answered F7 · Search fields and action keys share geometry so the same controls remain recognizable across workspaces. */
+/* Hallmark · answered F25 · The desktop measure headers stay accessible on phones. All six cells including the Explore action reflow inside the visible row at 320px. */
+@import './tokens.css';
+@import './base.css';
+
+:root {
+  color-scheme: light;
+  font-family: var(--sans);
+  background-color: var(--bg);
+  accent-color: var(--accent);
+  --bg: #f8fafd;
+  --nav: #eef3fa;
+  --field-edge: #758398;
+  --key-face: #fcfdff;
+  --key-line: #b9c4d2;
+  --key-edge: #b0bbcc;
+  --key-highlight: #ffffffea;
+  --key-shade: #14284535;
+  --key-glint: #ffffff45;
+  --accent-edge: #082d9e;
+  --tray: #e8edf4;
+  --inset: #1828481f;
+  --scrim: #07132a80;
+  --surface: #fff;
+  --surface-2: #f1f4f8;
+  --surface-3: #e6ebf2;
+  --border: #a5b3c6;
+  --border-soft: #d4dce6;
+  --text: #111c2d;
+  --muted: #39485d;
+  --subtle: #50637a;
+  --accent: #164add;
+  --accent-hover: #1136b5;
+  --accent-pressed: #0e2c8f;
+  --tint: #e0eaff;
+  --on-accent: #fff;
+  --focus: #164add;
+  --info: #146079;
+  --violet: #6945ad;
+  --amber: #854607;
+  --danger: #ac3528;
+  --success: #116044;
+  --shadow: 0 4px 12px #13274821;
+  --lift: 0 1px 2px #1327480d;
+  --code-bg: #111a28;
+  --code-text: #e0eafa;
+  --code-quiet: #aabed8;
+  --code-rule: #364659;
+  --code-title: #202d40;
+  --instrument-ink: #f6faff;
+  --instrument: #111b2b;
+  --instrument-line: #374c6a;
+  --instrument-text: #d8e6ff;
+  --instrument-fill: #a3c4ff;
+  --instrument-marker: #ffb270;
+  --instrument-ok: #87e6b7;
+  --map-paper: #fbfcff;
+  --map-ink: #132134;
+  --map-blue: #174de0;
+  --map-edge: #59779b;
+  --map-slate: #516783;
+  --map-red: #bf382b;
+  --map-amber: #a15a05;
+  --map-cyan: var(--info);
+  --map-violet: var(--violet);
+  --map-label: var(--map-ink);
+  --map-focus: var(--accent);
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #0b111b;
+  --nav: #101a28;
+  --field-edge: #8496ad;
+  --key-face: #233246;
+  --key-line: #475970;
+  --key-edge: #040b15;
+  --key-highlight: #a8c3ec26;
+  --key-shade: #02081250;
+  --accent-edge: #456ab3;
+  --tray: #0b1420;
+  --inset: #03081080;
+  --surface: #151f2e;
+  --surface-2: #1b2839;
+  --surface-3: #26364b;
+  --border: #4e627f;
+  --border-soft: #324157;
+  --text: #f0f5ff;
+  --muted: #bfccdc;
+  --subtle: #a1b2ca;
+  --accent: #88adff;
+  --accent-hover: #b0caff;
+  --accent-pressed: #d1dfff;
+  --tint: #1b3157;
+  --on-accent: #08152c;
+  --focus: #a7c4ff;
+  --info: #80d3ec;
+  --violet: #c3a9ff;
+  --amber: #ffc27b;
+  --danger: #ff9f95;
+  --success: #78dfb3;
+  --shadow: 0 4px 10px #040b1870;
+  --lift: none;
+  --code-bg: #0b1420;
+  --instrument: #101d30;
+  --map-paper: #0b1629;
+  --map-ink: #e0ebfc;
+  --map-blue: #7aabff;
+  --map-edge: #7a9ccc;
+  --map-slate: #afc2de;
+  --map-red: #ff9a91;
+  --map-amber: #ffbf71;
+}
+
+/* Native links, Fluent actions and the graph camera share the same tactile control. */
+.app-provider
+  :is(
+    .button-link,
+    .primary-link,
+    .fui-Button,
+    .icon-button,
+    .account,
+    .camera-bar button,
+    .map-tools > button,
+    .map-selected button,
+    .map-expand button,
+    .graph-help button
+  ),
+.app-provider .key-tray > button {
+  --rest: var(--shadow-key);
+  --face: var(--key-face);
+  --ink: var(--text);
+  --rim: var(--key-line);
+  display: inline-flex;
+  position: relative;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-xs);
+  min-width: var(--control);
+  min-height: var(--control);
+  padding: 0 var(--space-md);
+  background: var(--face);
+  color: var(--ink);
+  font: 600 var(--text-sm)/1.25 var(--sans);
+  font-variant-numeric: tabular-nums;
+  border: 1px solid var(--rim);
+  border-radius: var(--radius-input);
+  box-shadow: var(--rest);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform var(--dur-micro) var(--ease-out);
+}
+.app-provider :is(.primary-link, .button-link.primary, .fui-Button.primary) {
+  --rest: var(--shadow-key-accent);
+  --face: var(--accent);
+  --ink: var(--on-accent);
+  --rim: var(--accent-edge);
+}
+.app-provider .key-tray {
+  background: var(--tray);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-key-press);
+  padding: var(--space-xs);
+  gap: var(--space-xs);
+  min-width: 0;
+  max-width: 100%;
+  scrollbar-width: thin;
+}
+.app-provider :is(.record-tabs, .agent-mode-switch, .lens-tabs, .drag-mode, .view-switch) > button,
+.app-provider
+  :is(
+    .camera-bar button,
+    .map-tools > button,
+    .map-selected button,
+    .map-expand button,
+    .icon-button,
+    .account,
+    .graph-help button
+  ) {
+  padding: 0 var(--space-sm);
+  min-height: var(--control-sm);
+  min-width: var(--control-sm);
+  font-size: 13px;
+  flex-shrink: 0;
+  --rest: 0 2px 0 var(--key-edge), inset 0 1px 0 var(--key-highlight);
+}
+.app-provider
+  :is(
+    .icon-button,
+    .camera-bar button,
+    .map-tools > button,
+    .map-selected button,
+    .graph-help button
+  ) {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+}
+.app-provider
+  .key-tray
+  > :is(button.active, button[aria-selected='true'], button[aria-pressed='true']) {
+  --rest: var(--shadow-key-press);
+  --rim: color-mix(in srgb, var(--accent) 50%, var(--border-soft));
+  --face: var(--tint);
+  --ink: var(--accent);
+}
+.app-provider
+  :is(
+    .account,
+    .icon-button,
+    .fui-Button,
+    .button-link,
+    .primary-link,
+    .key-tray > button,
+    .map-tools > button,
+    .map-selected button,
+    .camera-bar button,
+    .map-expand button,
+    .graph-help button
+  ) {
+  &:is(:disabled, [aria-disabled='true']) {
+    color: var(--subtle);
+    background: var(--surface-3);
+    border-color: var(--border-soft);
+    box-shadow: none;
+    opacity: 0.64;
+    cursor: not-allowed;
+  }
+  &[aria-busy='true'] {
+    cursor: progress;
+  }
+  &:focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+  }
+  &:not(:disabled, [aria-disabled='true']):active {
+    box-shadow: var(--shadow-key-press);
+    @media (prefers-reduced-motion: no-preference) {
+      transform: translateY(2px);
+    }
+  }
+  @media (hover: hover) {
+    &:not(
+        :disabled,
+        :active,
+        [aria-disabled='true'],
+        [aria-selected='true'],
+        [aria-pressed='true'],
+        .active
+      ):hover {
+      @media (prefers-reduced-motion: no-preference) {
+        transform: translateY(-1px);
+      }
+      @media (prefers-reduced-motion: reduce) {
+        border-color: var(--accent);
+      }
+    }
+  }
+}
+.app-provider .icon-button.menu-toggle {
+  display: none;
+}
+.app-provider button.account {
+  gap: var(--space-xs);
+  height: 36px;
+  padding: 0 var(--space-xs);
+}
+.app-provider .account span {
+  color: var(--accent);
+  font-weight: 700;
+}
+.app-provider .triage-board > button {
+  display: grid;
+  align-content: space-between;
+  justify-content: start;
+  justify-items: start;
+  padding: var(--space-sm) var(--space-md);
+  white-space: normal;
+  text-align: left;
+}
+.app-provider .triage-board > button strong {
+  font-weight: 600;
+  font-size: var(--text-xl);
+  line-height: 1.2;
+}
+.app-provider .triage-board > button span {
+  font-size: 13px;
+}
+.app-provider .agent-mode-switch {
+  width: fit-content;
+  display: flex;
+}
+.app-provider .map-expand button {
+  font-size: var(--text-xs);
+  padding-inline: var(--space-xs);
+}
+.app-provider :is(.view-switch, .drag-mode) {
+  padding: var(--space-2xs);
+}
+.app-provider :is(.agent-mode-switch, .record-tabs, .lens-tabs, .triage-board) {
+  overflow-x: auto;
+}
+.app-provider :is(.view-switch, .drag-mode) button {
+  padding-inline: var(--space-xs);
+}
+.app-provider
+  :is(
+    .global-search,
+    .inline-search,
+    .fui-Textarea,
+    .field input:not([type='checkbox']),
+    .field select,
+    .kpi-context input,
+    .kpi-context select,
+    .measure-filter select,
+    .map-toolbar select,
+    .node-finder select
+  ) {
+  border: 1px solid var(--field-edge);
+  border-radius: var(--radius-input);
+  box-shadow: var(--shadow-key-press);
+  color: var(--text);
+  background: var(--surface);
+  min-height: var(--control);
+}
+.app-provider :is(.inline-search, .global-search) input {
+  background: transparent;
+  min-height: var(--control-sm);
+}
+.app-provider :is(.fui-Textarea, .inline-search, .global-search):focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+.app-provider :is(.inline-search, .global-search) input:focus-visible {
+  outline: none;
+}
+.app-provider .fui-Textarea::after {
+  display: none;
+}
+.app-provider .fui-Textarea textarea {
+  padding: var(--space-sm);
+  min-height: 6rem;
+  font-weight: 480;
+}
+.app-provider
+  :is(
+    .panel,
+    .coverage-panel,
+    .floating-panel,
+    .graph-stage,
+    .notice,
+    .sandbox-banner,
+    .report-plan-actions
+  ) {
+  border-radius: var(--radius-card);
+}
+@supports (corner-shape: bevel) {
+  .app-provider
+    :is(
+      .panel,
+      .coverage-panel,
+      .floating-panel,
+      .notice,
+      .sandbox-banner,
+      .graph-stage:not(.expanded),
+      .triage-board,
+      .record-tabs,
+      .agent-mode-switch,
+      .lens-tabs,
+      .compare-grid
+    ) {
+    border-radius: var(--cut-l) 4px;
+    corner-shape: bevel round bevel round;
+  }
+  .app-provider
+    :is(
+      .global-search,
+      .inline-search,
+      .fui-Textarea,
+      .field input:not([type='checkbox']),
+      .field select,
+      .kpi-context input,
+      .kpi-context select,
+      .measure-filter select,
+      .map-toolbar select,
+      .node-finder select,
+      .nav-link,
+      .view-switch,
+      .drag-mode
+    ) {
+    border-radius: var(--cut) 3px;
+    corner-shape: bevel round bevel round;
+  }
+}
+@media (max-width: 980px) {
+  .app-provider .icon-button.menu-toggle {
+    display: inline-flex;
+  }
+}
+@media (max-width: 760px) {
+  .app-provider .triage-board > button {
+    min-width: 148px;
+  }
+  .app-provider
+    :is(
+      input,
+      select,
+      textarea,
+      .inline-search input,
+      .global-search input,
+      .fui-Textarea textarea
+    ) {
+    font-size: var(--text-md);
+  }
+  .app-provider button.account {
+    padding: 0;
+    width: 36px;
+  }
+}
+@media (max-width: 400px) {
+  .app-provider :is(.agent-mode-switch, .view-switch) {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  .app-provider :is(.agent-mode-switch, .view-switch) > button {
+    flex: auto;
+  }
+}
+@media (pointer: coarse) {
+  .app-provider
+    :is(
+      .nav-link,
+      .fui-Button,
+      .button-link,
+      .primary-link,
+      .view-switch button,
+      .agent-mode-switch button,
+      .record-tabs button,
+      .lens-tabs button
+    ) {
+    min-height: 44px;
+  }
+}

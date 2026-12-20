@@ -6,6 +6,24 @@ import type {
   Identifier,
 } from '@metricgraph/contracts';
 
+// Shared by the synthetic API and the browser-only graph snapshot.
+export const demoLensEdges: Record<string, string[]> = {
+  BUSINESS: ['IMPLEMENTS', 'HAS_VERSION', 'VARIANT_OF', 'PROJECTS', 'SCOPED_TO', 'OWNED_BY'],
+  DEPENDENCIES: ['IMPLEMENTS', 'DEPENDS_ON', 'CONFLICTS_WITH'],
+  USAGE_IMPACT: [
+    'DEFINED_IN',
+    'BINDS_TO',
+    'SIMILAR_TO',
+    'DEPENDS_ON',
+    'IMPLEMENTS',
+    'DISPLAYS',
+    'CONSUMED_BY',
+    'CONFLICTS_WITH',
+  ],
+  RECONCILIATION: ['IMPLEMENTS', 'SIMILAR_TO', 'CONFLICTS_WITH'],
+  SANDBOX: ['DERIVED_FROM', 'PROMOTED_TO', 'SCOPED_TO'],
+};
+
 export interface GraphStore {
   nodes: GraphNode[];
   edges: GraphEdge[];

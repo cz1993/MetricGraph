@@ -2,7 +2,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { GraphViewModel } from '@metricgraph/contracts';
 import { graphEdges, graphNodes } from '@metricgraph/test-fixtures';
 import { CoverageBadge, ExplanationPath, StatusBadge } from './components.js';
-import { GraphCanvas, graphNodeVolume } from './GraphCanvas.js';
+import { GraphCanvas } from './GraphCanvas.js';
+import { buildScene, graphNodeVolume } from './graph/scene.js';
 
 const model: GraphViewModel = {
   focusNodeId: 'graph-kpi-net-revenue',
@@ -42,13 +43,21 @@ describe('MetricGraph UI primitives', () => {
   });
 
   it('renders one keyboard-addressable 3D graph surface', () => {
+    const scene = buildScene(model);
     const graph = renderToStaticMarkup(
-      <GraphCanvas model={model} selectedId={model.focusNodeId} onSelect={() => undefined} />,
+      <GraphCanvas
+        scene={scene}
+        selected={scene.index.get(model.focusNodeId)!}
+        controls={{ current: null }}
+        onSelect={() => undefined}
+      />,
     );
-    expect(graph).toContain('Interactive 3D Meridian');
-    expect(graph).toContain('<select>');
-    expect(graph).toContain('Net Revenue · KPIConcept');
-    expect(graph).not.toContain('<svg');
+    expect(graph).toContain('Interactive 3D MetricGraph');
+    expect(graph).toContain('aria-label="Find node"');
+    expect(graph).toContain('Net Revenue · KPI Concept');
+    expect(graph.match(/<canvas/g)).toHaveLength(1);
+    expect(graph).toContain('aria-label="Fit graph"');
+    expect(graph).toContain('aria-label="Focus selection"');
   });
 
   it('keeps the required domain, report, and measure radius hierarchy', () => {

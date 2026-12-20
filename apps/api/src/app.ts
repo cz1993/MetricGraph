@@ -18,6 +18,7 @@ import {
 } from '@metricgraph/contracts';
 import {
   boundedNeighborhood,
+  demoLensEdges,
   shortestExplanationPath,
   projectRegistryGraph,
 } from '@metricgraph/graph';
@@ -34,23 +35,6 @@ import { summarizeCoverageLimitations } from './coverage-summary.js';
 import { enrichGovernanceHealth } from './governance-health.js';
 import { ApplicationState } from './state.js';
 import { PostgresRuntimeRepository } from './runtime-repository.js';
-
-const lensEdges: Record<string, string[]> = {
-  BUSINESS: ['IMPLEMENTS', 'HAS_VERSION', 'VARIANT_OF', 'PROJECTS', 'SCOPED_TO', 'OWNED_BY'],
-  DEPENDENCIES: ['IMPLEMENTS', 'DEPENDS_ON', 'CONFLICTS_WITH'],
-  USAGE_IMPACT: [
-    'DEFINED_IN',
-    'BINDS_TO',
-    'SIMILAR_TO',
-    'DEPENDS_ON',
-    'IMPLEMENTS',
-    'DISPLAYS',
-    'CONSUMED_BY',
-    'CONFLICTS_WITH',
-  ],
-  RECONCILIATION: ['IMPLEMENTS', 'SIMILAR_TO', 'CONFLICTS_WITH'],
-  SANDBOX: ['DERIVED_FROM', 'PROMOTED_TO', 'SCOPED_TO'],
-};
 
 function paginated<T>(items: T[], pageInput?: string, pageSizeInput?: string) {
   const page = Math.max(1, Math.trunc(Number(pageInput ?? 1)));
@@ -1137,7 +1121,7 @@ export async function createApp(providedState?: ApplicationState) {
       }
       if (!demoAccess(request.actor, request.query.scopeId))
         return reply.code(404).send({ error: 'NOT_FOUND', message: 'Graph node not found.' });
-      const edgeTypes = lensEdges[parsed.data.lens];
+      const edgeTypes = demoLensEdges[parsed.data.lens];
       if (
         [
           pilotConcept.id,

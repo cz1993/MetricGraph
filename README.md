@@ -1,6 +1,8 @@
 # MetricGraph
 
-[Meridian](docs/implementation/UI_UX_REMASTER_EXECUTION_PLAN.md) is the Studio interface for MetricGraph. Use **Overview** to open conflicts, **KPI Catalog** to verify definitions and **Report Designer** to prepare a draft. Press Command or Control plus K to search. Use the help button for review and export guidance.
+In [MetricGraph Studio](docs/implementation/UI_UX_REMASTER_EXECUTION_PLAN.md), use **Overview** to open conflicts, **KPI Catalog** to verify definitions and **Report Designer** to prepare a draft. Press Command or Control plus K to search. Use the help button for review and export guidance.
+
+Studio starts with your device’s light or dark appearance unless you have already picked one. Use the sun or moon in the toolbar to switch. The choice applies to every page and the 3D network. It stays in this browser when storage is available. Manrope and the diagram artwork ship with Studio.
 
 MetricGraph is a business-facing KPI discovery, reconciliation, governance, experimentation, and impact-intelligence application for Microsoft Fabric and Power BI estates. It treats measures as technical evidence—not automatic KPI truth—and keeps the relational registry authoritative while projecting a rebuildable graph for explanation and impact traversal.
 
@@ -44,8 +46,16 @@ Demo mode intentionally uses the in-memory registry. With demo mode disabled and
 - The complete relational registry schema and repository, temporal KPI contracts/variants, immutable approvals, sandbox trust boundaries, classifications, reconciliation cases, audit history, and database-backed resumable job leases.
 - Deterministic classification and reconciliation with human-readable evidence; no opaque model makes governance decisions.
 - Bounded graph queries, reachability, blast radius, shortest explanation path, connected components, topological ordering, and cycle detection.
-- Meridian provides direct navigation to governance, review and discovery. Explore includes Graph Explorer and the measures inventory and matrix. Create groups Draft & Simulate, Report Designer and Sandbox. Manage contains Connections and Settings. Both themes share the same navigation and keyboard controls.
-- Keyboard node finding, visible focus, reduced motion, orbit/drag interaction, click-to-focus, and an axe-checked WCAG 2.2 AA primary shell.
+- MetricGraph provides direct navigation to governance, review and discovery. Explore includes Graph Explorer and the measures inventory and matrix. Create groups Draft & Simulate, Report Designer and Sandbox. Manage contains Connections and Settings. Both themes share the same navigation and keyboard controls.
+- Keyboard node finding, visible focus, reduced motion and an axe-checked primary shell.
+
+## Explore the 3D network
+
+In **Graph Explorer**, drag anywhere to orbit, including over a node. Shift-drag or right-drag to pan. Scroll to zoom at the pointer. On touch screens, drag with one finger to orbit and use two to pan or pinch. Alt-drag (Option on Mac) moves one node for this view only.
+
+Click a node to inspect it without moving the camera. Use **Find node** or **Focus selection** to center it. **Explore from here** opens a new neighborhood in the current lens. Use Back to return. With the canvas focused, use the arrow keys to orbit, Shift plus arrows to pan, and + or − to zoom. **Fit graph** (F) frames the network at its current angle. **Reset view** (Home) also restores the initial orientation and node positions.
+
+The static demo traverses one bounded synthetic sample in the browser. The coverage panel lists its limits. A missing connection in that sample cannot establish that no relationship exists.
 
 ## Architecture
 
@@ -101,9 +111,9 @@ npm audit --audit-level=high
 mkdir -p artifacts && npm run sbom
 ```
 
-The deterministic domain packages enforce at least 80% statement, branch, function, and line coverage. Browser tests cover catalog, onboarding/scan completion, reconciliation, sandbox promotion, the 3D force-directed graph, orbit interaction, keyboard node finding, axe accessibility, reduced motion, and mobile layout.
+The deterministic domain packages enforce at least 80% statement, branch, function, and line coverage. Browser tests cover catalog, onboarding/scan completion, reconciliation, sandbox promotion, the 3D network, free orbit, pointer cancellation, two-finger zoom, keyboard node finding, axe accessibility, reduced motion, and mobile layout.
 
-The current browser suite writes captures to each test’s output directory under `test-results/`. These earlier examples show the interface before the Meridian redesign.
+The current browser suite writes captures to each test’s output directory under `test-results/`. These earlier examples show the interface before the Studio redesign.
 
 - [GitHub Pages demo build](output/playwright/github-pages-demo.png)
 - [Draft & Simulate pasted-DAX preview](output/playwright/ai-agent-dax-preview.png)

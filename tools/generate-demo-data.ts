@@ -84,16 +84,11 @@ for (const triage of ['GOVERNED', 'CANDIDATE', 'CONFLICTING', 'DUPLICATE', 'PLAC
   reviews.push(...response.items);
 }
 
-const graph: Record<string, unknown> = {};
-for (const lens of ['BUSINESS', 'DEPENDENCIES', 'USAGE_IMPACT', 'RECONCILIATION', 'SANDBOX']) {
-  for (const depth of [1, 2, 3]) {
-    for (const direction of ['UPSTREAM', 'DOWNSTREAM', 'BOTH']) {
-      graph[`${lens}:${depth}:${direction}`] = await request({
-        url: `/api/v1/graph/graph-enterprise-estate?lens=${lens}&depth=${depth}&direction=${direction}&limit=120`,
-      });
-    }
-  }
-}
+// The estate endpoint returns the same bounded snapshot for every lens.
+// Ship it once and traverse only the relationships present in the snapshot.
+const graph = await request({
+  url: '/api/v1/graph/graph-enterprise-estate?lens=BUSINESS&depth=2&direction=BOTH&limit=120',
+});
 
 const searchIndex = [
   ...syntheticEstate.kpiConcepts.map((item) => ({
