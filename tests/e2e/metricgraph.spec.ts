@@ -14,6 +14,8 @@ test('catalog and KPI record keep business meaning primary', async ({ page }) =>
   await expect(page.getByRole('link', { name: /Net Revenue/ })).toContainText(/approved/i);
   await page.getByRole('link', { name: /Net Revenue/ }).click();
   await expect(page.getByRole('heading', { name: 'Net Revenue', level: 1 })).toBeVisible();
+  await expect(page.getByRole('complementary', { name: 'MetricGraph workspace' })).toBeVisible();
+  await expect(page.getByRole('complementary', { name: 'KPI ownership and health' })).toBeVisible();
   await expect(page.getByText('Approved business definition')).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByText('Synthetic data · Local demo', { exact: true })).toBeVisible();
@@ -30,6 +32,9 @@ test('workspace names resolve to stable IDs and complete an asynchronous scan', 
   page,
 }) => {
   await page.goto('/connections');
+  await expect(
+    page.getByRole('complementary', { name: 'Microsoft Fabric capabilities' }),
+  ).toBeVisible();
   await page.getByRole('button', { name: 'Resolve and check access' }).click();
   await expect(page.getByText('Confirm resolved workspace IDs')).toBeVisible();
   await page

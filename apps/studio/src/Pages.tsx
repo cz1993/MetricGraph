@@ -1075,7 +1075,7 @@ export function KpiRecordPage() {
                       </div>
                     </div>
                   </section>
-                  <aside className="record-aside">
+                  <aside className="record-aside" aria-label="KPI ownership and health">
                     <section className="panel owner-card">
                       <SectionTitle title="Ownership" />
                       <dl>
@@ -3019,7 +3019,7 @@ export function ConnectionsPage() {
               </Button>
               {resolveMutation.error ? <ErrorState error={resolveMutation.error} /> : null}
             </section>
-            <aside className="panel capability-panel">
+            <aside className="panel capability-panel" aria-label="Microsoft Fabric capabilities">
               <div className="provider-heading">
                 <span className="provider-mark">F</span>
                 <div>

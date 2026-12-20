@@ -306,7 +306,7 @@ function Sidebar() {
   const session = useQuery({ queryKey: ['session'], queryFn: queries.session });
   const demo = staticDemo || session.data?.actor.tenantId === 'synthetic-tenant';
   return (
-    <aside className="sidebar">
+    <aside className="sidebar" aria-label="MetricGraph workspace">
       <Navigation />
       <div className="environment">
         <DataAreaRegular aria-hidden />
