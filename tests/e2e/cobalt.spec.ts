@@ -35,7 +35,19 @@ test('the selected stage and workspace impact stay readable when a queue narrows
   await expect(selected).toContainText('Conflicting');
   const impact = page.locator('.impact-workspace-row').first();
   await expect(impact).toBeVisible();
-  await page.setViewportSize({ width: 320, height: 780 });
+  const proposal = page.getByRole('article').filter({ hasText: 'Proposed update' }).locator('code');
+  await expect(proposal).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [1024, 320]) {
+    await page.setViewportSize({ width, height: 780 });
+    await expect
+      .poll(() =>
+        proposal.evaluate(
+          (el) => el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth,
+        ),
+      )
+      .toBe(true);
+  }
   await expect(selected).toBeInViewport({ ratio: 1 });
   const labels = impact.locator('dt');
   await expect(labels).toHaveText(['Reports', 'Visuals', 'Viewers', 'Views']);

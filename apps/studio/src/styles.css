@@ -1494,8 +1494,7 @@ dialog::backdrop {
 }
 .management-grid code {
   display: block;
-  max-height: 92px;
-  overflow: auto;
+  overflow-wrap: anywhere;
   white-space: pre-wrap;
   padding: var(--space-xs);
   margin-top: var(--space-xs);
