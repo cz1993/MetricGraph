@@ -344,7 +344,13 @@ test('Report Designer explains regional support and blocks unrelated exports', a
     page.waitForResponse((result) => result.url().endsWith('/api/v1/agent/report/pbir')),
     download.click(),
   ]);
-  const artifact: PbirArtifactResponse = await response.json();
+  const artifact = (await response.json()) as PbirArtifactResponse;
+  expect(artifact.validation.structural).toBe('PASSED');
+  expect(artifact.publication).toMatchObject({
+    state: 'DRAFT_ONLY',
+    semanticModelWritePerformed: false,
+    reportPublishPerformed: false,
+  });
   expect(archive.suggestedFilename()).toBe(artifact.fileName);
   expect(await archive.failure()).toBeNull();
   const confirmation = page.getByText(/PBIP structure validated/);
