@@ -1,0 +1,54 @@
+:root {
+  color-scheme: light;
+  --space-3xs: 2px;
+  --space-2xs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 40px;
+  --space-2xl: 64px;
+  --space-3xl: 96px;
+  --space-4xl: 144px;
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.2rem;
+  --text-xl: 1.44rem;
+  --text-2xl: 1.728rem;
+  --text-3xl: 2.074rem;
+  --text-display-s: 1.44rem;
+  --text-display: 1.728rem;
+  --text-section: 1.2rem;
+  --text-title: 1rem;
+  --text-lead: 1rem;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-micro: 120ms;
+  --dur-short: 220ms;
+  --dur-long: 420ms;
+  --container: 1440px;
+  --gutter: clamp(24px, 3vw, 48px);
+  --sans: 'Manrope Variable', system-ui, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --tracking-display: -0.035em;
+  --radius-card: 8px;
+  --radius-input: 6px;
+  --cut: 8px;
+  --cut-l: 16px;
+  --rule-hair: 1px;
+  --control: 40px;
+  --control-sm: 32px;
+  --shadow-key:
+    0 3px 0 var(--key-edge), 0 6px 8px -4px var(--key-shade), inset 0 1px 0 var(--key-highlight);
+  --shadow-key-accent:
+    0 3px 0 var(--accent-edge), 0 6px 8px -4px var(--key-shade), inset 0 1px 0 var(--key-glint);
+  --shadow-key-press: inset 0 1px 3px var(--inset);
+}
+@media (max-width: 760px) {
+  :root {
+    --gutter: var(--space-md);
+    --cut-l: 12px;
+  }
+}

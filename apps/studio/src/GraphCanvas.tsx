@@ -1,435 +1,265 @@
-import type { ForceGraph3DInstance, LinkObject, NodeObject } from '3d-force-graph';
-import type { GraphEdge, GraphNode, GraphViewModel } from '@metricgraph/contracts';
-import { useEffect, useMemo, useRef } from 'react';
-
-const nodeColors: Record<string, string> = {
-  DataProduct: '#50e5d6',
-  KPIConcept: '#45df76',
-  KPIContractVersion: '#50e5d6',
-  KPIProjection: '#5db8ff',
-  KPIVariant: '#aa83ff',
-  ObservedMeasure: '#75a9bd',
-  SemanticModel: '#7a8ca4',
-  Report: '#3f9cff',
-  SandboxMetric: '#e0a4ff',
-  ContextSlice: '#8bc6ff',
-  Workspace: '#8dc8ff',
-};
-
-function textProperty(value: unknown, fallback: string) {
-  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean')
-    return String(value);
-  return fallback;
-}
-
-function colorForNode(node: GraphNode) {
-  if (node.kind === 'ObservedMeasure') {
-    const status = textProperty(node.properties.status ?? node.properties.conformance, '');
-    if (/CONFLICT/i.test(status)) return '#ff5f72';
-    if (/DUPLICATE|REPLICATED|Unmapped duplicate/i.test(status)) return '#ffb454';
-    if (/GOVERNED_KPI|KPI_CANDIDATE/i.test(status)) return '#45df76';
-    if (/PLACEHOLDER/i.test(status)) return '#9aa7b2';
-  }
-  return nodeColors[node.kind] ?? '#a9b5c4';
-}
-
-export interface WorkspaceContainerSelection {
-  key: string;
-  name: string;
-  workspaceId: string;
-  reportCount: number;
-  certifiedReports: number;
-  promotedReports: number;
-  unendorsedReports: number;
-  orphanedReports: number;
-  completeCoverageReports: number;
-  semanticModels: string[];
-  purposes: string[];
-  governanceStatus: string;
-  auditSignals: string[];
-}
-
-interface ForceNode extends NodeObject {
-  id: string;
-  label: string;
-  kind: string;
-  color: string;
-  sourceNode?: GraphNode;
-  workspace?: WorkspaceContainerSelection;
-}
-
-interface ForceLink extends LinkObject<ForceNode> {
-  id: string;
-  source: string | ForceNode;
-  target: string | ForceNode;
-  type: string;
-  sourceEdge?: GraphEdge;
-}
+import {
+  AddRegular,
+  SubtractRegular,
+  FullScreenMaximizeRegular,
+  FullScreenMinimizeRegular,
+  HandRightRegular,
+  ArrowRotateClockwiseRegular,
+  ArrowResetRegular,
+  ZoomFitRegular,
+  TargetRegular,
+  SearchRegular,
+  QuestionCircleRegular,
+  DismissRegular,
+} from '@fluentui/react-icons';
+import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
+import { attachControls, type Tool, type Controls } from './graph/controls.js';
+import { minZoom, maxZoom } from './graph/camera.js';
+import { kindLabel, legendFor, symbolFor } from './graph/marks.js';
+import { DiagramSymbol } from './DiagramSymbol.js';
+import type { Scene } from './graph/scene.js';
 
 interface GraphProps {
-  model: GraphViewModel;
-  selectedId: string;
-  onSelect: (id: string) => void;
-  selectedWorkspaceKey?: string | null;
-  onSelectWorkspace?: (workspace: WorkspaceContainerSelection) => void;
+  scene: Scene;
+  selected: number;
+  onSelect: (index: number) => void;
+  controls: RefObject<Controls | null>;
 }
 
-function renderedModelNodes(model: GraphViewModel) {
-  if (model.nodes.length <= 700) return model.nodes;
-  const selected = model.nodes.filter(({ id }) => id === model.focusNodeId);
-  const anchors = model.nodes.filter(
-    (node) => node.kind !== 'ObservedMeasure' && node.id !== model.focusNodeId,
-  );
-  const highlightedMeasures = model.nodes.filter((node) => {
-    if (node.kind !== 'ObservedMeasure') return false;
-    const status = textProperty(node.properties.status ?? node.properties.conformance, '');
-    return /GOVERNED_KPI|CONFLICT|DUPLICATE|REPLICATED/i.test(status);
-  });
-  const supportMeasures = model.nodes.filter((node) => node.kind === 'ObservedMeasure');
-  const deduped = new Map<string, GraphNode>();
-  [
-    ...selected,
-    ...anchors,
-    ...highlightedMeasures.slice(0, 340),
-    ...supportMeasures.slice(0, 120),
-  ].forEach((node) => deduped.set(node.id, node));
-  return [...deduped.values()];
-}
-
-function workspaceSelections(nodes: GraphNode[], edges: GraphEdge[]) {
-  const nodesById = new Map(nodes.map((node) => [node.id, node]));
-  const purposeByReportId = new Map(
-    edges
-      .filter((edge) => edge.type === 'PUBLISHES_REPORT')
-      .flatMap((edge) => {
-        const source = nodesById.get(edge.sourceNodeId);
-        const target = nodesById.get(edge.targetNodeId);
-        return source?.kind === 'DataProduct' && target?.kind === 'Report'
-          ? ([[target.id, source.label]] as Array<[string, string]>)
-          : [];
-      }),
-  );
-  const groups = nodes
-    .filter((node) => node.kind === 'Report')
-    .reduce((result, node) => {
-      const workspaceId = textProperty(node.properties.workspaceId, 'unknown-workspace');
-      const name = textProperty(
-        node.properties.workspaceName ?? node.properties.workspaceId,
-        'Workspace',
-      );
-      const key = `${workspaceId}:${name}`;
-      const current = result.get(key) ?? { key, name, workspaceId, reports: [] };
-      current.reports.push(node);
-      result.set(key, current);
-      return result;
-    }, new Map<string, { key: string; name: string; workspaceId: string; reports: GraphNode[] }>());
-
-  return [...groups.values()].map(({ key, name, workspaceId, reports }) => {
-    const endorsements = reports.map((node) =>
-      textProperty(node.properties.endorsement, 'None').toLowerCase(),
-    );
-    const certifiedReports = endorsements.filter((value) => value === 'certified').length;
-    const promotedReports = endorsements.filter((value) => value === 'promoted').length;
-    const orphanedReports = reports.filter((node) =>
-      textProperty(node.properties.semanticModelId, '').includes('Missing datasetId'),
-    ).length;
-    const completeCoverageReports = reports.filter(
-      (node) => textProperty(node.properties.coverage, '') === 'COMPLETE',
-    ).length;
-    const unendorsedReports = reports.length - certifiedReports - promotedReports;
-    const selection: WorkspaceContainerSelection = {
-      key,
-      name,
-      workspaceId,
-      reportCount: reports.length,
-      certifiedReports,
-      promotedReports,
-      unendorsedReports,
-      orphanedReports,
-      completeCoverageReports,
-      semanticModels: [
-        ...new Set(
-          reports.map((node) => textProperty(node.properties.semanticModelName, 'Unknown model')),
-        ),
-      ],
-      purposes: [
-        ...new Set(reports.flatMap((node) => purposeByReportId.get(node.id) ?? [])),
-      ].sort(),
-      governanceStatus:
-        orphanedReports > 0
-          ? 'Lineage remediation required'
-          : certifiedReports === reports.length
-            ? 'Certified workspace reporting'
-            : certifiedReports + promotedReports > 0
-              ? 'Mixed endorsement posture'
-              : 'Unendorsed reporting surface',
-      auditSignals: [
-        `${reports.length} report(s) in workspace`,
-        `${completeCoverageReports}/${reports.length} with complete metadata coverage`,
-        orphanedReports
-          ? `${orphanedReports} report(s) missing semantic model lineage`
-          : 'All reports have semantic model lineage',
-        certifiedReports || promotedReports
-          ? `${certifiedReports} certified · ${promotedReports} promoted`
-          : 'No Power BI report endorsement captured',
-      ],
-    };
-    return { selection, reports };
-  });
-}
-
-export function graphNodeVolume(kind: string) {
-  if (kind === 'DataProduct') return 64;
-  if (kind === 'KPIConcept') return 36;
-  if (kind === 'Workspace') return 27;
-  if (kind === 'KPIContractVersion' || kind === 'KPIVariant') return 12;
-  if (kind === 'Report' || kind === 'SemanticModel') return 8;
-  if (kind === 'ObservedMeasure') return 1;
-  return 4;
-}
-
-function endpointId(endpoint: ForceLink['source']) {
-  return typeof endpoint === 'object' ? endpoint.id : String(endpoint);
-}
-
-function linkColor(link: ForceLink) {
-  if (link.type === 'CONFLICTS_WITH') return '#ff5f72';
-  if (link.type === 'SIMILAR_TO') return '#ffb454';
-  if (link.type === 'CONTAINS_REPORT') return '#3f9cff';
-  if (link.type === 'IMPLEMENTS') return '#45d6c7';
-  return '#466477';
-}
-
-function focusCamera(graph: ForceGraph3DInstance<ForceNode, ForceLink>, node: ForceNode) {
-  const { x = 0, y = 0, z = 0 } = node;
-  const distance = 90;
-  const magnitude = Math.hypot(x, y, z);
-  const ratio = magnitude ? 1 + distance / magnitude : 1;
-  graph.cameraPosition(
-    magnitude ? { x: x * ratio, y: y * ratio, z: z * ratio } : { x: 0, y: 0, z: distance },
-    { x, y, z },
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 850,
-  );
-}
-
-export function GraphCanvas({
-  model,
-  selectedId,
-  selectedWorkspaceKey = null,
-  onSelect,
-  onSelectWorkspace,
-}: GraphProps) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const graphRef = useRef<ForceGraph3DInstance<ForceNode, ForceLink> | null>(null);
-  const selectedIdRef = useRef(selectedId);
-  const selectedWorkspaceKeyRef = useRef(selectedWorkspaceKey);
-  const hoverNodeIdRef = useRef<string | null>(null);
+export function GraphCanvas({ scene, selected, onSelect, controls }: GraphProps) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const stage = useRef<HTMLElement>(null);
+  const help = useRef<HTMLDialogElement>(null);
   const onSelectRef = useRef(onSelect);
-  const onSelectWorkspaceRef = useRef(onSelectWorkspace);
-
-  selectedIdRef.current = selectedId;
-  selectedWorkspaceKeyRef.current = selectedWorkspaceKey;
-  onSelectRef.current = onSelect;
-  onSelectWorkspaceRef.current = onSelectWorkspace;
-
-  const graphData = useMemo(() => {
-    const visibleNodes = renderedModelNodes(model);
-    const visibleNodeIds = new Set(visibleNodes.map(({ id }) => id));
-    const visibleEdges = model.edges.filter(
-      ({ sourceNodeId, targetNodeId }) =>
-        visibleNodeIds.has(sourceNodeId) && visibleNodeIds.has(targetNodeId),
-    );
-    const workspaces = workspaceSelections(visibleNodes, visibleEdges);
-    const nodes: ForceNode[] = visibleNodes.map((node) => ({
-      id: node.id,
-      label: node.label,
-      kind: node.kind,
-      color: colorForNode(node),
-      sourceNode: node,
-      x: node.layout.x,
-      y: node.layout.y,
-      z: node.layout.z,
-    }));
-    const links: ForceLink[] = visibleEdges.map((edge) => ({
-      id: edge.id,
-      source: edge.sourceNodeId,
-      target: edge.targetNodeId,
-      type: edge.type,
-      sourceEdge: edge,
-    }));
-    for (const { selection, reports } of workspaces) {
-      const workspaceNodeId = `workspace::${selection.key}`;
-      nodes.push({
-        id: workspaceNodeId,
-        label: selection.name,
-        kind: 'Workspace',
-        color: nodeColors.Workspace!,
-        workspace: selection,
-        x: reports.reduce((sum, report) => sum + report.layout.x, 0) / reports.length,
-        y: reports.reduce((sum, report) => sum + report.layout.y, 0) / reports.length,
-        z: reports.reduce((sum, report) => sum + report.layout.z, 0) / reports.length,
-      });
-      for (const report of reports) {
-        links.push({
-          id: `${workspaceNodeId}::${report.id}`,
-          source: workspaceNodeId,
-          target: report.id,
-          type: 'CONTAINS_REPORT',
-        });
+  const [zoom, setZoom] = useState(100);
+  const [hover, setHover] = useState(-1);
+  const [tool, setTool] = useState<Tool>('orbit');
+  const [expanded, setExpanded] = useState(false);
+  const hint = useId();
+  useEffect(() => {
+    onSelectRef.current = onSelect;
+  }, [onSelect]);
+  useEffect(() => {
+    if (!canvas.current) return;
+    const controller = attachControls(canvas.current, scene, {
+      select: (i) => onSelectRef.current(i),
+      zoomChanged: setZoom,
+      hoverChanged: setHover,
+    });
+    controls.current = controller;
+    return () => {
+      controller.dispose();
+      controls.current = null;
+    };
+  }, [scene, controls]);
+  useEffect(() => {
+    controls.current?.update(selected, tool);
+  }, [scene, selected, tool, controls]);
+  useEffect(() => {
+    if (!expanded || !stage.current) return;
+    const siblings: HTMLElement[] = [];
+    for (
+      let el: HTMLElement | null = stage.current;
+      el && el !== document.body;
+      el = el.parentElement
+    ) {
+      for (const sibling of el.parentElement?.children ?? []) {
+        if (sibling !== el && sibling instanceof HTMLElement && !sibling.inert) {
+          sibling.inert = true;
+          siblings.push(sibling);
+        }
       }
     }
-    return { nodes, links };
-  }, [model]);
-
-  useEffect(() => {
-    const element = containerRef.current;
-    if (!element) return;
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-    const isSelectedNode = (node: ForceNode) =>
-      node.id === selectedIdRef.current || node.workspace?.key === selectedWorkspaceKeyRef.current;
-    const isActiveLink = (link: ForceLink) => {
-      const source = endpointId(link.source);
-      const target = endpointId(link.target);
-      return (
-        source === hoverNodeIdRef.current ||
-        target === hoverNodeIdRef.current ||
-        source === selectedIdRef.current ||
-        target === selectedIdRef.current ||
-        source === `workspace::${selectedWorkspaceKeyRef.current}` ||
-        target === `workspace::${selectedWorkspaceKeyRef.current}`
-      );
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !help.current?.open) setExpanded(false);
     };
-    const labelFor = (node: ForceNode) => {
-      const label = document.createElement('div');
-      label.className = 'graph-tooltip';
-      const kind = document.createElement('span');
-      kind.textContent = node.kind;
-      const name = document.createElement('strong');
-      name.textContent = node.label;
-      label.append(kind, name);
-      return label;
-    };
-
-    let disposed = false;
-    let observer: ResizeObserver | undefined;
-    let graphForCleanup: ForceGraph3DInstance<ForceNode, ForceLink> | undefined;
-    let initialFitTimer: number | undefined;
-
-    void import('3d-force-graph').then(({ default: ForceGraph3D }) => {
-      if (disposed) return;
-      const graph = new ForceGraph3D(element, {
-        controlType: 'orbit',
-      }) as unknown as ForceGraph3DInstance<ForceNode, ForceLink>;
-      graphForCleanup = graph;
-      graphRef.current = graph;
-      graph
-        .backgroundColor('#0c2522')
-        .showNavInfo(false)
-        .nodeId('id')
-        .nodeLabel(labelFor)
-        .nodeColor((node) => (isSelectedNode(node) ? '#f2fffd' : node.color))
-        .nodeVal((node) => graphNodeVolume(node.kind) * (isSelectedNode(node) ? 1.8 : 1))
-        .nodeOpacity(0.92)
-        .nodeResolution(16)
-        .linkColor(linkColor)
-        .linkOpacity(0.46)
-        .linkWidth((link) =>
-          isActiveLink(link) ? 2.8 : link.type === 'CONTAINS_REPORT' ? 0.7 : 1.2,
-        )
-        .linkDirectionalArrowLength((link) => (link.type === 'CONTAINS_REPORT' ? 2 : 4))
-        .linkDirectionalArrowRelPos(0.9)
-        .linkDirectionalParticles((link) => (!reducedMotion && isActiveLink(link) ? 3 : 0))
-        .linkDirectionalParticleWidth(2.2)
-        .linkDirectionalParticleSpeed(0.005)
-        .warmupTicks(80)
-        .cooldownTicks(180)
-        .d3VelocityDecay(0.34)
-        .onNodeHover((node) => {
-          hoverNodeIdRef.current = node?.id ?? null;
-          element.style.cursor = node ? 'pointer' : 'grab';
-          graph
-            .nodeColor(graph.nodeColor())
-            .linkWidth(graph.linkWidth())
-            .linkDirectionalParticles(graph.linkDirectionalParticles());
-        })
-        .onNodeClick((node) => {
-          if (node.workspace) onSelectWorkspaceRef.current?.(node.workspace);
-          else if (node.sourceNode) onSelectRef.current(node.sourceNode.id);
-          focusCamera(graph, node);
-        })
-        .onNodeDragEnd((node) => {
-          node.fx = node.x ?? 0;
-          node.fy = node.y ?? 0;
-          node.fz = node.z ?? 0;
-        })
-        .onEngineStop(() => graph.zoomToFit(reducedMotion ? 0 : 650, 72));
-
-      const linkForce = graph.d3Force('link') as
-        { distance?: (value: number) => unknown } | undefined;
-      linkForce?.distance?.(54);
-      graph.graphData(graphData);
-
-      const resize = () => {
-        graph.width(element.clientWidth).height(element.clientHeight);
-      };
-      observer = new ResizeObserver(resize);
-      observer.observe(element);
-      resize();
-      initialFitTimer = window.setTimeout(() => graph.zoomToFit(reducedMotion ? 0 : 500, 72), 350);
-    });
-
+    document.addEventListener('keydown', escape);
     return () => {
-      disposed = true;
-      if (initialFitTimer !== undefined) window.clearTimeout(initialFitTimer);
-      observer?.disconnect();
-      graphRef.current = null;
-      graphForCleanup?._destructor();
+      document.removeEventListener('keydown', escape);
+      for (const sibling of siblings) sibling.inert = false;
     };
-  }, [graphData]);
-
-  useEffect(() => {
-    const graph = graphRef.current;
-    if (!graph) return;
-    graph
-      .nodeColor(graph.nodeColor())
-      .nodeVal(graph.nodeVal())
-      .linkWidth(graph.linkWidth())
-      .linkDirectionalParticles(graph.linkDirectionalParticles());
-  }, [selectedId, selectedWorkspaceKey]);
-
+  }, [expanded]);
+  const current = scene.nodes[selected];
+  const reading = scene.nodes[hover] ?? current;
+  const legend = useMemo(() => legendFor(scene.nodes), [scene]);
+  const options = useMemo(
+    () =>
+      scene.nodes
+        .toSorted((a, b) => a.label.localeCompare(b.label))
+        .map((n) => (
+          <option key={n.id} value={n.id}>
+            {n.label} · {kindLabel(n.kind)}
+          </option>
+        )),
+    [scene],
+  );
   return (
-    <div className="force-graph-shell">
-      <div
-        ref={containerRef}
-        className="force-graph-canvas"
-        role="img"
-        aria-label={`Interactive 3D Meridian with ${model.nodes.length} nodes and ${model.edges.length} relationships`}
-      />
-      <label className="graph-node-finder">
-        <span>Find node</span>
-        <select
-          value={selectedWorkspaceKey ? `workspace::${selectedWorkspaceKey}` : selectedId}
-          onChange={(event) => {
-            const node = graphData.nodes.find(({ id }) => id === event.target.value);
-            if (!node) return;
-            if (node.workspace) onSelectWorkspace?.(node.workspace);
-            else if (node.sourceNode) onSelect(node.sourceNode.id);
-            const graph = graphRef.current;
-            if (graph) focusCamera(graph, node);
-          }}
+    <section
+      ref={stage}
+      className={'graph-stage panel' + (expanded ? ' expanded' : '')}
+      aria-label="3D network"
+    >
+      <div className="map-tools">
+        <label className="node-finder">
+          <SearchRegular aria-hidden />
+          <select
+            aria-label="Find node"
+            value={current?.id ?? ''}
+            onChange={(e) => {
+              const index = scene.index.get(e.target.value) ?? -1;
+              onSelect(index);
+              if (index >= 0) controls.current?.focus(index);
+            }}
+          >
+            <option value="">Find node…</option>
+            {options}
+          </select>
+        </label>
+        <div role="group" aria-label="Drag mode" className="drag-mode key-tray">
+          <button
+            type="button"
+            aria-label="Orbit"
+            title="Orbit"
+            aria-pressed={tool === 'orbit'}
+            onClick={() => setTool('orbit')}
+          >
+            <ArrowRotateClockwiseRegular />
+            <span>Orbit</span>
+          </button>
+          <button
+            type="button"
+            aria-label="Pan"
+            title="Pan"
+            aria-pressed={tool === 'pan'}
+            onClick={() => setTool('pan')}
+          >
+            <HandRightRegular />
+            <span>Pan</span>
+          </button>
+        </div>
+        <button
+          type="button"
+          aria-label="Graph controls"
+          title="Graph controls"
+          onClick={() => help.current?.showModal()}
         >
-          <option value="">Choose a node…</option>
-          {graphData.nodes
-            .slice()
-            .sort((left, right) => left.label.localeCompare(right.label))
-            .map((node) => (
-              <option key={node.id} value={node.id}>
-                {node.label} · {node.kind}
-              </option>
-            ))}
-        </select>
-      </label>
-    </div>
+          <QuestionCircleRegular />
+        </button>
+        <button
+          type="button"
+          aria-label={expanded ? 'Exit expanded view' : 'Expand view'}
+          title={expanded ? 'Exit expanded view' : 'Expand view'}
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? <FullScreenMinimizeRegular /> : <FullScreenMaximizeRegular />}
+        </button>
+      </div>
+      <div className="map-plane">
+        <canvas
+          ref={canvas}
+          role="img"
+          tabIndex={0}
+          aria-label={`Interactive 3D MetricGraph network with ${scene.nodes.length} nodes and ${scene.links.length} relationships including workspace groups`}
+          aria-describedby={hint}
+        />
+        <span id={hint} className="map-sr">
+          Drag or use arrow keys to orbit. Hold Shift to pan. Scroll or press plus and minus to
+          zoom. F fits the graph. Home resets the view. Use Find node to inspect a node.
+        </span>
+      </div>
+      <div className="camera-bar" role="group" aria-label="Camera">
+        <div className="map-hint">
+          {reading && (expanded || hover >= 0) ? (
+            <>
+              <DiagramSymbol {...symbolFor(reading)} />
+              <strong>{reading.label}</strong> · {kindLabel(reading.kind)}
+            </>
+          ) : (
+            <>
+              <span>Drag to {tool === 'orbit' ? 'rotate' : 'pan'}</span>
+              <span>Scroll to zoom</span>
+            </>
+          )}
+        </div>
+        <button
+          type="button"
+          title="Zoom out (−)"
+          aria-label="Zoom out"
+          disabled={zoom <= minZoom * 100}
+          onClick={() => controls.current?.zoom(0.8)}
+        >
+          <SubtractRegular />
+        </button>
+        <span className="zoom-value">{zoom}%</span>
+        <button
+          type="button"
+          title="Zoom in (+)"
+          aria-label="Zoom in"
+          disabled={zoom >= maxZoom * 100}
+          onClick={() => controls.current?.zoom(1.25)}
+        >
+          <AddRegular />
+        </button>
+        <span className="map-divider" />
+        <button
+          type="button"
+          title="Focus selection (Enter)"
+          aria-label="Focus selection"
+          disabled={!current}
+          onClick={() => controls.current?.focus(selected)}
+        >
+          <TargetRegular />
+        </button>
+        <button
+          type="button"
+          title="Fit graph (F)"
+          aria-label="Fit graph"
+          onClick={() => controls.current?.fit()}
+        >
+          <ZoomFitRegular />
+        </button>
+        <button
+          type="button"
+          title="Reset view (Home)"
+          aria-label="Reset view"
+          onClick={() => controls.current?.reset()}
+        >
+          <ArrowResetRegular />
+        </button>
+      </div>
+      <div className="graph-legend">
+        {legend.map(({ mark, tone, label }) => (
+          <span key={label} className={mark === 'dot' ? 'measure-key' : undefined}>
+            <DiagramSymbol mark={mark} tone={tone} />
+            {label}
+          </span>
+        ))}
+      </div>
+      <dialog className="floating-panel graph-help" ref={help} aria-label="Graph controls">
+        <form method="dialog">
+          <button aria-label="Close graph controls">
+            <DismissRegular />
+          </button>
+        </form>
+        <h2>Explore the network</h2>
+        <p>
+          Drag anywhere to rotate, even over a node. Hold Shift, drag with the right mouse button or
+          choose Pan to move the view. Hold Alt or Option while dragging a node to move just that
+          node. Reset restores the layout.
+        </p>
+        <p>
+          Scroll to zoom at your pointer. On touchscreens, drag with one finger to rotate. Use two
+          fingers to pan and pinch.
+        </p>
+        <p>
+          Select a node to read its connections. Focus selection centers the camera on it. Find node
+          also centers your choice.
+        </p>
+        <p>
+          With the map focused, use the arrow keys to rotate, Shift and arrows to pan, + or − to
+          zoom, Enter to focus, F to fit and Home to reset.
+        </p>
+      </dialog>
+    </section>
   );
 }

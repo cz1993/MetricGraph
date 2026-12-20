@@ -1,4 +1,5 @@
 import { AxeBuilder } from '@axe-core/playwright';
+import type { PbirArtifactResponse } from '@metricgraph/contracts';
 import { expect, test } from '@playwright/test';
 import type { MeasureView, Paginated } from '../../apps/studio/src/api.js';
 
@@ -13,6 +14,8 @@ test('catalog and KPI record keep business meaning primary', async ({ page }) =>
   await expect(page.getByRole('link', { name: /Net Revenue/ })).toContainText(/approved/i);
   await page.getByRole('link', { name: /Net Revenue/ }).click();
   await expect(page.getByRole('heading', { name: 'Net Revenue', level: 1 })).toBeVisible();
+  await expect(page.getByRole('complementary', { name: 'MetricGraph workspace' })).toBeVisible();
+  await expect(page.getByRole('complementary', { name: 'KPI ownership and health' })).toBeVisible();
   await expect(page.getByText('Approved business definition')).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByText('Synthetic data · Local demo', { exact: true })).toBeVisible();
@@ -29,6 +32,9 @@ test('workspace names resolve to stable IDs and complete an asynchronous scan', 
   page,
 }) => {
   await page.goto('/connections');
+  await expect(
+    page.getByRole('complementary', { name: 'Microsoft Fabric capabilities' }),
+  ).toBeVisible();
   await page.getByRole('button', { name: 'Resolve and check access' }).click();
   await expect(page.getByText('Confirm resolved workspace IDs')).toBeVisible();
   await page
@@ -226,21 +232,21 @@ test('measure evidence, matrix coverage, typed triage, and global search are ope
   await page.getByRole('tab', { name: 'duplicate' }).click();
   await expect(page.getByText(/duplicate cases/)).toBeVisible();
 
-  await page.getByLabel('Search Meridian').fill('Executive Scorecard');
-  await page.getByLabel('Search Meridian').press('Enter');
+  await page.getByLabel('Search MetricGraph').fill('Executive Scorecard');
+  await page.getByLabel('Search MetricGraph').press('Enter');
   await expect(
     page.getByRole('heading', { name: /Results for “Executive Scorecard”/ }),
   ).toBeVisible();
   await expect(page.getByRole('link', { name: /Executive Scorecard/ })).toContainText('REPORT');
 });
 
-test('graph provides a focused, interactive 3D force-directed explorer', async ({ page }) => {
+test('graph provides a focused, interactive 3D network explorer', async ({ page }) => {
   await page.goto('/graph?focus=measure-net-revenue&lens=USAGE_IMPACT&depth=3&direction=UPSTREAM');
   await expect(page.getByRole('tab', { name: 'USAGE IMPACT' })).toHaveAttribute(
     'aria-selected',
     'true',
   );
-  await expect(page.getByRole('img', { name: /Interactive 3D Meridian/ })).toBeVisible();
+  await expect(page.getByRole('img', { name: /Interactive 3D MetricGraph/ })).toBeVisible();
   await expect(page.getByRole('button', { name: '2D' })).toHaveCount(0);
   const nodeFinder = page.getByLabel('Find node');
   const workspaceOption = nodeFinder.locator('option').filter({ hasText: 'Workspace' }).first();
@@ -250,7 +256,7 @@ test('graph provides a focused, interactive 3D force-directed explorer', async (
   await expect(
     page.getByText(/certified · .* promoted|No Power BI report endorsement captured/),
   ).toBeVisible();
-  await nodeFinder.selectOption({ label: 'Finance.[Net Revenue] · ObservedMeasure' });
+  await nodeFinder.selectOption({ label: 'Finance.[Net Revenue] · Observed Measure' });
   await expect(page.getByRole('heading', { name: 'Finance.[Net Revenue]' })).toBeVisible();
   const canvas = page.locator('canvas');
   await expect(canvas).toBeVisible();
@@ -299,6 +305,9 @@ test('primary shell is accessible, keyboard reachable, reduced-motion aware, and
   await expect(page.getByRole('button', { name: 'Open menu' })).toBeFocused();
   await expect(page.getByRole('heading', { name: 'Needs attention' })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath('overview-mobile.png'), fullPage: true });
+  await page.setViewportSize({ width: 320, height: 720 });
+  await expect(page.locator('.coverage-dial')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
 
 test('Report Designer explains regional support and blocks unrelated exports', async ({ page }) => {
@@ -335,11 +344,38 @@ test('Report Designer explains regional support and blocks unrelated exports', a
   const date = page.getByLabel('Effective date', { exact: true });
   await expect(date).toHaveCount(1);
   await expect(download).toBeEnabled();
+  const [archive, response] = await Promise.all([
+    page.waitForEvent('download'),
+    page.waitForResponse((result) => result.url().endsWith('/api/v1/agent/report/pbir')),
+    download.click(),
+  ]);
+  const artifact = (await response.json()) as PbirArtifactResponse;
+  expect(artifact.validation.structural).toBe('PASSED');
+  expect(artifact.publication).toMatchObject({
+    state: 'DRAFT_ONLY',
+    semanticModelWritePerformed: false,
+    reportPublishPerformed: false,
+  });
+  expect(archive.suggestedFilename()).toBe(artifact.fileName);
+  expect(await archive.failure()).toBeNull();
+  const confirmation = page.getByText(/PBIP structure validated/);
+  // A reused development API can have performed the optional online schema check.
+  const messages = {
+    PASSED: 'Official schema validation passed.',
+    NOT_RUN: 'Official schema validation was not run.',
+  };
+  await expect(confirmation).toContainText(messages[artifact.validation.officialSchemas]);
+  await expect(confirmation).toContainText(artifact.sha256.slice(0, 12));
+  await expect(confirmation).toContainText(
+    'MetricGraph did not change the model or publish the report.',
+  );
   await date.fill('2026-10-01');
+  await expect(confirmation).toHaveCount(0);
   await expect(download).toHaveCount(0);
   await expect(evidence).toHaveCount(0);
   await generate.click();
   await expect(evidence).toContainText('2026-10-01');
+  await expect(confirmation).toHaveCount(0);
 });
 
 test('Overview links to conflict evidence and queue routes retain stage, page and case', async ({
@@ -377,7 +413,7 @@ test('Overview links to conflict evidence and queue routes retain stage, page an
 test('search, help, themes and owner filtering work from the keyboard', async ({ page }) => {
   await page.goto('/catalog');
   const input = page.getByLabel('Filter KPI catalog');
-  const search = page.getByLabel('Search Meridian');
+  const search = page.getByLabel('Search MetricGraph');
   await input.fill('owner-kpi-2');
   await expect(page.locator('.kpi-card').first()).toContainText('Win Rate');
   await expect(page.locator('.kpi-card').first()).not.toContainText(

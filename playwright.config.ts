@@ -20,6 +20,8 @@ export default defineConfig({
   ],
   webServer: {
     command: 'npm run dev:demo',
+    // Generate real draft archives without fetching external Power BI schemas in the fixture.
+    env: { NODE_ENV: 'test' },
     url: 'http://127.0.0.1:4310/healthz',
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,

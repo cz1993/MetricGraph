@@ -23,21 +23,9 @@ The Fabric workspace-scope onboarding concept is shown below. It is part of the 
 
 The graph is a signature capability. It is not the entire application and should not be the default landing experience for every user.
 
-## 3. Reference assessment: 3d-force-graph
+## 3. Network diagram
 
-Vasturiano's `3d-force-graph` is the reference because it provides the force simulation, Three.js/WebGL renderer, and interaction primitives MetricGraph needs:
-
-- an immersive node-and-edge canvas;
-- clear filtering by node and relationship type;
-- click-to-focus behavior;
-- camera movement to a selected neighborhood;
-- dimming of unrelated nodes;
-- labels, hover feedback, and a selected-node inspector;
-- inbound and outbound relationship navigation;
-- node dragging and orbit controls;
-- fit-to-view, directional arrows, and active-link particles.
-
-The library uses Three.js/WebGL and a 3D force engine, exposes TypeScript definitions, and is MIT licensed. MetricGraph uses it as the runtime renderer while keeping the business-specific model, colors, workspace grouping, inspector, keyboard node finder, and accessibility behavior in the application layer.
+The visual reference is a technical drawing with a fine grid, orientation axes and screen-facing symbols. The Studio projects a stable 3D layout onto a high-resolution canvas. Users can turn the diagram, follow a connection or read the inspector without waiting for a force simulation to settle. Hover and selection leave the viewpoint alone.
 
 ### 3.1 Adopt
 
@@ -382,12 +370,12 @@ The default layout is:
 
 ```text
 ┌───────────────────────────────────────────────────────────────────────┐
-│ Context, search, effective date, actions                             │
+│ Scope, search, coverage and actions                                  │
 ├───────────────────────────────────────────────────────────────────────┤
 │ Lenses and graph controls                                            │
 ├───────────────────────────────────────────────────┬───────────────────┤
 │                                                   │                   │
-│ Focused 3D force-directed relationship canvas     │ Selected-item     │
+│ 3D relationship diagram and camera controls       │ Selected-item     │
 │                                                   │ inspector         │
 │                                                   │                   │
 ├───────────────────────────────────────────────────┴───────────────────┤
@@ -469,42 +457,21 @@ Shows:
 
 ## 9.3 Node language
 
-Node meaning is encoded through shape, icon, label, and color—not color alone.
+The key reflects the current view. The inspector identifies the selected record in words and shows its recorded status. Size indicates the record type and carries no approval decision.
 
-| Node type | Default shape | Meaning |
-|---|---|---|
-| Canonical KPI | Large filled circle with inner ring | Approved business concept |
-| KPI contract version | Double-ring circle | Effective-dated approved definition |
-| Projection | Hollow circle | MTD, YTD, prior period, rolling, variance, or similar operation |
-| Governed variant | Diamond | Concurrent materially different rule for a controlled scope |
-| Context dimension | Square | Product, region, date, channel, customer, department, or other context |
-| Observed measure | Small circle | Technical measure discovered in a semantic model or other source |
-| Semantic model | Stacked rectangle | Technical model containing measures and relationships |
-| Report or visual | Rounded rectangle | Consumption surface |
-| Owner or domain | Hexagon/person badge | Governance responsibility or business domain |
-| Sandbox scenario | Dashed hexagon | Temporary, simulated, or experimental metric |
-| Conflict or unresolved case | Warning-ring node | Governance issue requiring a decision |
-
-High-criticality nodes may be larger, but size must not imply approval or correctness.
+| Mark | Meaning |
+|---|---|
+| Striped globe | Estate or data product |
+| Faceted diamond | KPI concept, contract, variant or projection |
+| Hatched cube | Workspace, model or report |
+| Small circle | Observed measure, with status identified in the inspector |
+| Square | Dimension or other record |
 
 ## 9.4 Edge language
 
-| Relationship | Visual treatment | Interpretation |
-|---|---|---|
-| `IMPLEMENTS` | Solid teal arrow | An observed implementation is mapped to a KPI version |
-| `DEPENDS_ON` | Solid cyan arrow | Formula or model dependency |
-| `PROJECTION_OF` | Dotted cyan line | Time or comparison projection of a base KPI |
-| `VARIANT_OF` | Dashed violet line | Governed concurrent variant |
-| `SLICED_BY` | Dashed blue line | Context observed or supported with stated evidence |
-| `DISPLAYED_IN` | Solid amber arrow | Measure/KPI is presented in a report visual |
-| `CONSUMED_BY` | Solid amber arrow | External consumer uses the implementation |
-| `SIMILAR_TO` | Fine amber dotted line | Candidate semantic or implementation similarity |
-| `CONFLICTS_WITH` | Red opposing/double line | Same claimed identity with materially inconsistent logic |
-| `OWNED_BY` | Fine neutral line | Governance ownership |
-| `DERIVED_FROM` | Dashed neutral arrow | Sandbox or proposed metric derived from another definition |
-| `SUPERSEDES` | Time-marked arrow | New approved contract version replaces an earlier one |
+Fine lines show context. Selecting or hovering over a node highlights its immediate connections and shows arrows where there is room. Each inspector connection includes the direction and the recorded relationship name. An explanation follows a path through the returned records when one is available.
 
-Selecting an edge opens an evidence popover with source, confidence, dates, and extraction method.
+Workspace groups organize reports by workspace metadata. They appear separately from record and relationship counts. Reports without a workspace ID stay separate. Group membership does not establish dependency or report usage.
 
 ## 9.5 Measure-to-dimension relationships
 
@@ -521,144 +488,33 @@ The Business Map should prioritize `SCOPED_BY_CONTRACT`, `USED_AS_AXIS_WITH`, an
 
 ## 9.6 Graph interaction model
 
-### Entry
+### Opening a neighborhood
 
-The Graph Explorer opens with:
+The URL records the starting item, lens, depth and direction. A direct visit opens the Business lens at two hops. The depth control allows one to three hops. The API supplies scoped neighborhoods. The static demo traverses a single bounded estate sample and identifies records outside that sample. The graph shows the snapshot date, record and relationship counts, coverage and limitations.
 
-- a selected focus item;
-- the most appropriate lens for the initiating action;
-- one-hop neighborhood by default;
-- a visible effective date and business scope;
-- a coverage indicator;
-- a plain-language description of what the user is seeing.
+### Selection and navigation
 
-### Selection
-
-Selecting a node:
-
-- moves it toward the visual focus point;
-- highlights direct relationships;
-- dims unrelated nodes;
-- populates the inspector;
-- updates the URL with stable state;
-- displays an explanation path;
-- preserves a breadcrumb trail for backtracking.
-
-### Expansion
-
-Users can explicitly expand:
-
-- upstream dependencies;
-- downstream dependents;
-- reports and visuals;
-- variants and projections;
-- observed dimensions;
-- similar or conflicting measures;
-- owners and approvals.
-
-Expansion is directional and bounded. “Expand all” is not the default action.
-
-### Search and command actions
-
-Search can focus a known node. A command palette supports actions such as:
-
-- Explain this KPI
-- Show active definition for this context
-- Show implementation differences
-- Show reports affected by a change
-- Compare with another measure
-- Open in Fabric
-- Open full KPI record
-- Create review case
-- Create sandbox scenario
-
-### Single 3D force-directed mode
-
-The Graph Explorer uses one 3D force-directed renderer. It does not expose a 2D or table mode switch. Selection, filters, scope, effective date, and expanded neighborhood remain stable while users orbit, zoom, drag, fit, or focus the graph.
-
-A synchronized keyboard node finder provides deterministic access to every rendered entity. Selecting an item through that control focuses the camera and updates the same inspector used by pointer selection.
-
-### Screen-aligned node and text orientation
-
-Orbiting the 3D graph changes the projected **position** of a node, but it must never rotate the node glyph, text, badge, tooltip, or edge label away from the reader.
-
-All user-facing graph marks are rendered as screen-facing billboards:
-
-- names remain left-to-right and horizontally readable at every camera angle;
-- KPI circles, measure circles, dimension squares, model rectangles, report cards, and variant diamonds retain a stable screen orientation;
-- a diamond remains a diamond because of its semantic shape, not because it inherits the world rotation of the graph plane;
-- text is never mirrored, tilted, upside down, depth-aligned, or rotated with the mouse drag;
-- edge labels remain horizontal even when the edge itself is diagonal;
-- labels use a subtle background or halo to preserve contrast over edges;
-- overlapping labels are suppressed, offset, or prioritized rather than rotated to fit;
-- node selection, focus rings, and status badges use the same screen-space orientation.
-
-Implementation rule:
-
-```text
-world coordinates -> camera projection -> screen-space x/y
-                                      -> draw stable glyph
-                                      -> draw horizontal label
-```
-
-The graph renderer may rotate clusters and coordinates in 3D, but orientation transforms must not leak into screen-space UI elements. In a Three.js implementation, this can be achieved through sprite/billboard materials, camera-facing quaternions, or an HTML/SVG overlay synchronized to projected coordinates. The renderer must include regression tests at several camera angles.
-
-Pointer behavior must also distinguish navigation from selection. A drag beyond the configured movement threshold rotates the view and must not trigger a node click on release. Pointer-cancel and lost-capture states must cleanly reset interaction state.
+- Click a mark or label to inspect the record in place. Clear selection returns to an unselected view.
+- **Find node** and the connection list center the chosen item. **Focus selection** centers the current selection. None of these change the query.
+- **Explore from here** uses the selected record as the new starting point. **Upstream** follows inputs and **Downstream** traces consumers. Use Back or **Estate overview** to return.
+- **Expand view** gives the network the full window. Escape closes the open help dialog first, then returns to the inspector layout.
 
 ### Motion and orbit safety
 
-- No automatic rotation in standard mode.
-- Camera fly-to uses a short ease-out transition.
-- Horizontal and vertical orbit angles are bounded so the graph cannot collapse into an edge-on, unreadable projection.
-- Layout settling is limited and then frozen.
-- A **Reset view** action restores the approved camera, zoom, and focus.
-- A reduced-motion preference disables fly-to and animated expansion.
-- A separate presentation mode may enable slow auto-rotation after explicit activation.
+- Drag anywhere to rotate freely at every zoom level. A drag of four CSS pixels or more cannot select a record on release. Pointer cancellation, lost capture and window blur release the gesture.
+- Shift-drag, right-drag or choose **Pan** to move the view. Scroll to zoom at the pointer. On touch screens, drag with one finger to orbit and use two fingers to pan and pinch.
+- Alt-drag or Option-drag changes one local position. It never edits source records.
+- With focus on the canvas, use arrows to move, Shift plus arrows to pan, + and − to zoom and Enter to focus the selection.
+- **Fit graph** (F) keeps the angle. **Reset view** (Home) restores the original layout and camera. Both keep the selected record and existing canvas.
+- Explicit camera transitions last up to 260 ms and stop on user input. Reduced motion skips the transition. The idle diagram stays still.
+
+### Screen-aligned marks
+
+Project 3D coordinates before drawing the symbols, labels, selection rings and pointer targets. A label stays horizontal even when the network is upside down. Prioritize the hovered and selected records. Suppress overlapping captions and keep all records available through the finder.
 
 ## 9.7 Selected-item inspector
 
-The inspector has four tabs:
-
-### Summary
-
-- name and type;
-- trust/status badges;
-- plain-language definition;
-- owner and domain;
-- observed uses;
-- implementation count and conformance;
-- health score with explanation;
-- relationship explanation path.
-
-### Business
-
-- business question;
-- scope;
-- effective dates;
-- inclusions/exclusions;
-- grain, unit, and time basis;
-- variants and exceptions;
-- approvals.
-
-### Technical
-
-- expression or formula snapshot;
-- semantic model and object identifiers;
-- dependency list;
-- source connector;
-- validation evidence;
-- external-tool links.
-
-### History
-
-- prior contract versions;
-- mapping changes;
-- review decisions;
-- approval history;
-- scan observations;
-- deprecation or replacement events.
-
-The inspector ends with context-aware primary actions, such as Open KPI Record, Compare, Show Impact, Assign Review, or Promote Sandbox Draft.
+Show the selected type, name, status, available coverage, related record links and immediate connections. Expand details for record properties, explanations and available report paths. Workspace containers have report, endorsement, lineage and coverage summaries derived from the visible records. If no connections are visible, offer another lens or depth.
 
 ## 9.8 Explanation paths
 
@@ -675,36 +531,11 @@ The explanation path is essential for business trust and for AI/MCP retrieval. I
 
 ## 9.9 Layout strategy
 
-MetricGraph should not use an unconstrained live force layout for every session. The preferred strategy is:
-
-1. derive communities and domain clusters server-side;
-2. compute and cache stable base positions;
-3. reserve semantic zones for KPI family, context, implementation, and consumption nodes;
-4. apply a brief local collision-relaxation step after expansion;
-5. freeze positions once settled;
-6. preserve positions for saved views and shared links;
-7. use deterministic seeds for reproducibility.
-
-A user returning to the same KPI family should recognize the map.
+Start at the focus record, place neighboring branches in sectors and separate marks with a bounded force calculation before the first frame. Reuse those positions during interaction and resize. The same ordered data produces the same starting layout. A new neighborhood starts a new layout.
 
 ## 9.10 Density and performance
 
-The graph API returns a reduced view model rather than the complete graph store.
-
-Initial targets:
-
-- 25–150 visible nodes for ordinary business exploration;
-- one-hop neighborhood by default;
-- two hops available through an explicit control;
-- labels for the selected node, KPI concepts, warnings, and high-value neighbors;
-- server-side node/edge filtering;
-- cached layout coordinates;
-- WebGL instancing for nodes and batched edge rendering;
-- worker-based layout and graph reduction where supported;
-- level-of-detail rendering as users zoom;
-- a clear notice when results are sampled, capped, or incomplete.
-
-When a requested graph exceeds the useful visual range, the interface should recommend filters or a narrower scope instead of attempting to render a hairball. The node finder remains available for every entity retained in the bounded view.
+The API bounds the result to 150 records. The demo overview samples at most 120 records. The renderer draws only on changes and during explicit transitions. It batches requests into the next browser frame, caches drawing paths and text widths, and adjusts label density for zoom and available space. The finder includes every visible record and workspace group.
 
 ## 10. Key end-to-end UI flows
 
@@ -770,15 +601,11 @@ The setup must explain what MetricGraph reads, what it stores, and what it does 
 
 ## 11.1 Direction
 
-The product should feel:
+MetricGraph uses the folded mark, technical drawings and cobalt accents on cool white or midnight navy. Follow the [shared controls and palette](../../design.md) across Studio. The current destination has a raised face and a double slash. A recessed key identifies the selected review stage. A tinted row marks the selected case. Approval, conflicts, missing evidence and sandbox status each have a text label and an icon.
 
-- calm rather than flashy;
-- premium rather than ornamental;
-- analytical without looking like a developer tool;
-- native enough to coexist with Microsoft Fabric;
-- distinctive enough to have its own identity.
+Keep the catalog in ruled rows so analysts can compare names, owners and status. Show competing formulas side by side on graphite and stack them on narrow screens. Group the measure name and its Explore action together when the inventory reflows on phones. Keep all four workspace impact counts legible, even in a narrow inspector.
 
-The proposed visual direction uses deep slate surfaces, controlled teal/cyan accents, restrained glow within the graph, generous spacing, clear type hierarchy, and softly bounded panels. Glow is reserved for selected or high-attention graph elements; it should not appear across ordinary forms and tables.
+Globes, hatched cubes and faceted diamonds connect the page illustrations to the network. Header drawings are decorative and give way to content on compact screens. Only the graph and its inspector represent specific records and relationships.
 
 ## 11.2 Component foundation
 
@@ -808,18 +635,13 @@ Create MetricGraph-specific components for:
 
 ## 11.3 Themes
 
-Support from the start:
+On startup, read the saved light or dark choice from `metricgraph-theme`. If there is no saved choice, use the device appearance. The toolbar toggle works for the current visit even if the browser blocks storage. The same behavior applies to the hosted demo.
 
-- dark theme;
-- light theme;
-- system theme;
-- high-contrast mode.
-
-The dark theme may be the showcase experience for the 3D graph, but no workflow should depend on it.
+`tokens.css` defines control dimensions and spacing. `theme.css` defines the Studio palette, controls and bevel fallback. Fluent controls reference the palette through `fluentTheme.ts`. The network redraws in place after a theme change and preserves the camera and selection. Text and focus indicators must remain legible in both themes. Check forced colors separately when validating accessibility.
 
 ## 11.4 Typography
 
-Use the Fabric/Fluent-compatible system font stack for application text. Business definitions prioritize comfortable reading, while formulas and technical identifiers use a monospace font. Minimum ordinary body text should not be reduced to graph-HUD sizes.
+Bundle Manrope locally for navigation, forms, headings, numeric displays and graph captions. Use tabular digits for comparable values. Keep DAX and structured evidence in monospace. When fonts load, refresh canvas text measurements before placing labels.
 
 ## 11.5 Status language
 
@@ -876,7 +698,7 @@ MetricGraph Web Client
 │   ├── Graph query client
 │   ├── Lens reducer
 │   ├── Layout cache
-│   ├── 3D force-directed renderer
+│   ├── projected 3D renderer
 │   ├── keyboard node finder
 │   └── inspector/explanation service
 ├── Fabric scope and connection manager
@@ -893,10 +715,9 @@ MetricGraph Web Client
 
 - React and TypeScript;
 - Fluent UI React v9 for standard components;
-- `3d-force-graph` with Three.js/WebGL for the 3D renderer;
-- Web Workers for layout/reduction work;
+- Canvas 2D for the projected 3D network and SVG for matching key and inspector symbols;
 - a query/cache layer for graph view models;
-- URL-addressable state for selected item, lens, scope, date, depth, and direction.
+- URL-addressable state for the starting item, lens, depth and direction.
 
 ### 14.2 Renderer abstraction
 
@@ -931,8 +752,8 @@ When deployed as a Fabric App or Fabric-integrated web app:
 - inherit theme context where practical;
 - use approved Fabric deep links;
 - keep the graph renderer isolated from hosting assumptions;
-- test WebGL, iframe/sandbox, memory, and browser-policy constraints early;
-- keep the keyboard node finder, inspector, and record links operable when WebGL or hosting constraints prevent spatial interaction.
+- test canvas, iframe, memory and browser-policy constraints early;
+- keep the keyboard node finder, inspector, and record links operable when display or hosting constraints prevent spatial interaction.
 
 ## 15. Initial delivery scope
 
@@ -944,11 +765,11 @@ The initial product delivery should include polished experiences for:
 4. Review Queue and side-by-side reconciliation case.
 5. Graph Explorer with Business Map, Dependencies, Usage & Impact, Reconciliation, and Sandbox lenses.
 6. Selected-node inspector and relationship explanation paths.
-7. Single 3D force-directed renderer plus synchronized keyboard node finder.
+7. Single projected 3D renderer plus synchronized keyboard node finder.
 8. Sandbox list, detail, expiry, and promotion-to-draft flow.
 9. Connections page with line-separated Fabric workspace entry, stable-ID resolution, ambiguity handling, capability preflight, asynchronous scan progress, and coverage status.
 10. Loading, empty, error, permission, throttling, cross-workspace dependency, and incomplete-coverage states.
-11. Screen-facing hover labels, orbit controls, reset/fit view, click-to-focus, and drag-versus-click protection.
+11. Screen-facing hover labels, orbit controls, reset/fit view, in-place selection, explicit focus and drag-versus-click protection.
 12. Dark, light, and reduced-motion support.
 13. Responsive desktop behavior and keyboard-accessible core workflows.
 
@@ -1024,15 +845,11 @@ Core usability studies should measure:
 
 ## 18. Reference and licensing boundary
 
-MetricGraph uses Vasturiano's `3d-force-graph` as the reference implementation and runtime library for force simulation, Three.js/WebGL rendering, orbit controls, camera focus, directional links, and graph fitting. The source project is available under the MIT License, whose notice must be preserved in applicable distributions and third-party notices.
-
-The preferred approach is independent implementation using documented open-source libraries and original MetricGraph product design. This keeps the user experience aligned to KPI governance, avoids inherited technical-product assumptions, and allows the graph layer to evolve independently.
+The earlier prototype used `3d-force-graph`. The Studio now implements projection, drawing and camera gestures directly with browser APIs. The prototype references below document the earlier design.
 
 ## 19. Decision
 
-MetricGraph will include a single high-quality 3D force-directed Graph Explorer in its initial product design and delivery. It follows the interaction model of `3d-force-graph`, while the broader application remains a business-first KPI catalog, review, approval, sandbox, and health-management experience.
-
-The graph is justified only when it improves comprehension, evidence, navigation, reconciliation, or impact analysis. Where a table, comparison panel, or plain-language explanation is clearer, MetricGraph will use that form instead.
+Keep a single 3D diagram. Users can read the same relationships through the finder and inspector. The registry remains authoritative. A camera change or local layout adjustment never changes evidence or governance state.
 
 ## Appendix A - Reference sources
 

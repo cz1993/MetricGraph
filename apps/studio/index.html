@@ -3,12 +3,39 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="dark light" />
+    <meta
+      name="description"
+      content="Explore KPI definitions, review conflicting measures, and trace report dependencies in MetricGraph Studio."
+    />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      // Resolve the saved appearance before the Studio or its first chart paints.
+      (() => {
+        let saved;
+        try {
+          saved = localStorage.getItem('metricgraph-theme');
+        } catch {
+          // Embedded browsers may disable storage.
+        }
+        document.documentElement.dataset.theme =
+          saved === 'dark' || saved === 'light'
+            ? saved
+            : matchMedia('(prefers-color-scheme: dark)').matches
+              ? 'dark'
+              : 'light';
+      })();
+    </script>
+    <link rel="stylesheet" href="/src/theme.css" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <title>Meridian · KPI Studio</title>
+    <title>MetricGraph · KPI Studio</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <noscript
+        >Enable JavaScript to search KPI definitions and explore the evidence in MetricGraph
+        Studio.</noscript
+      >
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

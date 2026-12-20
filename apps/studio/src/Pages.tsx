@@ -1,7 +1,4 @@
 import {
-  BookOpenRegular,
-  TableRegular,
-  DocumentRegular,
   AppsListDetailRegular,
   ArrowExportRegular,
   ArrowRightRegular,
@@ -23,7 +20,7 @@ import {
 } from '@fluentui/react-icons';
 import { Button, ProgressBar, Textarea } from '@fluentui/react-components';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
-import { lazy, Suspense, useState, useRef, useEffect } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Link, useParams, useSearchParams } from './router.js';
 import type {
   DaxPreviewRequest,
@@ -34,6 +31,7 @@ import type {
   ReportDesignRequest,
   ScanJob,
 } from '@metricgraph/contracts';
+import { DiagramSymbol } from './DiagramSymbol.js';
 import { queries, type MeasureView, type ResolutionView, type ReviewCaseView } from './api.js';
 import {
   CoverageBadge,
@@ -43,16 +41,12 @@ import {
   LoadingState,
   MetricCard,
   moveTab,
+  revealSelectedTab,
   PageHeader,
   SectionTitle,
   StatusBadge,
 } from './components.js';
-import type { WorkspaceContainerSelection } from './GraphCanvas.js';
-
-const GraphCanvas = lazy(async () => {
-  const module = await import('./GraphCanvas.js');
-  return { default: module.GraphCanvas };
-});
+const Explorer = lazy(() => import('./graph/Explorer.js'));
 
 function QueryBoundary<T>({
   query,
@@ -71,12 +65,6 @@ function QueryBoundary<T>({
       />
     );
   return children(query.data);
-}
-
-function propertyText(value: unknown): string {
-  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean')
-    return String(value);
-  return 'Recorded evidence';
 }
 
 function formatDate(value: string) {
@@ -98,12 +86,11 @@ function OverviewGovernanceSection() {
     >
       <div className="overview-section-heading">
         <div>
-          <span className="eyebrow">Workspace</span>
           <h2 id="governance-heading">Governance health</h2>
           <p>Control coverage, maturity, and the highest-value actions for this KPI scope.</p>
         </div>
         <Link className="text-link" to="/governance">
-          Open detailed controls <ArrowRightRegular />
+          Open detailed controls
         </Link>
       </div>
       <QueryBoundary query={governance}>
@@ -128,10 +115,10 @@ function OverviewGovernanceSection() {
                 </div>
               </div>
               <div>
-                <span className="card-kicker">Current maturity</span>
                 <h3>
                   Fabric governance maturity {data.maturity.level} · {data.maturity.label}
                 </h3>
+                <span className="detail-label">Current maturity</span>
                 <p>{data.maturity.narrative}</p>
               </div>
             </article>
@@ -146,9 +133,7 @@ function OverviewGovernanceSection() {
                     <strong>{action.title}</strong>
                     <small>{action.impact}</small>
                   </span>
-                  <span>
-                    {action.score}% <ArrowRightRegular />
-                  </span>
+                  <span>{action.score}%</span>
                 </Link>
               ))}
             </article>
@@ -200,17 +185,33 @@ function Pagination({
   );
 }
 
+function EvidenceState({ complete }: { complete: boolean }) {
+  return (
+    <span className={complete ? 'evidence-state complete' : 'evidence-state'}>
+      {complete ? <CheckmarkCircleRegular aria-hidden /> : <WarningRegular aria-hidden />}
+      {complete ? 'Complete' : 'Incomplete'}
+    </span>
+  );
+}
+
 function CoverageDial({ fraction }: { fraction: number }) {
   const percentage = Math.round(fraction * 100);
   return (
     <figure className="coverage-dial">
       <svg viewBox="0 0 240 130" aria-hidden>
+        <path
+          d="M0 120h37m166 0h37M120 0v40M3 8h10m-5-5v10M227 8h10m-5-5v10"
+          fill="none"
+          stroke="var(--instrument-line)"
+        />
         {Array.from({ length: 81 }, (_, i) => (
           <path
             key={i}
             d={'M 120 6 V ' + (i % 8 === 0 ? 37 : 29)}
             transform={'rotate(' + ((i * 180) / 80 - 90) + ' 120 120)'}
-            stroke={i < Math.round(81 * fraction) ? '#c1facf' : '#497165'}
+            stroke={
+              i < Math.round(81 * fraction) ? 'var(--instrument-fill)' : 'var(--instrument-line)'
+            }
             strokeWidth="2.3"
           />
         ))}
@@ -218,7 +219,7 @@ function CoverageDial({ fraction }: { fraction: number }) {
           d="M 42 120 A 78 78 0 0 1 198 120"
           pathLength="100"
           fill="none"
-          stroke="#ff986b"
+          stroke="var(--instrument-marker)"
           strokeWidth="2"
           strokeDasharray={fraction * 100 + ' 100'}
         />
@@ -227,7 +228,7 @@ function CoverageDial({ fraction }: { fraction: number }) {
           cy="120"
           r="4"
           transform={'rotate(' + fraction * 180 + ' 120 120)'}
-          fill="#ff986b"
+          fill="var(--instrument-marker)"
         />
       </svg>
       <figcaption>
@@ -251,60 +252,48 @@ export function OverviewPage() {
           <p>Track KPI definitions, review decisions and evidence across workspaces.</p>
         </div>
         <Link className="button-link primary" to="/reviews">
-          Open work queue <ArrowRightRegular />
+          <AppsListDetailRegular aria-hidden /> Open work queue
         </Link>
       </div>
       <QueryBoundary query={overview}>
         {({ estate, coverage, attention, recentActivity }) => (
           <>
-            <section className="estate-strip panel" aria-label="Estate summary">
+            <section className="estate-strip" aria-label="Estate summary">
               {(
                 [
+                  ['Governed KPIs', estate.kpis, 'Business definitions', '/catalog'],
                   [
-                    BookOpenRegular,
-                    'Governed KPIs',
-                    estate.kpis,
-                    'Business definitions',
-                    '/catalog',
-                  ],
-                  [
-                    TableRegular,
                     'Observed measures',
                     estate.measures,
                     estate.semanticModels.toLocaleString() +
-                      ' semantic models · ' +
+                      ' semantic models, ' +
                       (estate.dimensions ?? 0).toLocaleString() +
                       ' dimensions',
                     '/measures',
                   ],
                   [
-                    DocumentRegular,
                     'Reports in scope',
                     estate.reports,
                     (estate.orphanedReports ?? 0).toLocaleString() + ' unlinked reports',
                     '/graph',
                   ],
                   [
-                    AppsListDetailRegular,
                     'Pending reviews',
                     attention.pendingReviews,
                     (attention.placeholders ?? 0).toLocaleString() + ' placeholders',
                     '/reviews',
                   ],
                 ] as const
-              ).map(([Icon, label, value, detail, to]) => (
+              ).map(([label, value, detail, to]) => (
                 <Link key={label} to={to}>
-                  <span>
-                    <Icon aria-hidden />
-                    {label}
-                  </span>
+                  <span>{label}</span>
                   <strong>{value.toLocaleString()}</strong>
                   <small>{detail}</small>
                 </Link>
               ))}
             </section>
             <div className="overview-layout">
-              <section className="panel attention-panel">
+              <section className="attention-panel">
                 <SectionTitle title="Needs attention" />
                 <div className="attention-list">
                   {(
@@ -353,16 +342,14 @@ export function OverviewPage() {
                 <SectionTitle
                   title="Evidence coverage"
                   action={
-                    <span className="evidence-state">
-                      {[
+                    <EvidenceState
+                      complete={[
                         coverage.visualUsage,
                         coverage.inventory,
                         coverage.semanticMetadata,
                         coverage.dependency,
-                      ].every((n) => n === 1)
-                        ? 'Complete'
-                        : 'Incomplete'}
-                    </span>
+                      ].every((n) => n === 1)}
+                    />
                   }
                 />
                 <CoverageDial fraction={coverage.visualUsage} />
@@ -386,7 +373,7 @@ export function OverviewPage() {
               </section>
             </div>
             {coverage.limitationSummary?.length ? (
-              <section className="panel risk-summary" aria-label="Coverage risk summary">
+              <section className="risk-summary" aria-label="Coverage risk summary">
                 <SectionTitle
                   title="Coverage limitations"
                   action={
@@ -411,7 +398,7 @@ export function OverviewPage() {
               </section>
             ) : null}
             <OverviewGovernanceSection />
-            <section className="panel activity-panel">
+            <section className="activity-panel">
               <SectionTitle title="Recent governed activity" />
               <div className="activity-grid">
                 {recentActivity.slice(0, 4).map((event) => (
@@ -440,29 +427,25 @@ export function OverviewPage() {
 function KpiCard({ concept }: { concept: KPIConcept }) {
   return (
     <Link to={`/catalog/${concept.id}`} className="kpi-card">
-      <div className="kpi-card-top">
-        <span className={`domain-icon ${concept.domain.toLowerCase()}`}>
-          {concept.domain.slice(0, 1)}
-        </span>
-        <div>
-          <StatusBadge tone={concept.lifecycle === 'APPROVED' ? 'success' : 'neutral'}>
-            {concept.lifecycle}
-          </StatusBadge>
-          <StatusBadge>{concept.criticality}</StatusBadge>
-        </div>
+      <DiagramSymbol mark="facet" tone="blue" size={30} />
+      <div className="kpi-title">
+        <h2>{concept.name}</h2>
+        <p>{concept.businessQuestion}</p>
       </div>
-      <h3>{concept.name}</h3>
-      <p>{concept.businessQuestion}</p>
       <div className="kpi-meta">
-        <span>
-          <ShieldCheckmarkRegular /> {concept.domain}
-        </span>
-        <span>Owner · {concept.ownerId.replace('owner-', '').replaceAll('-', ' ')}</span>
+        <span>{concept.domain}</span>
+        <span>Owner {concept.ownerId.replace('owner-', '').replaceAll('-', ' ')}</span>
+      </div>
+      <div className="kpi-state">
+        <StatusBadge tone={concept.lifecycle === 'APPROVED' ? 'success' : 'neutral'}>
+          {concept.lifecycle}
+        </StatusBadge>
+        <StatusBadge>{concept.criticality}</StatusBadge>
       </div>
       <div className="kpi-card-footer">
         <span>{concept.aliases.length} aliases</span>
         <span>
-          Open record <ChevronRightRegular />
+          Open record <ChevronRightRegular aria-hidden />
         </span>
       </div>
     </Link>
@@ -481,7 +464,7 @@ export function CatalogPage() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow="Workspace"
+        drawing="catalog"
         title="KPI Catalog"
         description="Find a business definition and check its owner, approval status and implementations."
       />
@@ -509,7 +492,7 @@ export function CatalogPage() {
       <QueryBoundary query={kpis}>
         {() =>
           filtered?.length ? (
-            <section className="kpi-grid">
+            <section className="kpi-grid" aria-label="KPI records">
               {filtered.map((concept) => (
                 <KpiCard key={concept.id} concept={concept} />
               ))}
@@ -532,8 +515,8 @@ function MeasureClassification({ item }: { item: MeasureView }) {
     <div className="classification-cell">
       <StatusBadge
         tone={
-          item.classification.classification === 'CANONICAL_KPI_CANDIDATE'
-            ? 'success'
+          item.classification.classification.endsWith('_CANDIDATE')
+            ? 'info'
             : item.classification.secondaryTags.includes('PLACEHOLDER_EXPRESSION')
               ? 'warning'
               : 'neutral'
@@ -551,6 +534,15 @@ function usageLabel(count: number | undefined, unit: 'visual' | 'report') {
     return unit === 'visual' ? 'Visual count unknown' : 'Report count unknown';
   return count.toLocaleString() + ' ' + unit + (count === 1 ? '' : 's');
 }
+
+const inventoryHeadings = [
+  'Measure',
+  'Classification',
+  'Visual usage',
+  'Dependencies',
+  'Coverage',
+  'Graph',
+] as const;
 
 export function MeasuresPage() {
   const [params] = useSearchParams();
@@ -573,11 +565,11 @@ export function MeasuresPage() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow="Explore"
+        drawing="trace"
         title="Measures"
         description="Inspect formulas, classifications and report usage. Candidates need approval before they become governed KPIs."
       />
-      <div className="catalog-toolbar measures-toolbar panel">
+      <div className="catalog-toolbar measures-toolbar">
         <form
           className="inline-search"
           role="search"
@@ -611,8 +603,9 @@ export function MeasuresPage() {
             <option value="UNRESOLVED_MEASURE">Unresolved</option>
           </select>
         </label>
-        <div className="view-switch" role="group" aria-label="Measures view">
+        <div className="view-switch key-tray" role="group" aria-label="Measures view">
           <button
+            type="button"
             className={view === 'inventory' ? 'active' : ''}
             aria-pressed={view === 'inventory'}
             onClick={() => setView('inventory')}
@@ -620,6 +613,7 @@ export function MeasuresPage() {
             <ListRegular /> Inventory
           </button>
           <button
+            type="button"
             className={view === 'matrix' ? 'active' : ''}
             aria-pressed={view === 'matrix'}
             onClick={() => setView('matrix')}
@@ -637,12 +631,11 @@ export function MeasuresPage() {
                   <table>
                     <thead>
                       <tr>
-                        <th>Measure</th>
-                        <th>Classification</th>
-                        <th>Visual usage</th>
-                        <th>Dependencies</th>
-                        <th>Coverage</th>
-                        <th>Graph</th>
+                        {inventoryHeadings.map((column) => (
+                          <th key={column} scope="col">
+                            {column}
+                          </th>
+                        ))}
                       </tr>
                     </thead>
                     <tbody>
@@ -651,22 +644,37 @@ export function MeasuresPage() {
                           <td>
                             <strong>{item.name}</strong>
                             <span className="cell-sub">
-                              {item.workspaceName ?? 'Workspace'} ·{' '}
+                              {item.workspaceName ?? 'Workspace'} /{' '}
                               {item.modelName ?? item.semanticModelId}
-                              {' · '}
+                              {' / '}
                               {item.tableName}
                             </span>
                           </td>
                           <td>
+                            <span
+                              className="inventory-label"
+                              data-label={inventoryHeadings[1]}
+                              aria-hidden="true"
+                            />
                             <MeasureClassification item={item} />
                           </td>
                           <td>
+                            <span
+                              className="inventory-label"
+                              data-label={inventoryHeadings[2]}
+                              aria-hidden="true"
+                            />
                             <strong>{usageLabel(item.usageCount, 'visual')}</strong>
                             <span className="cell-sub">
                               {usageLabel(item.reportCount, 'report')}
                             </span>
                           </td>
                           <td>
+                            <span
+                              className="inventory-label"
+                              data-label={inventoryHeadings[3]}
+                              aria-hidden="true"
+                            />
                             {typeof item.inboundDependencyCount === 'number' &&
                             typeof item.outboundDependencyCount === 'number'
                               ? (
@@ -675,6 +683,11 @@ export function MeasuresPage() {
                               : 'Unknown'}
                           </td>
                           <td>
+                            <span
+                              className="inventory-label"
+                              data-label={inventoryHeadings[4]}
+                              aria-hidden="true"
+                            />
                             <CoverageBadge state={item.provenance.coverageState} />
                           </td>
                           <td>
@@ -739,7 +752,7 @@ export function MeasuresPage() {
               </section>
             ) : (
               <EmptyState
-                title="No measure–dimension co-usage observed"
+                title="No shared usage of measures and dimensions observed"
                 body="The matrix remains empty until report definitions expose both measure and column bindings. This is a coverage statement, not evidence that dimensions are unused."
               />
             )
@@ -761,7 +774,7 @@ export function SearchPage() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow="Search"
+        drawing="search"
         title={`Results for “${query}”`}
         description="Search spans governed KPIs, observed measures, and reports in the active registry."
       />
@@ -880,9 +893,9 @@ function DecisionPanel({ decision }: { decision: KpiDecision | undefined }) {
           .join(' · ')}
       </p>
       <span>
-        {decision.effectiveDate ? 'Effective ' + decision.effectiveDate + ' · ' : ''}
+        {decision.effectiveDate ? 'Effective ' + decision.effectiveDate + ', ' : ''}
         Source coverage {decision.coverage.toLowerCase()}{' '}
-        {decision.observedAt ? ' · observed ' + decision.observedAt.slice(0, 10) : ''}
+        {decision.observedAt ? ', observed ' + decision.observedAt.slice(0, 10) : ''}
       </span>
       {decision.gaps
         .filter((g) => g !== decision.message)
@@ -950,6 +963,7 @@ export function KpiRecordPage() {
                 <div className="record-title-row">
                   <div>
                     <div className="record-badges">
+                      <DiagramSymbol mark="facet" tone="cyan" size={25} />
                       <StatusBadge
                         tone={data.concept.lifecycle === 'APPROVED' ? 'success' : 'warning'}
                       >
@@ -984,7 +998,7 @@ export function KpiRecordPage() {
                 </label>
               ) : null}
               <DecisionPanel decision={data.activeResolution} />
-              <div className="record-tabs" role="tablist" aria-label="KPI record">
+              <div className="record-tabs key-tray" role="tablist" aria-label="KPI record">
                 {Object.entries({
                   summary: 'Summary',
                   business: 'Business',
@@ -999,6 +1013,7 @@ export function KpiRecordPage() {
                     key={value}
                     type="button"
                     role="tab"
+                    ref={tab === value ? revealSelectedTab : undefined}
                     aria-selected={tab === value}
                     tabIndex={tab === value ? 0 : -1}
                     onKeyDown={moveTab}
@@ -1011,13 +1026,13 @@ export function KpiRecordPage() {
               {tab === 'summary' ? (
                 <div className="record-layout">
                   <section className="panel definition-card">
-                    <span className="card-kicker">
+                    <h2>{version?.definition ?? 'Definition pending approval.'}</h2>
+                    <span className="detail-label">
                       {(version?.lifecycle ?? 'DRAFT')
                         .toLocaleLowerCase()
                         .replace(/^./, (value) => value.toUpperCase())}{' '}
-                      business definition · v{version?.version ?? 1}
+                      business definition, v{version?.version ?? 1}
                     </span>
-                    <h2>{version?.definition ?? 'Definition pending approval.'}</h2>
                     <div className="definition-grid">
                       <div>
                         <span>Grain</span>
@@ -1060,7 +1075,7 @@ export function KpiRecordPage() {
                       </div>
                     </div>
                   </section>
-                  <aside className="record-aside">
+                  <aside className="record-aside" aria-label="KPI ownership and health">
                     <section className="panel owner-card">
                       <SectionTitle title="Ownership" />
                       <dl>
@@ -1088,11 +1103,7 @@ export function KpiRecordPage() {
                         {data.implementationBindings.length} observed implementation(s);{' '}
                         {conflictCount} conflicting binding(s).
                       </p>
-                      {conflictCount > 0 ? (
-                        <Link to="/reviews">
-                          Review conflict <ArrowRightRegular />
-                        </Link>
-                      ) : null}
+                      {conflictCount > 0 ? <Link to="/reviews">Review conflict</Link> : null}
                     </section>
                   </aside>
                   <section className="panel span-full">
@@ -1157,7 +1168,7 @@ function RecordTab({ tab, data }: { tab: string; data: Awaited<ReturnType<typeof
                     <CoverageBadge state={measure.provenance.coverageState} />
                   </td>
                   <td>
-                    <StatusBadge tone="success">Observed</StatusBadge>
+                    <StatusBadge tone="info">Observed</StatusBadge>
                   </td>
                 </tr>
               ))}
@@ -1276,7 +1287,7 @@ function interpretDax(expression: string | undefined): string {
     return 'This iterates rows to derive a result; reviewers should check row grain, filters, and whether the row logic matches the business definition.';
   if (/^SUM\(/i.test(dax))
     return 'This aggregates a column directly and is likely a base metric or component measure.';
-  return 'Meridian captured the expression, but this first-pass interpreter needs steward review for the exact business meaning.';
+  return 'MetricGraph captured the expression, but this first-pass interpreter needs steward review for the exact business meaning.';
 }
 
 function usageSummary(item: ReviewCaseView) {
@@ -1296,12 +1307,6 @@ function usageSummary(item: ReviewCaseView) {
   };
 }
 
-function boundedDepth(value: string | null, fallback = 2) {
-  const parsed = Number(value ?? fallback);
-  if (!Number.isFinite(parsed)) return fallback;
-  return Math.min(3, Math.max(1, Math.trunc(parsed)));
-}
-
 function graphLink(
   focusId: string,
   lens: string,
@@ -1311,18 +1316,32 @@ function graphLink(
   return `/graph?focus=${encodeURIComponent(focusId)}&lens=${lens}&depth=${depth}&direction=${direction}`;
 }
 
+function CaseMark({ stage }: { stage: ReviewCaseView['triageType'] }) {
+  if (stage === 'GOVERNED')
+    return (
+      <span className="case-mark success">
+        <ShieldCheckmarkRegular aria-hidden />
+      </span>
+    );
+  if (stage === 'CANDIDATE')
+    return (
+      <span className="case-mark info">
+        <SearchRegular aria-hidden />
+      </span>
+    );
+  return (
+    <span className={stage === 'CONFLICTING' ? 'case-mark danger' : 'case-mark warning'}>
+      <WarningRegular aria-hidden />
+    </span>
+  );
+}
+
 export function ReviewPage() {
   const [params, setParams] = useSearchParams();
   const stage =
     triageColumns.find((c) => c.key === params.get('triage')?.toUpperCase()) ?? triageColumns[1]!;
   const triage = stage.key;
-  const tabs = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const selected = tabs.current?.querySelector<HTMLElement>('[aria-selected=true]');
-    if (selected && tabs.current)
-      tabs.current.scrollLeft =
-        selected.offsetLeft - (tabs.current.clientWidth - selected.offsetWidth) / 2;
-  }, [triage]);
+
   const requested = Number(params.get('page'));
   const page =
     Number.isSafeInteger(requested) && requested > 0 && requested <= 100000 ? requested : 1;
@@ -1343,15 +1362,17 @@ export function ReviewPage() {
   return (
     <div className="page review-page">
       <PageHeader
-        eyebrow="Review"
+        drawing="review"
         title="Work Queue"
         description="Choose a stage, inspect the supporting evidence and record your decision."
       />
-      <div ref={tabs} className="triage-board" role="tablist" aria-label="Review stages">
+      <div className="triage-board key-tray" role="tablist" aria-label="Review stages">
         {triageColumns.map((column, index) => (
           <button
+            type="button"
             key={column.key}
             role="tab"
+            ref={triage === column.key ? revealSelectedTab : undefined}
             aria-selected={triage === column.key}
             tabIndex={triage === column.key ? 0 : -1}
             className={triage === column.key ? 'active' : ''}
@@ -1399,6 +1420,7 @@ export function ReviewPage() {
                 </div>
                 {data.items.map((item) => (
                   <button
+                    type="button"
                     key={item.id}
                     className={`review-case ${selected?.id === item.id ? 'active' : ''}`}
                     aria-pressed={selected?.id === item.id}
@@ -1410,19 +1432,7 @@ export function ReviewPage() {
                         );
                     }}
                   >
-                    <span
-                      className={`case-mark ${
-                        item.triageType === 'CANDIDATE'
-                          ? 'success'
-                          : item.triageType === 'GOVERNED'
-                            ? 'success'
-                            : item.type.includes('DIFFERENT_FORMULA')
-                              ? 'danger'
-                              : 'warning'
-                      }`}
-                    >
-                      <WarningRegular />
-                    </span>
+                    <CaseMark stage={item.triageType} />
                     <span>
                       <strong>
                         {item.right
@@ -1540,7 +1550,7 @@ function ReviewWorkbench({ item }: { item: ReviewCaseView }) {
   const impactWorkspaces = reviewPacket?.impactWorkspaces ?? [];
   const notificationDraft =
     reviewPacket?.notificationDraft ??
-    `Review proposed Meridian change for ${item.left?.name ?? 'this measure'}. No downstream visual usage was observed in the current scan coverage; please validate manually before any semantic model update or Power BI endorsement request.`;
+    `Review proposed MetricGraph change for ${item.left?.name ?? 'this measure'}. No downstream visual usage was observed in the current scan coverage; please validate manually before any semantic model update or Power BI endorsement request.`;
   const approvalSteps = reviewPacket?.approvalSteps ?? [
     item.triageType === 'GOVERNED'
       ? 'KPI approval is already represented by the active contract binding.'
@@ -1572,7 +1582,6 @@ function ReviewWorkbench({ item }: { item: ReviewCaseView }) {
     >
       <div className="workbench-head">
         <div>
-          <span className="card-kicker">{item.type.replaceAll('_', ' ')}</span>
           <h2>
             {item.triageType === 'GOVERNED'
               ? 'Inspect governed KPI implementation'
@@ -1582,18 +1591,29 @@ function ReviewWorkbench({ item }: { item: ReviewCaseView }) {
                   ? 'Check this placeholder before comparison'
                   : 'Compare implementations'}
           </h2>
-          <p>{item.reasons.join(' · ')}</p>
+          <span className="detail-label">{item.type.replaceAll('_', ' ')}</span>
+          <p>{item.reasons.join(' ')}</p>
         </div>
-        <StatusBadge tone={item.decision === 'PENDING' ? 'warning' : 'success'}>
+        <StatusBadge
+          tone={
+            item.decision === 'PENDING'
+              ? 'warning'
+              : ['CONFLICT', 'REJECTED'].includes(item.decision)
+                ? 'danger'
+                : 'success'
+          }
+        >
           {item.decision}
         </StatusBadge>
       </div>
       <div className={`compare-grid ${item.right ? '' : 'single'}`}>
         <article>
-          <span>Implementation A</span>
-          <h3>
-            {item.left?.tableName}.[{item.left?.name}]
-          </h3>
+          <header>
+            <h3>
+              {item.left?.tableName}.[{item.left?.name}]
+            </h3>
+            <span>Implementation A</span>
+          </header>
           <code>{item.left?.expression}</code>
           <dl>
             <div>
@@ -1608,10 +1628,12 @@ function ReviewWorkbench({ item }: { item: ReviewCaseView }) {
         </article>
         {item.right ? (
           <article>
-            <span>Implementation B</span>
-            <h3>
-              {item.right.tableName}.[{item.right.name}]
-            </h3>
+            <header>
+              <h3>
+                {item.right.tableName}.[{item.right.name}]
+              </h3>
+              <span>Implementation B</span>
+            </header>
             <code>{item.right.expression}</code>
             <dl>
               <div>
@@ -1628,7 +1650,7 @@ function ReviewWorkbench({ item }: { item: ReviewCaseView }) {
       </div>
       <div className="management-grid">
         <article>
-          <span className="card-kicker">Formula interpretation</span>
+          <span className="detail-label">Formula interpretation</span>
           <p>{interpretDax(item.left?.expression)}</p>
           {item.right ? <p>{interpretDax(item.right.expression)}</p> : null}
           <div className="evidence-chips">
@@ -1641,7 +1663,7 @@ function ReviewWorkbench({ item }: { item: ReviewCaseView }) {
           </div>
         </article>
         <article>
-          <span className="card-kicker">Relevant dimensions</span>
+          <span className="detail-label">Relevant dimensions</span>
           <div className="evidence-chips">
             {(referencedDimensions.length
               ? referencedDimensions
@@ -1656,7 +1678,7 @@ function ReviewWorkbench({ item }: { item: ReviewCaseView }) {
           </p>
         </article>
         <article>
-          <span className="card-kicker">Reports and workspaces</span>
+          <span className="detail-label">Reports and workspaces</span>
           <strong>
             {relatedUsage.reportCount} report(s) · {relatedUsage.visualCount} visual observation(s)
           </strong>
@@ -1676,7 +1698,7 @@ function ReviewWorkbench({ item }: { item: ReviewCaseView }) {
           <small>{relatedUsage.workspaces.join(' · ') || 'No workspace usage observed'}</small>
           <div className="evidence-actions" role="group" aria-label="Evidence navigation">
             <Link
-              className="button-link primary"
+              className="button-link"
               to={graphLink(focusMeasureId, 'USAGE_IMPACT', 3, 'UPSTREAM')}
             >
               Open impact graph
@@ -1692,7 +1714,7 @@ function ReviewWorkbench({ item }: { item: ReviewCaseView }) {
           </div>
         </article>
         <article>
-          <span className="card-kicker">Governed KPI context</span>
+          <span className="detail-label">Governed KPI context</span>
           {governance && governance.source !== 'UNMAPPED' ? (
             <>
               <p>
@@ -1732,7 +1754,7 @@ function ReviewWorkbench({ item }: { item: ReviewCaseView }) {
           )}
         </article>
         <article>
-          <span className="card-kicker">Proposed update</span>
+          <span className="detail-label">Proposed update</span>
           <p>{proposedBusinessDescription}</p>
           <code>{proposedFormula}</code>
           <small>
@@ -1741,7 +1763,7 @@ function ReviewWorkbench({ item }: { item: ReviewCaseView }) {
           </small>
         </article>
         <article>
-          <span className="card-kicker">Approval and endorsement path</span>
+          <span className="detail-label">Approval and endorsement path</span>
           <ol className="process-list">
             {approvalSteps.map((step) => (
               <li key={step}>{step}</li>
@@ -1755,7 +1777,7 @@ function ReviewWorkbench({ item }: { item: ReviewCaseView }) {
           </ol>
         </article>
         <article>
-          <span className="card-kicker">Impact preview and simulation</span>
+          <span className="detail-label">Impact preview and simulation</span>
           <p>
             {impactedScope}. {impactConfidence}. Preview uses captured usage observations and should
             be revalidated before a shared semantic model change.
@@ -1803,7 +1825,7 @@ function ReviewWorkbench({ item }: { item: ReviewCaseView }) {
           </div>
         </article>
         <article className="wide-card">
-          <span className="card-kicker">Workspace impact analysis</span>
+          <span className="detail-label">Workspace impact analysis</span>
           <p>
             Modeled after Power BI semantic model impact analysis: impacted workspaces, reports,
             viewers, views, and the message to send before changing a shared semantic model.
@@ -1811,10 +1833,10 @@ function ReviewWorkbench({ item }: { item: ReviewCaseView }) {
           {impactWorkspaces.length ? (
             <div className="impact-workspace-list">
               {impactWorkspaces.map((workspace) => (
-                <div key={workspace.workspaceName} className="impact-workspace-card">
+                <div key={workspace.workspaceName} className="impact-workspace-row">
                   <div>
                     <strong>{workspace.workspaceName}</strong>
-                    <small>{workspace.reports.join(' · ')}</small>
+                    <small>{workspace.reports.join(', ')}</small>
                   </div>
                   <dl>
                     <div>
@@ -1853,7 +1875,7 @@ function ReviewWorkbench({ item }: { item: ReviewCaseView }) {
       <div className="evidence-strip">
         <InfoRegular />
         <div>
-          <strong>Why Meridian raised this case</strong>
+          <strong>Why MetricGraph raised this case</strong>
           <p>
             {item.reasons.join('. ')}. Classification remains reviewable and does not grant KPI
             approval.
@@ -1879,6 +1901,7 @@ function ReviewWorkbench({ item }: { item: ReviewCaseView }) {
         ) : null}
         <Button
           appearance="primary"
+          className="primary"
           disabled={
             decision.isPending || item.decision !== 'PENDING' || item.triageType === 'GOVERNED'
           }
@@ -1929,357 +1952,10 @@ function ReviewWorkbench({ item }: { item: ReviewCaseView }) {
 }
 
 export function GraphPage() {
-  const [params] = useSearchParams();
-  const initialFocus = params.get('focus') ?? 'graph-enterprise-estate';
-  const initialLens = [
-    'BUSINESS',
-    'DEPENDENCIES',
-    'USAGE_IMPACT',
-    'RECONCILIATION',
-    'SANDBOX',
-  ].includes(params.get('lens') ?? '')
-    ? (params.get('lens') ?? 'BUSINESS')
-    : 'BUSINESS';
-  const initialDirection = ['UPSTREAM', 'DOWNSTREAM', 'BOTH'].includes(
-    params.get('direction') ?? '',
-  )
-    ? (params.get('direction') as 'UPSTREAM' | 'DOWNSTREAM' | 'BOTH')
-    : 'BOTH';
-  const [lens, setLens] = useState(initialLens);
-  const [depth, setDepth] = useState(boundedDepth(params.get('depth'), 2));
-  const [direction, setDirection] = useState<'UPSTREAM' | 'DOWNSTREAM' | 'BOTH'>(initialDirection);
-  const [focusId, setFocusId] = useState(initialFocus);
-  const [selectedId, setSelectedId] = useState(initialFocus);
-  const [selectedWorkspace, setSelectedWorkspace] = useState<WorkspaceContainerSelection | null>(
-    null,
-  );
-  const [rendererKey, setRendererKey] = useState(0);
-  const graph = useQuery({
-    queryKey: ['graph', focusId, lens, depth, direction],
-    queryFn: () => queries.graph(focusId, lens, depth, direction),
-  });
-  const selected = graph.data?.nodes.find((node) => node.id === selectedId) ?? graph.data?.nodes[0];
-  const lensDescriptions: Record<string, string> = {
-    BUSINESS:
-      'Enterprise estate, governed KPI families, data-product purposes, reports, and primary implementations.',
-    DEPENDENCIES: 'Formula components and directional technical dependencies.',
-    USAGE_IMPACT: 'Reports and consumers that may be affected by a definition change.',
-    RECONCILIATION: 'Similar, duplicate, and materially conflicting implementations.',
-    SANDBOX: 'Temporary definitions, derivation, expiry, and promotion paths.',
-  };
   return (
-    <div className="page graph-page">
-      <PageHeader
-        eyebrow="Explore"
-        title="Graph Explorer"
-        description="Trace a KPI to its measures and reports. Choose a lens and select a node to inspect its evidence."
-      />
-      <section className="graph-toolbar panel">
-        <div className="lens-tabs" role="tablist" aria-label="Graph lens">
-          {Object.keys(lensDescriptions).map((value) => (
-            <button
-              key={value}
-              role="tab"
-              aria-selected={lens === value}
-              tabIndex={lens === value ? 0 : -1}
-              onKeyDown={moveTab}
-              className={lens === value ? 'active' : ''}
-              onClick={() => setLens(value)}
-            >
-              {value.replaceAll('_', ' ')}
-            </button>
-          ))}
-        </div>
-        <div className="graph-actions">
-          <label>
-            Depth{' '}
-            <select value={depth} onChange={(event) => setDepth(Number(event.target.value))}>
-              <option value="1">1 hop</option>
-              <option value="2">2 hops</option>
-              <option value="3">3 hops</option>
-            </select>
-          </label>
-        </div>
-      </section>
-      <div className="graph-caption">
-        <InfoRegular />
-        <span>
-          <strong>{lens.replaceAll('_', ' ')} lens.</strong> {lensDescriptions[lens]}
-        </span>
-      </div>
-      <div className="graph-command-bar" role="group" aria-label="Graph navigation commands">
-        <Button size="small" onClick={() => setRendererKey((value) => value + 1)}>
-          Fit graph
-        </Button>
-        <Button
-          size="small"
-          onClick={() => {
-            setFocusId(initialFocus);
-            setSelectedId(initialFocus);
-            setSelectedWorkspace(null);
-            setDirection('BOTH');
-            setRendererKey((value) => value + 1);
-          }}
-        >
-          Reset view
-        </Button>
-        <Button
-          size="small"
-          disabled={!selected}
-          onClick={() => {
-            if (!selected) return;
-            setFocusId(selected.sourceRecordId);
-            setSelectedId(selected.id);
-          }}
-        >
-          Focus selection
-        </Button>
-        <Button
-          size="small"
-          onClick={() => {
-            if (selected) setFocusId(selected.sourceRecordId);
-            setLens('DEPENDENCIES');
-            setDepth(3);
-            setDirection('DOWNSTREAM');
-          }}
-        >
-          Expand upstream
-        </Button>
-        <Button
-          size="small"
-          onClick={() => {
-            if (selected) setFocusId(selected.sourceRecordId);
-            setLens('USAGE_IMPACT');
-            setDepth(3);
-            setDirection('UPSTREAM');
-          }}
-        >
-          Expand downstream
-        </Button>
-        <Button
-          size="small"
-          disabled={!selectedId && !selectedWorkspace}
-          onClick={() => {
-            setSelectedId('');
-            setSelectedWorkspace(null);
-          }}
-        >
-          Clear selection
-        </Button>
-      </div>
-      <QueryBoundary query={graph}>
-        {(model) => (
-          <>
-            <div className="graph-layout">
-              <section className="graph-stage panel">
-                <div className="canvas-hud">
-                  <span>
-                    <span className="pulse-dot" /> Live 3D force layout
-                  </span>
-                  <span>
-                    {model.nodes.length} nodes · {model.edges.length} relationships
-                  </span>
-                </div>
-                <Suspense fallback={<LoadingState label="Loading graph renderer" />}>
-                  <GraphCanvas
-                    key={rendererKey}
-                    model={model}
-                    selectedId={selectedWorkspace ? '' : (selected?.id ?? selectedId)}
-                    selectedWorkspaceKey={selectedWorkspace?.key ?? null}
-                    onSelect={(id) => {
-                      setSelectedWorkspace(null);
-                      setSelectedId(id);
-                    }}
-                    onSelectWorkspace={(workspace) => {
-                      setSelectedWorkspace(workspace);
-                      setSelectedId('');
-                    }}
-                  />
-                </Suspense>
-                <div className="graph-legend">
-                  {[
-                    ['#45df76', 'KPI / candidate'],
-                    ['#ff5f72', 'Conflict'],
-                    ['#ffb454', 'Duplicate / replica'],
-                    ['#aa83ff', 'Variant'],
-                    ['#5db8ff', 'Projection'],
-                    ['#75a9bd', 'Measure'],
-                    ['#3f9cff', 'Report'],
-                    ['#8dc8ff', 'Workspace'],
-                  ].map(([color, label]) => (
-                    <span key={label}>
-                      <b style={{ background: color }} />
-                      {label}
-                    </span>
-                  ))}
-                </div>
-              </section>
-              {selectedWorkspace ? (
-                <aside className="panel inspector">
-                  <span className="card-kicker">Selected · Workspace container</span>
-                  <h2>{selectedWorkspace.name}</h2>
-                  <div className="record-badges">
-                    <StatusBadge
-                      tone={selectedWorkspace.orphanedReports > 0 ? 'danger' : 'success'}
-                    >
-                      {selectedWorkspace.governanceStatus}
-                    </StatusBadge>
-                    <CoverageBadge state={model.coverage.state} />
-                  </div>
-                  <p className="inspector-definition">
-                    Workspace is rendered as a 3D grouping node connected to its reports. This panel
-                    summarizes report ownership, endorsement posture, lineage, and domain-purpose
-                    routing for enterprise governance review.
-                  </p>
-                  <dl className="inspector-facts">
-                    <div>
-                      <dt>workspace id</dt>
-                      <dd>{selectedWorkspace.workspaceId}</dd>
-                    </div>
-                    <div>
-                      <dt>reports</dt>
-                      <dd>{selectedWorkspace.reportCount}</dd>
-                    </div>
-                    <div>
-                      <dt>certified reports</dt>
-                      <dd>{selectedWorkspace.certifiedReports}</dd>
-                    </div>
-                    <div>
-                      <dt>promoted reports</dt>
-                      <dd>{selectedWorkspace.promotedReports}</dd>
-                    </div>
-                    <div>
-                      <dt>unendorsed reports</dt>
-                      <dd>{selectedWorkspace.unendorsedReports}</dd>
-                    </div>
-                    <div>
-                      <dt>orphaned reports</dt>
-                      <dd>{selectedWorkspace.orphanedReports}</dd>
-                    </div>
-                    <div>
-                      <dt>metadata coverage</dt>
-                      <dd>
-                        {selectedWorkspace.completeCoverageReports}/{selectedWorkspace.reportCount}{' '}
-                        complete
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>data products</dt>
-                      <dd>
-                        {selectedWorkspace.purposes.length
-                          ? selectedWorkspace.purposes.join(', ')
-                          : 'No data-product purpose edge captured'}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>semantic models</dt>
-                      <dd>{selectedWorkspace.semanticModels.slice(0, 5).join(', ')}</dd>
-                    </div>
-                  </dl>
-                  <SectionTitle title="Governance audit signals" />
-                  <ExplanationPath items={selectedWorkspace.auditSignals.slice(0, 4)} />
-                  <div className="inspector-actions">
-                    <Button
-                      onClick={() => {
-                        setLens('USAGE_IMPACT');
-                        setDepth(3);
-                        setDirection('UPSTREAM');
-                      }}
-                    >
-                      Show workspace impact
-                    </Button>
-                  </div>
-                </aside>
-              ) : selected ? (
-                <aside className="panel inspector">
-                  <span className="card-kicker">Selected · {selected.kind}</span>
-                  <h2>{selected.label}</h2>
-                  <div className="record-badges">
-                    <StatusBadge tone={selected.kind === 'SandboxMetric' ? 'violet' : 'success'}>
-                      {propertyText(
-                        selected.properties.status ?? selected.properties.conformance ?? 'Observed',
-                      )}
-                    </StatusBadge>
-                    <CoverageBadge state={model.coverage.state} />
-                  </div>
-                  <p className="inspector-definition">
-                    {selected.kind === 'KPIConcept'
-                      ? 'Open the KPI record for the effective business definition.'
-                      : 'Evidence-backed relationship in the active Meridian scope.'}
-                  </p>
-                  <dl className="inspector-facts">
-                    {Object.entries(selected.properties).map(([key, value]) => (
-                      <div key={key}>
-                        <dt>{key.replaceAll('_', ' ')}</dt>
-                        <dd>{propertyText(value)}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                  {model.reportConnections?.length ? (
-                    <details>
-                      <summary>Report paths</summary>
-                      {model.reportConnections.map((link) => (
-                        <p key={link.reportId}>
-                          {link.kind.replaceAll('_', ' ')} · {link.reportId}
-                        </p>
-                      ))}
-                    </details>
-                  ) : null}
-                  <SectionTitle title="Explanation" />
-                  <ExplanationPath
-                    items={(
-                      model.explanationPaths[0]?.narrative.split(' → ') ?? [
-                        selected.label,
-                        'No further path in this lens',
-                      ]
-                    ).slice(0, 4)}
-                  />
-                  <div className="inspector-actions">
-                    {selected.kind === 'ObservedMeasure' ? (
-                      <Link
-                        className="button-link primary"
-                        to={`/measures?focus=${selected.sourceRecordId}`}
-                      >
-                        Open measure
-                      </Link>
-                    ) : selected.kind === 'KPIConcept' ? (
-                      <Link
-                        className="button-link primary"
-                        to={`/catalog/${selected.sourceRecordId}`}
-                      >
-                        Open KPI
-                      </Link>
-                    ) : null}
-                    <Button
-                      onClick={() => {
-                        setFocusId(selected.sourceRecordId);
-                        setLens('USAGE_IMPACT');
-                        setDepth(3);
-                        setDirection('UPSTREAM');
-                      }}
-                    >
-                      Show impact
-                    </Button>
-                  </div>
-                </aside>
-              ) : null}
-            </div>
-            <div className="coverage-footer">
-              <CoverageBadge state={model.coverage.state} />
-              <span>
-                Snapshot {model.coverage.freshness.slice(0, 10)} · {model.coverage.nodeCount}{' '}
-                projected nodes
-              </span>
-              {model.coverage.limitations.length ? (
-                <span>
-                  <WarningRegular /> {model.coverage.limitations.join(' · ')}
-                </span>
-              ) : null}
-            </div>
-          </>
-        )}
-      </QueryBoundary>
-    </div>
+    <Suspense fallback={<LoadingState label="Loading graph explorer" />}>
+      <Explorer />
+    </Suspense>
   );
 }
 
@@ -2312,7 +1988,7 @@ export function SandboxPage() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow="Create"
+        drawing="experiment"
         title="Sandbox"
         description="Track temporary metrics, review expiry dates and prepare drafts for approval."
       />
@@ -2399,6 +2075,7 @@ export function SandboxPage() {
                     </Button>
                     <Button
                       appearance="primary"
+                      className="primary"
                       disabled={promote.isPending}
                       onClick={() => {
                         setSelected(item.id);
@@ -2451,10 +2128,10 @@ function AgentConnectionDetails({
       <article className="panel agent-provider-card">
         <div className="agent-card-heading">
           <div>
-            <span className="card-kicker">AI model connection</span>
-            <h2>{config.provider.state.replaceAll('_', ' ')}</h2>
+            <h3>AI model connection</h3>
+            <span className="detail-label">{config.provider.state.replaceAll('_', ' ')}</span>
           </div>
-          <StatusBadge tone={config.provider.state === 'READY' ? 'teal' : 'amber'}>
+          <StatusBadge tone={config.provider.state === 'READY' ? 'success' : 'warning'}>
             {config.provider.kind.replaceAll('_', ' ')}
           </StatusBadge>
         </div>
@@ -2488,8 +2165,8 @@ function AgentConnectionDetails({
         </div>
       </article>
       <article className="panel agent-provider-card">
-        <span className="card-kicker">Secure enablement</span>
-        <h2>Bring your model securely</h2>
+        <h3>Bring your model securely</h3>
+        <span className="detail-label">Secure enablement</span>
         <div className="provider-option recommended">
           <strong>Microsoft Foundry + Entra ID</strong>
           <span>Recommended · managed identity or workload credentials</span>
@@ -2497,7 +2174,7 @@ function AgentConnectionDetails({
         </div>
         <div className="provider-option">
           <strong>OpenAI-compatible endpoint</strong>
-          <span>Inject the API key into the server secret store—never into this browser.</span>
+          <span>Inject the API key into the server secret store, never into this browser.</span>
           <code>{config.setup.custom.requiredServerSettings.join(' · ')}</code>
         </div>
         <p className="agent-config-note">
@@ -2507,6 +2184,11 @@ function AgentConnectionDetails({
       </article>
     </section>
   );
+}
+
+function validationTone(state: 'PASSED' | 'WARNING' | 'FAILED' | 'BLOCKED') {
+  if (state === 'PASSED') return 'success';
+  return state === 'WARNING' ? 'warning' : 'danger';
 }
 
 export function AgentPage() {
@@ -2537,7 +2219,7 @@ export function AgentPage() {
   return (
     <div className="page agent-page">
       <PageHeader
-        eyebrow="Create"
+        drawing="experiment"
         title="Draft & Simulate"
         description="Test a KPI variation or paste DAX for a preview. The production model stays unchanged."
       />
@@ -2546,7 +2228,7 @@ export function AgentPage() {
           <>
             <section className="panel agent-runtime-strip" aria-label="AI runtime status">
               <div>
-                <span className="card-kicker">Optional drafting assistance</span>
+                <span className="detail-label">Optional drafting assistance</span>
                 <strong>
                   AI provider {config.provider.state.replaceAll('_', ' ').toLocaleLowerCase()}
                 </strong>
@@ -2557,15 +2239,15 @@ export function AgentPage() {
                 </small>
               </div>
               <Link className="button-link" to="/connections">
-                Manage AI connection <ArrowRightRegular />
+                Manage AI connection
               </Link>
             </section>
 
             <section className="panel agent-workbench">
               <div className="agent-workbench-heading">
                 <div>
-                  <span className="card-kicker">Preview and simulation</span>
                   <h2>Create a measure variant</h2>
+                  <span className="detail-label">Preview and simulation</span>
                   <p>{mode.description}</p>
                 </div>
                 <LockClosedRegular aria-hidden />
@@ -2588,7 +2270,11 @@ export function AgentPage() {
                     }}
                   >
                     {business.fields}
-                    <div className="agent-mode-switch" role="group" aria-label="DAX input mode">
+                    <div
+                      className="agent-mode-switch key-tray"
+                      role="group"
+                      aria-label="DAX input mode"
+                    >
                       {agentInputModes.map((option) => (
                         <button
                           type="button"
@@ -2629,7 +2315,7 @@ export function AgentPage() {
                         </small>
                       </div>
                     </div>
-                    <label className="field agent-prompt-field">
+                    <label className="field agent-prompt-field" data-mode={inputMode}>
                       <span>
                         {inputMode === 'DAX' ? 'DAX expression or query' : 'Describe the variant'}
                       </span>
@@ -2669,6 +2355,7 @@ export function AgentPage() {
                       <Button
                         type="submit"
                         appearance="primary"
+                        className="primary"
                         icon={inputMode === 'DAX' ? <PlayRegular /> : <SparkleRegular />}
                         disabled={
                           !selectedMeasure ||
@@ -2692,12 +2379,10 @@ export function AgentPage() {
                 <div className="agent-result" aria-live="polite">
                   <div className="agent-result-heading">
                     <div>
-                      <span className="card-kicker">{preview.data.generatedBy} draft</span>
                       <h2>{preview.data.proposedName}</h2>
+                      <span className="detail-label">{preview.data.generatedBy} draft</span>
                     </div>
-                    <StatusBadge
-                      tone={preview.data.validation.state === 'FAILED' ? 'amber' : 'teal'}
-                    >
+                    <StatusBadge tone={validationTone(preview.data.validation.state)}>
                       Validation {preview.data.validation.state.toLocaleLowerCase()}
                     </StatusBadge>
                   </div>
@@ -2767,6 +2452,11 @@ export function AgentPage() {
   );
 }
 
+function modelSummary(model: { name: string; measureCount: number }) {
+  const unit = model.measureCount === 1 ? 'measure' : 'measures';
+  return model.name + ', ' + model.measureCount.toLocaleString() + ' available ' + unit;
+}
+
 export function ReportDesignerPage() {
   const business = useKpiContext();
   const measures = useQuery({
@@ -2787,7 +2477,7 @@ export function ReportDesignerPage() {
   return (
     <div className="page report-designer-page">
       <PageHeader
-        eyebrow="Create"
+        drawing="compose"
         title="Report Designer"
         description="Build a report from one approved KPI. Verify the business date and model before exporting a draft."
       />
@@ -2808,13 +2498,14 @@ export function ReportDesignerPage() {
             ).values(),
           ];
           const selectedModelId = semanticModelId || models[0]?.id || '';
+          const selectedModel = models.find((model) => model.id === selectedModelId);
           const measureNames = new Map(measureData.items.map(({ id, name }) => [id, name]));
           return (
             <section className="panel agent-workbench report-designer-workbench">
               <div className="agent-workbench-heading">
                 <div>
-                  <span className="card-kicker">Draft only</span>
                   <h2>Report brief</h2>
+                  <StatusBadge tone="warning">Draft only</StatusBadge>
                   <p>
                     {staticDemo
                       ? 'Governed previews and PBIR downloads require the connected API.'
@@ -2873,20 +2564,23 @@ export function ReportDesignerPage() {
                       }}
                     >
                       {models.map((model) => (
-                        <option key={model.id} value={model.id}>
-                          {model.name} · {model.measureCount} available measures
+                        <option key={model.id} value={model.id} aria-label={modelSummary(model)}>
+                          {model.name} ({model.measureCount})
                         </option>
                       ))}
                     </select>
                   </label>
                   <div className="agent-model-context">
                     <span>Available fields</span>
+                    {selectedModel && (
+                      <span className="model-summary">{modelSummary(selectedModel)}</span>
+                    )}
                     <strong>Existing measures and dimensions only</strong>
                     <small>Draft blueprint · no report publication or semantic-model write</small>
                   </div>
                 </div>
                 {business.fields}
-                <label className="field agent-prompt-field report-description-field">
+                <label className="field agent-prompt-field">
                   <span>Describe the dashboard or report</span>
                   <Textarea
                     resize="vertical"
@@ -2935,6 +2629,7 @@ export function ReportDesignerPage() {
                   <Button
                     type="submit"
                     appearance="primary"
+                    className="primary"
                     icon={<SparkleRegular />}
                     disabled={
                       staticDemo ||
@@ -2953,13 +2648,11 @@ export function ReportDesignerPage() {
                 <div className="agent-result report-plan-result" aria-live="polite">
                   <div className="agent-result-heading">
                     <div>
-                      <span className="card-kicker">Optimized draft blueprint</span>
                       <h2>{preview.data.title}</h2>
+                      <span className="detail-label">Optimized draft blueprint</span>
                     </div>
                     <div className="report-plan-badges">
-                      <StatusBadge
-                        tone={preview.data.validation.state === 'BLOCKED' ? 'amber' : 'teal'}
-                      >
+                      <StatusBadge tone={validationTone(preview.data.validation.state)}>
                         {preview.data.validation.state.toLocaleLowerCase()}
                       </StatusBadge>
                       <StatusBadge>{preview.data.optimization.score}/100 optimized</StatusBadge>
@@ -2982,8 +2675,8 @@ export function ReportDesignerPage() {
                     {preview.data.pages.map((page) => (
                       <article className="report-page-card" key={page.id}>
                         <div>
-                          <span className="card-kicker">Report page</span>
                           <h3>{page.name}</h3>
+                          <span className="detail-label">Report page</span>
                           <p>{page.purpose}</p>
                         </div>
                         <div className="report-visual-list">
@@ -3016,7 +2709,7 @@ export function ReportDesignerPage() {
                     </div>
                     <div>
                       <strong>Publication boundary</strong>
-                      <span>Draft only · Desktop review required · no report published</span>
+                      <span>Draft only. Desktop review required. No report published.</span>
                     </div>
                   </div>
                   {pbir.error ? <ErrorState error={pbir.error} /> : null}
@@ -3024,16 +2717,19 @@ export function ReportDesignerPage() {
                     <div className="notice success report-artifact-validation">
                       <CheckmarkCircleRegular />
                       <span>
-                        PBIP archive validated · official schema validation{' '}
-                        {pbir.data.validation.officialSchemas.toLowerCase()} · SHA-256{' '}
-                        {pbir.data.sha256.slice(0, 12)}… · no model write or report publication
-                        performed
+                        PBIP structure validated.{' '}
+                        {pbir.data.validation.officialSchemas === 'PASSED'
+                          ? 'Official schema validation passed.'
+                          : 'Official schema validation was not run.'}{' '}
+                        SHA-256 {pbir.data.sha256.slice(0, 12)}…<br />
+                        MetricGraph did not change the model or publish the report.
                       </span>
                     </div>
                   ) : null}
                   <div className="workbench-actions report-plan-actions">
                     <Button
                       appearance="primary"
+                      className="primary"
                       icon={<ArrowExportRegular />}
                       disabled={
                         !previewRequest ||
@@ -3105,7 +2801,7 @@ export function GovernancePage() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow="Workspace"
+        drawing="controls"
         title="Governance Health"
         description="Check how each score is calculated and which actions will improve it."
       />
@@ -3115,7 +2811,7 @@ export function GovernancePage() {
             <>
               <section className="governance-hero panel">
                 <div className="estate-score">
-                  <svg viewBox="0 0 140 140">
+                  <svg viewBox="0 0 140 140" aria-hidden="true">
                     <circle cx="70" cy="70" r="57" />
                     <circle
                       className="progress"
@@ -3163,8 +2859,9 @@ export function GovernancePage() {
                           Gap: <b>{action.gap}</b> record{action.gap === 1 ? '' : 's'} · current{' '}
                           <b>{action.score}%</b>
                         </small>
-                        <Link className="text-link" to={action.route}>
-                          {action.nextStep} <ArrowRightRegular />
+                        <Link className="action-instruction" to={action.route}>
+                          <span>{action.nextStep}</span>
+                          <ChevronRightRegular aria-hidden />
                         </Link>
                       </article>
                     ))}
@@ -3174,7 +2871,7 @@ export function GovernancePage() {
               <section className="score-grid">
                 {data.scores.map((score) => (
                   <article key={score.key} className="panel score-card">
-                    <div>
+                    <div className="score-heading">
                       <span>{score.label}</span>
                       <strong>{score.score}%</strong>
                     </div>
@@ -3264,13 +2961,13 @@ export function ConnectionsPage() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow="Manage"
+        drawing="trace"
         title="Connections"
         description="Check Fabric metadata access, semantic queries and optional AI connections."
       />
       <section className="connection-section-heading">
-        <span className="card-kicker">Data estate</span>
         <h2>Microsoft Fabric</h2>
+        <span className="detail-label">Data estate</span>
         <p>Resolve the governed workspace scope and inspect read-only capability coverage.</p>
       </section>
       <QueryBoundary query={capabilities}>
@@ -3278,7 +2975,6 @@ export function ConnectionsPage() {
           <div className="connection-layout">
             <section className="panel setup-panel">
               <div className="step-heading">
-                <span>1</span>
                 <div>
                   <h2>Choose Fabric workspaces</h2>
                   <p>
@@ -3286,6 +2982,9 @@ export function ConnectionsPage() {
                     boundary after resolution.
                   </p>
                 </div>
+                <span className="step-number" aria-hidden="true">
+                  1
+                </span>
               </div>
               <label className="field">
                 <span>Workspace names</span>
@@ -3298,12 +2997,13 @@ export function ConnectionsPage() {
               <div className="scope-note">
                 <LockClosedRegular />
                 <span>
-                  <strong>Read-only by design.</strong> Meridian inventories metadata, evidence, and
-                  lineage. It does not copy report data or write to semantic models.
+                  <strong>Read-only by design.</strong> MetricGraph inventories metadata, evidence,
+                  and lineage. It does not copy report data or write to semantic models.
                 </span>
               </div>
               <Button
                 appearance="primary"
+                className="primary"
                 icon={<DatabaseSearchRegular />}
                 disabled={resolveMutation.isPending}
                 onClick={() =>
@@ -3319,7 +3019,7 @@ export function ConnectionsPage() {
               </Button>
               {resolveMutation.error ? <ErrorState error={resolveMutation.error} /> : null}
             </section>
-            <aside className="panel capability-panel">
+            <aside className="panel capability-panel" aria-label="Microsoft Fabric capabilities">
               <div className="provider-heading">
                 <span className="provider-mark">F</span>
                 <div>
@@ -3382,7 +3082,6 @@ export function ConnectionsPage() {
       {resolved.length ? (
         <section className="panel resolution-panel">
           <div className="step-heading">
-            <span>2</span>
             <div>
               <h2>Confirm resolved workspace IDs</h2>
               <p>
@@ -3390,6 +3089,9 @@ export function ConnectionsPage() {
                 scope.
               </p>
             </div>
+            <span className="step-number" aria-hidden="true">
+              2
+            </span>
           </div>
           <div className="table-wrap">
             <table>
@@ -3457,6 +3159,7 @@ export function ConnectionsPage() {
             </span>
             <Button
               appearance="primary"
+              className="primary"
               disabled={selectedIds.length !== resolved.length || preflightMutation.isPending}
               onClick={() => preflightMutation.mutate(selectedIds)}
             >
@@ -3468,7 +3171,6 @@ export function ConnectionsPage() {
       {preflight ? (
         <section className="panel preflight-panel">
           <div className="step-heading">
-            <span>3</span>
             <div>
               <h2>Review expected scan coverage</h2>
               <p>
@@ -3476,6 +3178,9 @@ export function ConnectionsPage() {
                 throughout classification.
               </p>
             </div>
+            <span className="step-number" aria-hidden="true">
+              3
+            </span>
           </div>
           <section className="metric-grid compact">
             <MetricCard
@@ -3512,6 +3217,7 @@ export function ConnectionsPage() {
             </div>
             <Button
               appearance="primary"
+              className="primary"
               icon={<PlayRegular />}
               disabled={createMutation.isPending}
               onClick={() => createMutation.mutate()}
@@ -3528,12 +3234,12 @@ export function ConnectionsPage() {
               <ArrowSyncRegular />
             </div>
             <div>
-              <span className="card-kicker">Asynchronous scan · safe to leave</span>
               <h2>{currentScan.stage.replaceAll('_', ' ').toLowerCase()}</h2>
+              <span className="detail-label">Asynchronous scan · safe to leave</span>
               <p>
                 {currentScan.status === 'COMPLETED_WITH_GAPS'
                   ? 'Discovery completed with explicit coverage limitations.'
-                  : 'Meridian is projecting evidence into the registry and graph.'}
+                  : 'MetricGraph is projecting evidence into the registry and graph.'}
               </p>
             </div>
             <strong>{currentScan.progress}%</strong>
@@ -3558,8 +3264,8 @@ export function ConnectionsPage() {
         </section>
       ) : null}
       <section className="connection-section-heading ai-connection-heading">
-        <span className="card-kicker">Drafting infrastructure</span>
         <h2>AI model</h2>
+        <span className="detail-label">Drafting infrastructure</span>
         <p>Configure the optional model connection separately from KPI drafting and simulation.</p>
       </section>
       <QueryBoundary query={agentConfiguration}>
@@ -3573,7 +3279,7 @@ export function SettingsPage() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow="Manage"
+        drawing="controls"
         title="Settings"
         description="Check the decision rules and accessibility preferences in this workspace."
       />

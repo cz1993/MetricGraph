@@ -303,17 +303,7 @@ export async function staticDemoApi<T>(path: string, init?: RequestInit): Promis
 
   const graphMatch = /^\/api\/v1\/graph\/([^/]+)$/.exec(url.pathname);
   if (graphMatch) {
-    const graphs = await loadFile<Record<string, GraphViewModel>>('graph.json');
-    const key = `${url.searchParams.get('lens') ?? 'BUSINESS'}:${url.searchParams.get('depth') ?? '2'}:${url.searchParams.get('direction') ?? 'BOTH'}`;
-    const graph = graphs[key] ?? graphs['BUSINESS:2:BOTH'];
-    if (!graph) throw new Error('The static graph snapshot is unavailable.');
-    const requestedFocus = decodeURIComponent(graphMatch[1] ?? graph.focusNodeId);
-    return {
-      ...graph,
-      focusNodeId: graph.nodes.some(({ id }) => id === requestedFocus)
-        ? requestedFocus
-        : graph.focusNodeId,
-    } as T;
+    return (await loadFile<GraphViewModel>('graph.json')) as T;
   }
 
   if (url.pathname === '/api/v1/connections/fabric/resolve') {

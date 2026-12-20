@@ -5,6 +5,6 @@
 3. Open KPI Management, then KPI Catalog, and select Net Revenue. Read the business definition, owner, effective period, implementation health, variants, and projections before opening technical evidence.
 4. Switch to Work Queue. Compare the two formulas and record one exact-implementation decision with rationale. Emphasize that a classifier raised the case but a human decided it.
 5. Switch to Draft & Simulate. Show the optional AI connection status, then use Paste DAX to validate a mature query without a key. Continue to Sandbox and show the trust banner, production-consumption warning, expiry, and promotion. Promotion creates a draft and inherits no certification or approval.
-6. Open Graph Explorer. Switch Business, Dependencies, Usage & Impact, Reconciliation, and Sandbox lenses. Select a node, explain the evidence, and orbit the 3D map. Switch to Measures (2D) to inspect the inventory and measure × dimension matrix without spatial navigation.
+6. In Graph Explorer, drag over the central globe to orbit. Zoom in and drag again. Select a node to inspect its connections without moving the view. Use Find node to center Finance.[Net Revenue], then choose Downstream to see Executive Scorecard. Read the coverage limits. Use Fit graph to frame the current angle and Reset view to return home. Open Measures to inspect the inventory and measure × dimension matrix without spatial navigation.
 
 Close by stating that the Fabric provider is configuration-ready and read-only, while live tenant validation remains pending authorized credentials.
