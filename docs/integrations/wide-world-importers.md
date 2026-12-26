@@ -37,7 +37,7 @@ npm run wwi:build -- --check
 
 The first build downloads the two Standard BACPAC archives from [Microsoft’s Wide World Importers v1.0 release](https://github.com/microsoft/sql-server-samples/releases/tag/wide-world-importers-v1.0). The [Microsoft sample license](../../tools/wwi/LICENSE-WWI.txt) travels with the package. The loader verifies the pinned SHA-256 checksums before reading the archives. If a file fails verification, replace that file with a fresh copy of the same release. The build also retrieves Microsoft’s JSON schemas for validation.
 
-With both archives cached, `npm run wwi:build -- --offline --check` runs locally and records external schema validation as skipped. The `--check` option rebuilds local outputs and fails if they differ from the tracked snapshot. Run the build without `--check` to update the snapshot after an intentional change. The Python sample integration tests run when both archives are cached. Run `npm run demo:build` to regenerate the static site.
+With both archives cached, `npm run wwi:build -- --offline --check` runs locally and records external schema validation as skipped. The `--check` option rebuilds local outputs and fails if they differ from the tracked snapshot. Run the build without `--check` to update the snapshot after an intentional change. When local outputs exist, the tests verify the ZIP manifest, check every visual fits its page, and independently recalculate all 369 month and territory combinations from the CSV partitions. The source integration tests run when both archives are cached. Run `npm run demo:build` to regenerate the static site.
 
 ### Data model and controls
 

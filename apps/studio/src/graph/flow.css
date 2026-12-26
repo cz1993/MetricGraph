@@ -242,6 +242,7 @@
   text-overflow: ellipsis;
 }
 .flow-card[data-kind='ModelTable'] {
+  font-size: 13px;
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
   background: color-mix(in srgb, var(--flow-tone) 13%, var(--surface));

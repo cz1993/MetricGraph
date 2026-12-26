@@ -30,7 +30,7 @@ function caption(n: DiagramNode, scene: Scene, index: number) {
           : label.split(' · ')[0]!.replace(/\.(?=[A-Z])/g, '.\u200b'),
         note: n.record!.sourceRecordId.startsWith('wwi:')
           ? String(fields.connector).startsWith('Synthetic')
-            ? 'Synthetic register'
+            ? 'Synthetic data'
             : String(fields.connector).split(' · ').at(-1)!
           : fields.kind === 'Source'
             ? 'Source system'
