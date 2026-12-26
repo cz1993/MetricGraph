@@ -11,7 +11,22 @@
 
 1. In [Connections](http://127.0.0.1:4311/connections), compare Microsoft SSO and device login. Show the identity policy and the separate scanner. The demo issues no Microsoft code.
 2. Choose **Fabric CLI** or **Power BI** and select **Use sample JSON**. Select only Corporate Finance. Check its stable ID and run the preflight. Change the selection to show that the previous review clears.
-3. Open [Your AI · MCP](http://127.0.0.1:4311/connections?method=mcp). Preview Net Revenue, select **report_usage** and show the Power BI visuals. Explain that the client can forward results to its own provider. No AI call or grant is needed for the preview.
+## Let a simulated AI trace Net Revenue
+
+1. Open [Your AI · MCP](http://127.0.0.1:4311/connections?method=mcp). Review the allowed metadata and exclusions for WWI Finance. **Preview tool response** shows the raw sample before consent.
+2. Check the consent box and choose **Grant demo access**. The simulation gives one client read-only access for 15 minutes. No key, Microsoft sign-in or AI service is involved.
+3. Select **Ask my AI** to send the guided question “Which Power BI visuals depend on Net Revenue?” The **Revenue** page of **Revenue review** has four matches.
+
+| Visual | How it uses Net Revenue |
+| --- | --- |
+| Net revenue KPI | Direct |
+| Revenue by territory | Direct |
+| Cumulative revenue | Through Net Revenue YTD |
+| Monthly results | Through Net Revenue MTD and Revenue YoY % |
+
+4. Use **Verify in Graph Explorer** to inspect the downstream paths in a separate tab. Return to **Review activity** and expand each tool entry to see the response the client received.
+5. Choose **Revoke access**, then **Try asking again**. The client keeps its earlier answer. The next request is blocked, and the successful read count stays at three.
+6. **Reset demo** clears the simulated grant, answer and activity. Leaving this view also clears the simulation. The optional local MCP configuration below the walkthrough is independent.
 
 ## Enterprise governance
 

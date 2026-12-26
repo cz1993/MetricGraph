@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api.js';
 import { useLineageIndex, selection } from '../lineage/model.js';
+import type { ToolPreview } from './mcp-simulation.js';
 import { Copy } from './Clipboard.js';
 import { ErrorState, LoadingState, StatusBadge } from '../components.js';
 
+const McpDemo = lazy(() => import('./McpDemo.js'));
 type Grant = {
   id: string;
   scopeId: string;
@@ -15,13 +17,7 @@ type Grant = {
   lastReadAt: number | null;
 };
 type McpStatus = { mode: 'demo' | 'live' | 'disabled'; minutes: number; grants: Grant[] };
-type Preview = {
-  tool: string;
-  reviewId: string | null;
-  measure: string;
-  observedAt: string;
-  result: unknown;
-};
+type Preview = ToolPreview & { measure: string };
 const base = '/api/v1/connections/mcp';
 const status = () => api<McpStatus>(base);
 const displayTime = (time: number | string) => new Date(time).toLocaleString();
@@ -44,7 +40,7 @@ function ClientConfig({ demo }: { demo: boolean }) {
   );
   return (
     <div className="cx-config">
-      <h3>Connect a local MCP client</h3>
+      <h3>{demo ? 'Optional · Connect a local MCP client' : 'Connect a local MCP client'}</h3>
       <p>
         Use a trusted MetricGraph checkout with Node.js 22+ and dependencies installed. Add this
         entry to your AI client’s stdio configuration.
@@ -68,8 +64,8 @@ function ClientConfig({ demo }: { demo: boolean }) {
       </div>
       {demo ? (
         <p>
-          Try asking your AI which visuals depend on Net Revenue. The demo connector reads WWI
-          Finance from local files.
+          This optional connector reads WWI Finance from local files. The browser simulation does
+          not control it. Your actual AI client may share the sample with its provider.
         </p>
       ) : (
         <p>
@@ -81,7 +77,7 @@ function ClientConfig({ demo }: { demo: boolean }) {
   );
 }
 
-export function McpSetup() {
+export function McpSetup({ accessMap }: { accessMap: ReactNode }) {
   const state = useQuery({
     queryKey: ['mcp-status'],
     queryFn: status,
@@ -138,58 +134,9 @@ export function McpSetup() {
   const grants = state.data?.grants ?? [];
   if (state.error) return <ErrorState error={state.error} retry={() => void state.refetch()} />;
   if (!state.data) return <LoadingState label="Checking MCP availability" />;
-  return (
+  const previewControls = (
     <>
-      <div className="cx-between">
-        <h2>Use your own AI</h2>
-        <StatusBadge tone={demo ? 'info' : live ? 'success' : 'warning'}>
-          {demo ? 'Local example' : live ? 'Available' : 'Unavailable'}
-        </StatusBadge>
-      </div>
-      <p>
-        Model Context Protocol (MCP) lets your client ask about one model. It can list visible
-        measures, trace dependencies and inspect report usage.
-      </p>
-      {demo && <strong>Wide World Importers · WWI Finance</strong>}
-      {!demo && !live && (
-        <div className="cx-callout">
-          Live MCP requires HTTPS, an administrator with a granted scope and an enabled server
-          policy. Ask your administrator to review the MCP settings.
-        </div>
-      )}
-      {live &&
-        (index.isLoading ? (
-          <LoadingState label="Loading eligible models" />
-        ) : index.error ? (
-          <ErrorState error={index.error} retry={() => void index.refetch()} />
-        ) : models.length ? (
-          <label className="field">
-            Model to share
-            <select
-              value={modelKey}
-              disabled={busy}
-              onChange={(e) => {
-                setModelKey(e.target.value);
-                setPreview(undefined);
-                setIssued(undefined);
-                confirm(false);
-                setError('');
-              }}
-            >
-              <option value="">Choose a model in a granted scope</option>
-              {models.map((m) => (
-                <option key={JSON.stringify(selection(m))} value={JSON.stringify(selection(m))}>
-                  {m.scopeName} / {m.workspaceName} / {m.name} · {m.modelId}
-                </option>
-              ))}
-            </select>
-          </label>
-        ) : (
-          <p>
-            No current models in your granted scopes. Check scan coverage and your metadata
-            permissions.
-          </p>
-        ))}
+      {demo && error && <p role="alert">{error}</p>}
       {chosen && !preview && (
         <div className="cx-actions">
           <button
@@ -274,68 +221,141 @@ export function McpSetup() {
           )}
         </div>
       )}
-      {live && issued && grants.some((g) => g.id === issued.grant.id) && (
-        <div className="cx-callout">
-          <strong>Grant issued · expires {displayTime(issued.grant.expiresAt)}</strong>
-          <p>
-            Copy this once into your client’s secret store. Keep it out of chat and configuration
-            files. Anyone holding it can use this grant.
-          </p>
-          <label className="field">
-            Temporary grant
-            <input type="password" readOnly autoComplete="off" value={issued.secret} />
-          </label>
-          <div className="cx-actions">
-            <Copy text={issued.secret} label="Copy grant" />
-            <button className="text-link" onClick={() => setIssued(undefined)}>
-              Dismiss secret
-            </button>
-          </div>
+    </>
+  );
+  if (demo)
+    return (
+      <Suspense fallback={<LoadingState label="Opening the MCP simulation" />}>
+        <McpDemo
+          minutes={state.data.minutes}
+          accessMap={accessMap}
+          preview={previewControls}
+          clearPreview={() => {
+            setPreview(undefined);
+            setError('');
+          }}
+          previewBusy={busy}
+          client={<ClientConfig demo />}
+        />
+      </Suspense>
+    );
+  return (
+    <div className="cx-grid">
+      <section className="panel cx-setup">
+        <div className="cx-between">
+          <h2>Use your own AI</h2>
+          <StatusBadge tone={live ? 'success' : 'warning'}>
+            {live ? 'Available' : 'Unavailable'}
+          </StatusBadge>
         </div>
-      )}
-      {error && <p role="alert">{error}</p>}
-      {grants.length > 0 && (
-        <section className="cx-grants">
-          <h3>Your temporary grants</h3>
-          <p>
-            Signing out leaves grants active until expiry or a new scan. Revoking stops future
-            reads. Your provider may retain earlier responses.
-          </p>
-          {grants.map((g) => (
-            <div key={g.id} className="cx-grant">
-              <div>
-                <strong>
-                  {models.find((m) => m.modelId === g.modelId && m.scopeId === g.scopeId)?.name ??
-                    g.modelId}{' '}
-                  · {g.id.slice(0, 8)}
-                </strong>
-                <small>
-                  {g.reads} reads · Expires {displayTime(g.expiresAt)}
-                </small>
-                {g.lastReadAt && (
-                  <small>
-                    Last read · {g.lastTool} · {displayTime(g.lastReadAt)}
-                  </small>
-                )}
-              </div>
-              <button
-                className="button-link"
+        <p>
+          Model Context Protocol (MCP) lets your client ask about one model. It can list visible
+          measures, trace dependencies and inspect report usage.
+        </p>
+        {!live && (
+          <div className="cx-callout">
+            Live MCP requires HTTPS, an administrator with a granted scope and an enabled server
+            policy. Ask your administrator to review the MCP settings.
+          </div>
+        )}
+        {live &&
+          (index.isLoading ? (
+            <LoadingState label="Loading eligible models" />
+          ) : index.error ? (
+            <ErrorState error={index.error} retry={() => void index.refetch()} />
+          ) : models.length ? (
+            <label className="field">
+              Model to share
+              <select
+                value={modelKey}
                 disabled={busy}
-                onClick={() =>
-                  void run(async () => {
-                    await api(base + '/grants/' + encodeURIComponent(g.id), { method: 'DELETE' });
-                    if (issued?.grant.id === g.id) setIssued(undefined);
-                    await state.refetch();
-                  })
-                }
+                onChange={(e) => {
+                  setModelKey(e.target.value);
+                  setPreview(undefined);
+                  setIssued(undefined);
+                  confirm(false);
+                  setError('');
+                }}
               >
-                Revoke
+                <option value="">Choose a model in a granted scope</option>
+                {models.map((m) => (
+                  <option key={JSON.stringify(selection(m))} value={JSON.stringify(selection(m))}>
+                    {m.scopeName} / {m.workspaceName} / {m.name} · {m.modelId}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <p>
+              No current models in your granted scopes. Check scan coverage and your metadata
+              permissions.
+            </p>
+          ))}
+        {previewControls}
+        {live && issued && grants.some((g) => g.id === issued.grant.id) && (
+          <div className="cx-callout">
+            <strong>Grant issued · expires {displayTime(issued.grant.expiresAt)}</strong>
+            <p>
+              Copy this once into your client’s secret store. Keep it out of chat and configuration
+              files. Anyone holding it can use this grant.
+            </p>
+            <label className="field">
+              Temporary grant
+              <input type="password" readOnly autoComplete="off" value={issued.secret} />
+            </label>
+            <div className="cx-actions">
+              <Copy text={issued.secret} label="Copy grant" />
+              <button className="text-link" onClick={() => setIssued(undefined)}>
+                Dismiss secret
               </button>
             </div>
-          ))}
-        </section>
-      )}
-      {(demo || live) && <ClientConfig demo={demo} />}
-    </>
+          </div>
+        )}
+        {error && <p role="alert">{error}</p>}
+        {grants.length > 0 && (
+          <section className="cx-grants">
+            <h3>Your temporary grants</h3>
+            <p>
+              Signing out leaves grants active until expiry or a new scan. Revoking stops future
+              reads. Your provider may retain earlier responses.
+            </p>
+            {grants.map((g) => (
+              <div key={g.id} className="cx-grant">
+                <div>
+                  <strong>
+                    {models.find((m) => m.modelId === g.modelId && m.scopeId === g.scopeId)?.name ??
+                      g.modelId}{' '}
+                    · {g.id.slice(0, 8)}
+                  </strong>
+                  <small>
+                    {g.reads} reads · Expires {displayTime(g.expiresAt)}
+                  </small>
+                  {g.lastReadAt && (
+                    <small>
+                      Last read · {g.lastTool} · {displayTime(g.lastReadAt)}
+                    </small>
+                  )}
+                </div>
+                <button
+                  className="button-link"
+                  disabled={busy}
+                  onClick={() =>
+                    void run(async () => {
+                      await api(base + '/grants/' + encodeURIComponent(g.id), { method: 'DELETE' });
+                      if (issued?.grant.id === g.id) setIssued(undefined);
+                      await state.refetch();
+                    })
+                  }
+                >
+                  Revoke
+                </button>
+              </div>
+            ))}
+          </section>
+        )}
+        {live && <ClientConfig demo={false} />}
+      </section>
+      {accessMap}
+    </div>
   );
 }

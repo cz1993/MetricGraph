@@ -110,85 +110,83 @@ export function ConnectionSetup({ method, data, onStarted }: Props) {
   const actor = session.data.actor;
   const admin = actor.roles.includes('Administrator');
   const cli = method === 'fabric' || method === 'powerbi';
+  const accessMap = (
+    <AccessMap data={data} method={method} selected={selectedIds.length} checked={checked} />
+  );
+  if (method === 'mcp') return <McpSetup accessMap={accessMap} />;
   const duplicate = selectedIds.length !== new Set(selectedIds).size;
   return (
     <>
       <div className="cx-grid">
         <section className="panel cx-setup">
-          {method === 'mcp' ? (
-            <McpSetup />
+          {!cli && (
+            <Identity
+              method={method}
+              actor={actor}
+              options={options.data}
+              demo={options.data.mode === 'development'}
+            />
+          )}
+          {!admin ? (
+            <p className="cx-callout">
+              An administrator must select workspaces and run scans. Your account can use metadata
+              already granted to you.
+            </p>
+          ) : cli ? (
+            <CliSetup
+              method={method}
+              demo={sample}
+              busy={busy}
+              onChange={reset}
+              onResolve={resolve}
+            />
           ) : (
             <>
-              {!cli && (
-                <Identity
-                  method={method}
-                  actor={actor}
-                  options={options.data}
-                  demo={options.data.mode === 'development'}
-                />
-              )}
-              {!admin ? (
-                <p className="cx-callout">
-                  An administrator must select workspaces and run scans. Your account can use
-                  metadata already granted to you.
-                </p>
-              ) : cli ? (
-                <CliSetup
-                  method={method}
-                  demo={sample}
-                  busy={busy}
-                  onChange={reset}
-                  onResolve={resolve}
-                />
-              ) : (
-                <>
-                  <div className="cx-workspaces">
-                    <h3>Choose Fabric workspaces</h3>
-                    <p>Enter one name per line. Review the exact workspace IDs before scanning.</p>
-                  </div>
-                  <label className="field">
-                    <span>Workspace names</span>
-                    <Textarea
-                      rows={3}
-                      value={workspaceText}
-                      disabled={busy}
-                      onChange={(_, v) => {
-                        reset();
-                        setWorkspaceText(v.value);
-                      }}
-                    />
-                  </label>
-                  <div className="cx-actions">
-                    <Button
-                      appearance="primary"
-                      className="primary"
-                      icon={<DatabaseSearchRegular />}
-                      disabled={busy || !workspaceText.trim()}
-                      onClick={() => resolve(null)}
-                    >
-                      {resolveMutation.isPending ? 'Resolving…' : 'Resolve and check access'}
-                    </Button>
-                    <small>{sample ? 'Local check only' : 'No scan yet'}</small>
-                  </div>
-                </>
-              )}
-              {resolveMutation.error && <p role="alert">{resolveMutation.error.message}</p>}
-              {resolved.length > 0 && (
-                <a
-                  className="text-link"
-                  href="#cx-resolved"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    document.getElementById('cx-resolved')?.focus();
+              <div className="cx-workspaces">
+                <h3>Choose Fabric workspaces</h3>
+                <p>Enter one name per line. Review the exact workspace IDs before scanning.</p>
+              </div>
+              <label className="field">
+                <span>Workspace names</span>
+                <Textarea
+                  rows={3}
+                  value={workspaceText}
+                  disabled={busy}
+                  onChange={(_, v) => {
+                    reset();
+                    setWorkspaceText(v.value);
                   }}
+                />
+              </label>
+              <div className="cx-actions">
+                <Button
+                  appearance="primary"
+                  className="primary"
+                  icon={<DatabaseSearchRegular />}
+                  disabled={busy || !workspaceText.trim()}
+                  onClick={() => resolve(null)}
                 >
-                  Review {resolved.length} workspace{resolved.length === 1 ? '' : 's'} below ↓
-                </a>
-              )}
+                  {resolveMutation.isPending ? 'Resolving…' : 'Resolve and check access'}
+                </Button>
+                <small>{sample ? 'Local check only' : 'No scan yet'}</small>
+              </div>
             </>
           )}
+          {resolveMutation.error && <p role="alert">{resolveMutation.error.message}</p>}
+          {resolved.length > 0 && (
+            <a
+              className="text-link"
+              href="#cx-resolved"
+              onClick={(e) => {
+                e.preventDefault();
+                document.getElementById('cx-resolved')?.focus();
+              }}
+            >
+              Review {resolved.length} workspace{resolved.length === 1 ? '' : 's'} below ↓
+            </a>
+          )}
         </section>
-        <AccessMap data={data} method={method} selected={selectedIds.length} checked={checked} />
+        {accessMap}
       </div>
       {duplicate && <p role="alert">Choose each workspace only once before running preflight.</p>}
       {preflightMutation.error && <ErrorState error={preflightMutation.error} />}

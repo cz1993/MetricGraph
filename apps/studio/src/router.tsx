@@ -27,7 +27,7 @@ function browserLocation() {
   return { pathname: next.pathname, search: next.search };
 }
 
-function linkHref(target: string) {
+export function linkHref(target: string) {
   return staticDemo ? `#${target}` : target;
 }
 

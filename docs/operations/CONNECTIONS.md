@@ -14,6 +14,12 @@ Open **Manage → Connections**. Choose a method to see the identity, destinatio
 
 For a local walkthrough, run `npm run dev:demo`. The sample account, workspace checks and WWI Finance preview need no tenant credentials. The static build also uses sample responses. Neither demo issues live device codes or MCP grants. Starting your own AI client separately is a real action subject to its own privacy policy.
 
+### Simulate an MCP session
+
+In the [guided Net Revenue example](../DEMO_SCRIPT.md#let-a-simulated-ai-trace-net-revenue), Studio simulates a grant, an AI client, three read-only tool calls and revocation. It builds the answer from WWI Finance metadata. The local app reads the sample preview endpoint. The static site reads packaged responses. No natural language prompt, secret or request for live access leaves the walkthrough.
+
+Only the sample question is supported. A simulated grant expires after 15 minutes. Revocation stops pending or future simulated reads and keeps the previous answer visible. The activity log records successful reads and blocked attempts separately. It lasts until you reset the demo or leave this view. These controls have no effect on a separately launched MCP client or an enterprise grant.
+
 ## Configure an enterprise installation
 
 1. Use the PostgreSQL worker profile with migrations applied, `DATABASE_URL` injected, `METRICGRAPH_DEMO_MODE=false` and `METRICGRAPH_AUTH_MODE=entra`. Keep development authentication on an isolated synthetic installation. Production rejects it.

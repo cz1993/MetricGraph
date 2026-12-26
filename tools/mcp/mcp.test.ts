@@ -1,3 +1,4 @@
+import { mcpResponseSchemas } from '@metricgraph/contracts';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
@@ -5,7 +6,7 @@ import { wwiModels } from '@metricgraph/test-fixtures';
 import { vi } from 'vitest';
 import { readMode } from './index.js';
 import { createDemoReader, createLiveReader, createMetadataServer } from './server.js';
-import { metadataError, readMetadata, responseSchemas, toolNames } from './read.js';
+import { metadataError, readMetadata, toolNames } from './read.js';
 
 const finance = wwiModels.find((m) => m.modelId === 'wwi-finance')!;
 const net = finance.measures.find((m) => m.name === 'Net Revenue')!;
@@ -19,15 +20,15 @@ const listResult = () => readMetadata(finance, 'list_measures', { search: 'Net R
 
 describe('read-only metadata allowlist', () => {
   it('reads visible names, dependency metadata and actual PBIR visual fields', () => {
-    const list = responseSchemas.list_measures.parse(listResult());
+    const list = mcpResponseSchemas.list_measures.parse(listResult());
     expect(list.measures).toContainEqual({ id: net.id, name: 'Net Revenue', table: net.tableName });
     expect(list.dataTrust).toBe('UNTRUSTED_METADATA');
-    const trace = responseSchemas.trace_measure.parse(
+    const trace = mcpResponseSchemas.trace_measure.parse(
       readMetadata(finance, 'trace_measure', { measureId: net.id }),
     );
     expect(trace.measure.id).toBe(net.id);
     expect(trace.upstream.measures.length + trace.upstream.columns.length).toBeGreaterThan(0);
-    const reports = responseSchemas.report_usage.parse(
+    const reports = mcpResponseSchemas.report_usage.parse(
       readMetadata(finance, 'report_usage', { measureId: net.id }),
     );
     expect(reports.reports.length).toBeGreaterThan(0);

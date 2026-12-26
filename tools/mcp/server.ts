@@ -1,12 +1,11 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import type { ModelLineage } from '@metricgraph/contracts';
+import { mcpResponseSchemas, type ModelLineage } from '@metricgraph/contracts';
 import {
   listArguments,
   measureArguments,
   metadataError,
   readMetadata,
-  responseSchemas,
   toolNames,
   validateArguments,
   type ToolName,
@@ -88,7 +87,7 @@ export function createLiveReader(
         !('result' in decoded)
       )
         throw new Error();
-      const result = responseSchemas[tool].safeParse(decoded.result);
+      const result = mcpResponseSchemas[tool].safeParse(decoded.result);
       if (!result.success) throw new Error();
       return result.data;
     } catch {
@@ -118,7 +117,7 @@ export function createMetadataServer(read: MetadataReader): McpServer {
             'Read report, page and visual metadata for a visible measure and its dependent measures.',
         }[name],
         inputSchema: name === 'list_measures' ? listArguments : measureArguments,
-        outputSchema: responseSchemas[name],
+        outputSchema: mcpResponseSchemas[name],
         annotations: {
           readOnlyHint: true,
           destructiveHint: false,
@@ -129,7 +128,7 @@ export function createMetadataServer(read: MetadataReader): McpServer {
       async (args: unknown): Promise<CallToolResult> => {
         try {
           const input = validateArguments(name, args);
-          const validated = responseSchemas[name].safeParse(await read(name, input));
+          const validated = mcpResponseSchemas[name].safeParse(await read(name, input));
           if (!validated.success) throw new Error();
           return {
             content: [{ type: 'text', text: JSON.stringify(validated.data) }],

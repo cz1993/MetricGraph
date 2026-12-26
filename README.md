@@ -36,7 +36,7 @@ Demo mode intentionally uses the in-memory registry. With demo mode disabled and
 
 ## Connect a workspace or your own AI
 
-Open [Connections](http://127.0.0.1:4311/connections) to inspect Microsoft SSO and device login, review a Fabric CLI or Power BI PowerShell export, and verify workspace IDs. In the [MCP preview](http://127.0.0.1:4311/connections?method=mcp), inspect WWI Net Revenue dependencies and report visuals. The demo requires no credentials or AI calls.
+Open [Connections](http://127.0.0.1:4311/connections) to inspect Microsoft SSO and device login, review a Fabric CLI or Power BI PowerShell export, and verify workspace IDs. In the [MCP simulation](http://127.0.0.1:4311/connections?method=mcp), grant temporary access, ask which Power BI visuals depend on Net Revenue, inspect each tool response, then revoke access and retry. The [walkthrough](docs/DEMO_SCRIPT.md#let-a-simulated-ai-trace-net-revenue) requires no credentials or AI calls.
 
 For live deployments, follow [Enterprise connections](docs/operations/CONNECTIONS.md). The Studio sign-in, scanner identity, metadata grants, MCP client and optional AI drafting provider have separate controls.
 
