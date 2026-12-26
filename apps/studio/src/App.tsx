@@ -28,6 +28,7 @@ import { useQuery } from '@tanstack/react-query';
 import { lazy, Suspense, useEffect, useState, useRef } from 'react';
 import { LoadingState } from './components.js';
 import { queries } from './api.js';
+import { ReviewProvider } from './lineage/reviews.js';
 import { Link, NavLink, useLocation, useNavigate } from './router.js';
 import {
   CatalogPage,
@@ -378,7 +379,9 @@ export default function App() {
         <div className="workspace">
           <AppHeader theme={theme} setTheme={changeTheme} />
           <main id="main-content" tabIndex={-1}>
-            <RouteContent />
+            <ReviewProvider>
+              <RouteContent />
+            </ReviewProvider>
           </main>
         </div>
       </div>

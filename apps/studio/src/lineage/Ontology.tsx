@@ -37,9 +37,11 @@ interface Props {
   update: (value: ReviewDraft) => void;
   trace: (id: string) => string;
   selectedMeasure: string;
+  initialEntity: string | null;
 }
-export function Ontology({ model, draft, update, trace, selectedMeasure }: Props) {
+export function Ontology({ model, draft, update, trace, selectedMeasure, initialEntity }: Props) {
   const [table, select] = useState(() => {
+    if (initialEntity && model.tables.some((t) => t.name === initialEntity)) return initialEntity;
     const home = model.measures.find((m) => m.id === selectedMeasure)?.tableName;
     const inputs = traceMeasure(model, selectedMeasure).tables;
     return (home && inputs.has(home) ? home : [...inputs][0]) ?? home ?? draft.entities[0]?.table;
@@ -109,8 +111,8 @@ export function Ontology({ model, draft, update, trace, selectedMeasure }: Props
           <div>
             <h2>Ontology draft</h2>
             <p>
-              Edits stay on this page. Download a copy to resume later. No changes are sent to
-              Fabric.
+              Edits stay in this tab until reload. Download a copy to resume later. No changes are
+              sent to Fabric.
             </p>
           </div>
           <div className="page-actions">

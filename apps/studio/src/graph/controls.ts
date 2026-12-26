@@ -21,7 +21,8 @@ export type Controls = ReturnType<typeof attachControls>;
 
 export function attachControls(canvas: HTMLCanvasElement, scene: Scene, input: Input) {
   const positions = scene.positions.slice();
-  const renderer = networkRenderer(canvas, { ...scene, positions });
+  let renderer = networkRenderer(canvas, { ...scene, positions });
+  const moved = new Map<string, Scene['positions'][number]>();
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   let view = { ...home };
   let flight: { from: Camera; to: Camera; start: number } | undefined;
@@ -82,6 +83,7 @@ export function attachControls(canvas: HTMLCanvasElement, scene: Scene, input: I
     go(fitView(positions, view, size));
   }
   function reset() {
+    moved.clear();
     positions.splice(0, positions.length, ...scene.positions);
     go({
       ...home,
@@ -157,6 +159,7 @@ export function attachControls(canvas: HTMLCanvasElement, scene: Scene, input: I
         p.x - prev.x,
         p.y - prev.y,
       );
+      moved.set(scene.nodes[drag.target]!.id, positions[drag.target]!);
       invalidate();
     } else move(p.x - prev.x, p.y - prev.y, drag.pan);
   }
@@ -272,6 +275,18 @@ export function attachControls(canvas: HTMLCanvasElement, scene: Scene, input: I
     fit,
     reset,
     zoom,
+    replaceScene(next: Scene) {
+      if (next === scene) return;
+      cancel();
+      scene = next;
+      positions.splice(
+        0,
+        positions.length,
+        ...scene.nodes.map((n, i) => moved.get(n.id) ?? scene.positions[i]!),
+      );
+      renderer = networkRenderer(canvas, { ...scene, positions });
+      invalidate();
+    },
     update(index: number, mode: Tool) {
       selected = index;
       tool = mode;

@@ -1,6 +1,5 @@
-import type { LineageIndexItem, ModelLineage, LineageMeasure } from '@metricgraph/contracts';
+import type { ModelLineage, LineageMeasure } from '@metricgraph/contracts';
 import { sourceImpact, traceMeasure, visualPairs } from '@metricgraph/graph';
-import { useQuery } from '@tanstack/react-query';
 import {
   ArrowRightRegular,
   ArrowSwapRegular,
@@ -11,32 +10,21 @@ import {
   CalculatorRegular,
 } from '@fluentui/react-icons';
 import { useState, type ReactNode } from 'react';
-import { api } from '../api.js';
+import { metricPath, selection, useLineageIndex, useModelReview } from './model.js';
 import { Link, useLocation, useSearchParams } from '../router.js';
 import { PageHeader, LoadingState, ErrorState, StatusBadge, EmptyState } from '../components.js';
 import { Ontology } from './Ontology.js';
-import { startReview, type ReviewDraft } from './fabric-definition.js';
+import type { ReviewDraft } from './fabric-definition.js';
 import './lineage.css';
 
-function selection(model: LineageIndexItem) {
-  return { scopeId: model.scopeId, modelId: model.modelId };
-}
 function path(model: ModelLineage, measureId: string, ontology = false) {
-  return (
-    (ontology ? '/ontology?' : '/lineage?') +
-    new URLSearchParams({ ...selection(model), measureId }).toString()
-  );
+  return metricPath(model, measureId, ontology ? 'ontology' : 'lineage');
 }
 
 export default function LineagePage() {
   const ontology = useLocation().pathname === '/ontology';
   const [params, setParams] = useSearchParams();
-  const [drafts, setDrafts] = useState<Map<string, ReviewDraft>>(new Map());
-  const index = useQuery({
-    queryKey: ['lineage'],
-    queryFn: () => api<{ items: LineageIndexItem[] }>('/api/v1/lineage'),
-    staleTime: 0,
-  });
+  const index = useLineageIndex();
   const all = index.data?.items ?? [];
   const origin = ontology ? null : params.get('source');
   const manyScopes = new Set(all.map((m) => m.scopeId)).size > 1;
@@ -64,21 +52,7 @@ export default function LineagePage() {
       (!params.has('scopeId') || m.scopeId === params.get('scopeId')) &&
       (!params.has('modelId') || m.modelId === params.get('modelId')),
   );
-  const snapshot = useQuery({
-    queryKey: ['lineage', selected?.scopeId, selected?.modelId, selected?.observedAt],
-    enabled: !!selected,
-    queryFn: () =>
-      api<ModelLineage>(
-        '/api/v1/lineage/' +
-          encodeURIComponent(selected!.modelId) +
-          '?scopeId=' +
-          encodeURIComponent(selected!.scopeId),
-      ),
-    staleTime: 0,
-  });
-  const model = snapshot.data;
-  const key = JSON.stringify([model?.scopeId, model?.modelId, model?.checksum]);
-  const draft = model ? (drafts.get(key) ?? startReview(model)) : null;
+  const { snapshot, model, key, draft, update } = useModelReview(selected);
   const impact = model && origin ? sourceImpact(model, origin) : null;
   const measures = impact?.measures ?? model?.measures ?? [];
   const measureId = params.get('measureId') ?? measures[0]?.id ?? '';
@@ -186,6 +160,11 @@ export default function LineagePage() {
                 </select>
               </label>
             )}
+            {model && model.measures.some((m) => m.id === measureId) && (
+              <Link className="button-link" to={metricPath(model, measureId, 'graph')}>
+                <BranchRegular /> Graph Explorer
+              </Link>
+            )}
             {model && (
               <Link className="button-link" to={path(model, measureId, !ontology)}>
                 <ArrowSwapRegular />
@@ -256,7 +235,8 @@ export default function LineagePage() {
                   key={key}
                   model={model}
                   draft={draft}
-                  update={(next) => setDrafts((prev) => new Map(prev).set(key, next))}
+                  update={(next) => update(key, next)}
+                  initialEntity={params.get('entity')}
                   trace={(id) => path(model, id)}
                   selectedMeasure={measureId}
                 />

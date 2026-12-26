@@ -174,7 +174,7 @@ function downstream(model: ModelLineage, seeds: string[]) {
     }
   for (const current of consumers)
     for (const dependent of reverse.get(current) ?? []) consumers.add(dependent);
-  return consumers;
+  return { consumers, reverse };
 }
 
 function tableConsumers(model: ModelLineage, tables: Set<string>) {
@@ -183,7 +183,7 @@ function tableConsumers(model: ModelLineage, tables: Set<string>) {
     ...model.measures
       .filter((m) => m.tableDependencies.some((t) => tables.has(t)))
       .map((m) => m.id),
-  ]);
+  ]).consumers;
 }
 
 // A measure's home table can be a display folder with no physical fields.
@@ -236,7 +236,7 @@ export function sourceImpact(model: ModelLineage, id: string) {
 export function traceMeasure(model: ModelLineage, id: string) {
   const byId = new Map(model.measures.map((m) => [m.id, m]));
   const upstream = new Set<string>();
-  const consumers = downstream(model, [id]);
+  const { consumers, reverse } = downstream(model, [id]);
   const frontier = [id];
   let cycle = false;
   const visited = new Set<string>();
@@ -281,6 +281,8 @@ export function traceMeasure(model: ModelLineage, id: string) {
     sources,
     tables,
     uses,
+    consumers,
+    reverse,
     cycle,
   };
 }

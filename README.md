@@ -57,6 +57,8 @@ Select **Review ontology** to explore related entities, propose keys and books o
 
 ## Explore the 3D network
 
+In **Graph Explorer**, choose **Lineage & ontology** to keep a measure centered as you trace it in both directions. [Open Net Revenue in the local demo](http://127.0.0.1:4311/graph?lens=LINEAGE&scopeId=scope-enterprise-demo&modelId=model-finance&measureId=measure-net-revenue&up=1&down=1). Expand **Upstream** for calculation inputs and source systems. Expand **Downstream** for Power BI visuals. Toggle **Ontology** to inspect related business entities and the dimensions used in each visual. Select any node to see its evidence.
+
 In **Graph Explorer**, drag anywhere to orbit, including over a node. Shift-drag or right-drag to pan. Scroll to zoom at the pointer. On touch screens, drag with one finger to orbit and use two to pan or pinch. Alt-drag (Option on Mac) moves one node for this view only.
 
 Click a node to inspect it without moving the camera. Use **Find node** or **Focus selection** to center it. **Explore from here** opens a new neighborhood in the current lens. Use Back to return. With the canvas focused, use the arrow keys to orbit, Shift plus arrows to pan, and + or − to zoom. **Fit graph** (F) frames the network at its current angle. **Reset view** (Home) also restores the initial orientation and node positions.

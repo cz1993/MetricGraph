@@ -43,7 +43,15 @@ export function startReview(model: ModelLineage): ReviewDraft {
     })),
     origins: model.assets
       .filter((a) => a.kind === 'Source')
-      .map((a) => ({ id: a.id, bookOfRecord: '', evidence: '' })),
+      .map((a) =>
+        model.synthetic && a.id === 'source:demo-ledger'
+          ? {
+              id: a.id,
+              bookOfRecord: 'Revenue register',
+              evidence: 'Synthetic example. Steward confirmation pending.',
+            }
+          : { id: a.id, bookOfRecord: '', evidence: '' },
+      ),
   };
 }
 

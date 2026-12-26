@@ -31,10 +31,22 @@ import {
 } from './scene.js';
 import { kindLabel, symbolFor } from './marks.js';
 import { estate, sampleView } from './sample.js';
+import {
+  useMeasureLens,
+  MeasureToolbar,
+  NetworkDetails,
+  networkTarget,
+  type MeasureLens,
+} from './MeasureLens.js';
 import './explorer.css';
 
 const lenses = [
   ['BUSINESS', 'Business', 'KPI definitions, data products and their implementations'],
+  [
+    'LINEAGE',
+    'Lineage & ontology',
+    'Follow a calculation to its sources, business entities and Power BI visuals',
+  ],
   ['DEPENDENCIES', 'Dependencies', 'Measures and the formulas they depend on'],
   ['USAGE_IMPACT', 'Usage impact', 'Reports and related measures that a change may affect'],
   ['RECONCILIATION', 'Reconciliation', 'Similar, conflicting and alternative implementations'],
@@ -44,26 +56,54 @@ const lenses = [
 export default function Explorer() {
   const [params, navigate] = useSearchParams();
   const focus = params.get('focus') || estate;
+  const scopeId = params.get('scopeId') || undefined;
+  const inspected = useRef<{ model: GraphViewModel; id: string } | null>(null);
   const [lens, , description] = lenses.find(([key]) => key === params.get('lens')) ?? lenses[0];
   const depth = Math.min(3, Math.max(1, Math.trunc(Number(params.get('depth')) || 2)));
   const dir = params.get('direction');
   const direction = dir === 'UPSTREAM' || dir === 'DOWNSTREAM' ? dir : 'BOTH';
+  const network = lens === 'LINEAGE';
+  const metric = useMeasureLens(network);
   const graph = useQuery({
-    queryKey: ['graph', focus, lens, depth, direction],
-    queryFn: () => queries.graph(focus, lens, depth, direction),
+    enabled: !network,
+    queryKey: ['graph', focus, lens, depth, direction, scopeId],
+    queryFn: () => queries.graph(focus, lens, depth, direction, scopeId),
     select: (data) => sampleView(data, focus, lens, depth, direction),
   });
-  const model = graph.data;
+  const model = network ? metric.graph : graph.data;
   const active = model?.nodes.find((n) => n.id === model.focusNodeId);
   function explore(target: string, nextLens: string, levels: number, nextDirection: Direction) {
-    navigate({ focus: target, lens: nextLens, depth: String(levels), direction: nextDirection });
+    if (nextLens === 'LINEAGE') {
+      if (!network) {
+        const clicked =
+          inspected.current?.model === model
+            ? model?.nodes.find((n) => n.id === inspected.current?.id)
+            : undefined;
+        const next = networkTarget(clicked?.kind === 'ObservedMeasure' ? clicked : active);
+        const scope =
+          next.scopeId ??
+          scopeId ??
+          (typeof active?.properties.scopeId === 'string' ? active.properties.scopeId : undefined);
+        navigate({ ...next, ...(scope ? { scopeId: scope } : {}) });
+      }
+      return;
+    }
+    const scope = metric.model?.scopeId ?? scopeId;
+    navigate({
+      focus: network ? (metric.measure?.id ?? target) : target,
+      lens: nextLens,
+      depth: String(levels),
+      direction: nextDirection,
+      ...(scope ? { scopeId: scope } : {}),
+    });
   }
   return (
-    <div className="page graph-page">
+    <div className={'page graph-page' + (network ? ' measure-network' : '')}>
       <header className="map-heading">
         <h1>Graph Explorer</h1>
         {model ? (
           <div className="map-counts">
+            {network && metric.model?.synthetic && <span>Synthetic scan</span>}
             <span>
               {model.nodes.length} {model.nodes.length === 1 ? 'record' : 'records'}
             </span>
@@ -92,21 +132,24 @@ export default function Explorer() {
             </button>
           ))}
         </div>
-        <label>
-          Depth
-          <select
-            value={depth}
-            onChange={(e) => explore(focus, lens, Number(e.target.value), direction)}
-          >
-            {[1, 2, 3].map((n) => (
-              <option key={n} value={n}>
-                {n} {n === 1 ? 'hop' : 'hops'}
-              </option>
-            ))}
-          </select>
-        </label>
+        {!network && (
+          <label>
+            Depth
+            <select
+              value={depth}
+              onChange={(e) => explore(focus, lens, Number(e.target.value), direction)}
+            >
+              {[1, 2, 3].map((n) => (
+                <option key={n} value={n}>
+                  {n} {n === 1 ? 'hop' : 'hops'}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
       </div>
-      {focus !== estate || direction !== 'BOTH' ? (
+      {network && <MeasureToolbar lens={metric} />}
+      {!network && (focus !== estate || direction !== 'BOTH') ? (
         <div className="map-trail">
           <Link to="/graph">Estate overview</Link>
           <ChevronRightRegular />
@@ -122,13 +165,17 @@ export default function Explorer() {
           ) : null}
         </div>
       ) : null}
-      {graph.isLoading ? (
+      {!network && graph.isLoading ? (
         <LoadingState label="Loading relationships" />
-      ) : graph.error ? (
+      ) : !network && graph.error ? (
         <ErrorState error={graph.error} retry={() => void graph.refetch()} />
       ) : model ? (
         <GraphView
-          key={[focus, lens, depth, direction].join('/')}
+          key={network ? metric.key + model.focusNodeId : [focus, lens, depth, direction].join('/')}
+          metric={network ? metric : null}
+          onInspect={(id) => {
+            inspected.current = { id, model };
+          }}
           model={model}
           description={description}
           explore={explore}
@@ -140,21 +187,29 @@ export default function Explorer() {
 }
 
 function GraphView({
+  metric,
+  onInspect,
   model,
   description,
   explore,
   reanchor,
 }: {
   model: GraphViewModel;
+  metric: MeasureLens | null;
+  onInspect: (id: string) => void;
   description: string;
   explore: (focus: string, lens: string, depth: number, direction: Direction) => void;
   reanchor: (id: string) => void;
 }) {
-  const scene = useMemo(() => buildScene(model), [model]);
+  const network = !!metric;
+  const positions = metric?.positions;
+  const scene = useMemo(() => buildScene(model, positions), [model, positions]);
   const [selectedId, setSelectedId] = useState(model.focusNodeId);
   const controls = useRef<Controls | null>(null);
   const inspector = useRef<HTMLElement>(null);
-  const selected = scene.index.get(selectedId) ?? -1;
+  const selected =
+    scene.index.get(selectedId) ??
+    (network && selectedId ? scene.index.get(model.focusNodeId)! : -1);
   const node = scene.nodes[selected],
     record = node?.record,
     workspace = node?.workspace;
@@ -166,6 +221,7 @@ function GraphView({
   const state = recordState(record);
   function select(index: number) {
     setSelectedId(scene.nodes[index]?.id ?? '');
+    onInspect(scene.nodes[index]?.id ?? '');
     const panel = inspector.current;
     if (panel) {
       if (panel.contains(document.activeElement)) panel.focus({ preventScroll: true });
@@ -174,7 +230,7 @@ function GraphView({
   }
   function visit(index: number) {
     select(index);
-    controls.current?.focus(index);
+    if (!metric) controls.current?.focus(index);
   }
   const groups = scene.nodes.length - model.nodes.length;
   return (
@@ -223,7 +279,9 @@ function GraphView({
                       <CoverageBadge state={record.properties.coverage} />
                     ) : null}
                   </div>
-                  {record.kind === 'KPIConcept' ? (
+                  {metric ? (
+                    <NetworkDetails record={record} lens={metric} />
+                  ) : record.kind === 'KPIConcept' ? (
                     <Link
                       className="text-link"
                       to={'/catalog/' + encodeURIComponent(record.sourceRecordId)}
@@ -238,7 +296,17 @@ function GraphView({
                       Open measure <ArrowUpRightRegular />
                     </Link>
                   ) : null}
-                  {record.id !== estate ? (
+                  {!metric &&
+                    record.kind === 'ObservedMeasure' &&
+                    record.properties.semanticModelId != null && (
+                      <Link
+                        className="text-link"
+                        to={'/graph?' + new URLSearchParams(networkTarget(record)).toString()}
+                      >
+                        Lineage &amp; ontology <ArrowUpRightRegular />
+                      </Link>
+                    )}
+                  {!metric && record.id !== estate ? (
                     <div className="map-expand">
                       {record.id !== model.focusNodeId ? (
                         <button
@@ -278,7 +346,7 @@ function GraphView({
                 {workspace ? 'Reports' : 'Connections'} <span>{neighbors.length}</span>
               </h3>
               {neighbors.length ? (
-                neighbors.map(({ from, to, type }, k) => {
+                neighbors.map(({ from, to, type, detail }, k) => {
                   const index = from === selected ? to : from;
                   const other = scene.nodes[index]!;
                   return (
@@ -288,6 +356,7 @@ function GraphView({
                         <strong>{other.label}</strong>
                         <small>
                           {from === selected ? '→' : '←'} {type.replaceAll('_', ' ').toLowerCase()}
+                          {detail ? ' · ' + detail : ''}
                         </small>
                       </span>
                       <ChevronRightRegular />
@@ -296,10 +365,12 @@ function GraphView({
                 })
               ) : (
                 <p className="map-description">
-                  No connections in this view. Try another lens or increase the depth.
+                  {metric
+                    ? 'No connections were observed in these branches. Check the coverage limits.'
+                    : 'No connections in this view. Try another lens or increase the depth.'}
                 </p>
               )}
-              {record ? (
+              {record && !metric ? (
                 <details open={record.id === estate}>
                   <summary>Record details</summary>
                   <dl className="inspector-facts">
@@ -351,7 +422,8 @@ function GraphView({
       </div>
       <div className="map-coverage">
         <span>
-          Snapshot {model.coverage.freshness.slice(0, 10)}
+          {metric && <>{metric.model?.scopeName} · </>}Snapshot{' '}
+          {model.coverage.freshness.slice(0, 10)}
           {groups ? ', ' + groups + ' workspace group' + (groups === 1 ? '' : 's') : ''}
         </span>
         {model.coverage.limitations.length ? (

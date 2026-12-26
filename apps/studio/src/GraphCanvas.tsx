@@ -31,6 +31,7 @@ export function GraphCanvas({ scene, selected, onSelect, controls }: GraphProps)
   const stage = useRef<HTMLElement>(null);
   const help = useRef<HTMLDialogElement>(null);
   const onSelectRef = useRef(onSelect);
+  const initial = useRef(scene);
   const [zoom, setZoom] = useState(100);
   const [hover, setHover] = useState(-1);
   const [tool, setTool] = useState<Tool>('orbit');
@@ -41,7 +42,7 @@ export function GraphCanvas({ scene, selected, onSelect, controls }: GraphProps)
   }, [onSelect]);
   useEffect(() => {
     if (!canvas.current) return;
-    const controller = attachControls(canvas.current, scene, {
+    const controller = attachControls(canvas.current, initial.current, {
       select: (i) => onSelectRef.current(i),
       zoomChanged: setZoom,
       hoverChanged: setHover,
@@ -51,8 +52,9 @@ export function GraphCanvas({ scene, selected, onSelect, controls }: GraphProps)
       controller.dispose();
       controls.current = null;
     };
-  }, [scene, controls]);
+  }, [controls]);
   useEffect(() => {
+    controls.current?.replaceScene(scene);
     controls.current?.update(selected, tool);
   }, [scene, selected, tool, controls]);
   useEffect(() => {
@@ -81,7 +83,7 @@ export function GraphCanvas({ scene, selected, onSelect, controls }: GraphProps)
   }, [expanded]);
   const current = scene.nodes[selected];
   const reading = scene.nodes[hover] ?? current;
-  const legend = useMemo(() => legendFor(scene.nodes), [scene]);
+  const legend = useMemo(() => legendFor(scene.nodes, !!scene.center), [scene]);
   const options = useMemo(
     () =>
       scene.nodes
@@ -159,7 +161,7 @@ export function GraphCanvas({ scene, selected, onSelect, controls }: GraphProps)
           ref={canvas}
           role="img"
           tabIndex={0}
-          aria-label={`Interactive 3D MetricGraph network with ${scene.nodes.length} nodes and ${scene.links.length} relationships including workspace groups`}
+          aria-label={`Interactive 3D MetricGraph network with ${scene.nodes.length} nodes and ${scene.links.length} relationships${scene.center ? ' centered on ' + scene.nodes[scene.index.get(scene.center)!]?.label : ' including workspace groups'}`}
           aria-describedby={hint}
         />
         <span id={hint} className="map-sr">
@@ -228,6 +230,18 @@ export function GraphCanvas({ scene, selected, onSelect, controls }: GraphProps)
         </button>
       </div>
       <div className="graph-legend">
+        {scene.center && (
+          <>
+            <span>
+              <i className="flow-key" />
+              Lineage
+            </span>
+            <span>
+              <i className="relation-key" />
+              Ontology
+            </span>
+          </>
+        )}
         {legend.map(({ mark, tone, label }) => (
           <span key={label} className={mark === 'dot' ? 'measure-key' : undefined}>
             <DiagramSymbol mark={mark} tone={tone} />

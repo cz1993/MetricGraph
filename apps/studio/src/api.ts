@@ -359,9 +359,11 @@ export const queries = {
     lens: string,
     depth: number,
     direction: 'UPSTREAM' | 'DOWNSTREAM' | 'BOTH' = 'BOTH',
+    scopeId?: string,
   ) =>
     api<GraphViewModel>(
-      `/api/v1/graph/${encodeURIComponent(focus)}?lens=${lens}&depth=${depth}&direction=${direction}&limit=120`,
+      `/api/v1/graph/${encodeURIComponent(focus)}?lens=${lens}&depth=${depth}&direction=${direction}&limit=120` +
+        (scopeId ? '&scopeId=' + encodeURIComponent(scopeId) : ''),
     ),
   resolve: (names: string[]) =>
     api<{ items: ResolutionView[] }>('/api/v1/connections/fabric/resolve', {

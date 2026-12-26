@@ -175,7 +175,11 @@ export function projectRegistryGraph(
         'ObservedMeasure',
         item,
         `${item.tableName}.[${item.name}]`,
-        { observedAt: item.provenance.lastObservedAt, coverage: item.provenance.coverageState },
+        {
+          semanticModelId: item.semanticModelId,
+          observedAt: item.provenance.lastObservedAt,
+          coverage: item.provenance.coverageState,
+        },
         checkpoint,
       ),
     ),

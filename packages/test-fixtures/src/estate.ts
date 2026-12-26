@@ -1302,7 +1302,12 @@ const generatedMeasureGraphNodes: GraphNode[] = observedMeasures
   });
 
 export const graphNodes: GraphNode[] = [
-  ...seededGraphNodes,
+  ...seededGraphNodes.map((node) => {
+    const m = node.kind === 'ObservedMeasure' ? measureById.get(node.sourceRecordId) : undefined;
+    return m
+      ? { ...node, properties: { ...node.properties, semanticModelId: m.semanticModelId } }
+      : node;
+  }),
   ...enterpriseGraphNodes,
   ...generatedKpiGraphNodes,
   ...generatedReportGraphNodes,

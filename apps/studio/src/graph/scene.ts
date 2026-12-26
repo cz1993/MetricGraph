@@ -8,8 +8,9 @@ export type DiagramNode = {
   record?: GraphNode;
   workspace?: WorkspaceContainerSelection;
 };
-export type Connection = { from: number; to: number; type: string };
+export type Connection = { from: number; to: number; type: string; detail?: string };
 export interface Scene {
+  center?: string;
   nodes: DiagramNode[];
   links: Connection[];
   index: Map<string, number>;
@@ -144,7 +145,7 @@ export function graphNodeVolume(kind: string) {
 
 // The API bounds a neighborhood to 150 records. Lay it out once, independently
 // of the canvas size, camera and selected node. Keep source metadata immutable.
-export function buildScene(model: GraphViewModel): Scene {
+export function buildScene(model: GraphViewModel, network?: Map<string, Point>): Scene {
   const nodes: DiagramNode[] = model.nodes.map((record) => ({
     id: record.id,
     label: record.label,
@@ -156,9 +157,17 @@ export function buildScene(model: GraphViewModel): Scene {
   for (const edge of model.edges) {
     const from = index.get(edge.sourceNodeId),
       to = index.get(edge.targetNodeId);
-    if (from !== undefined && to !== undefined) links.push({ from, to, type: edge.type });
+    if (from !== undefined && to !== undefined)
+      links.push({
+        from,
+        to,
+        type: edge.type,
+        ...(typeof edge.properties.detail === 'string' ? { detail: edge.properties.detail } : {}),
+      });
   }
-  for (const { selection, reports } of workspaceSelections(model.nodes, model.edges)) {
+  for (const { selection, reports } of network
+    ? []
+    : workspaceSelections(model.nodes, model.edges)) {
     const id = 'workspace::' + selection.key;
     const from = nodes.length;
     nodes.push({ id, label: selection.name, kind: 'Workspace', workspace: selection });
@@ -171,8 +180,17 @@ export function buildScene(model: GraphViewModel): Scene {
     neighbors[from]!.add(to);
     neighbors[to]!.add(from);
   }
-  const positions = layout(nodes, links, neighbors, index.get(model.focusNodeId) ?? 0);
-  return { nodes, links, neighbors, positions, index };
+  const positions = network
+    ? nodes.map((n) => network.get(n.id)!)
+    : layout(nodes, links, neighbors, index.get(model.focusNodeId) ?? 0);
+  return {
+    nodes,
+    links,
+    neighbors,
+    positions,
+    index,
+    ...(network ? { center: model.focusNodeId } : {}),
+  };
 }
 
 // Start neighboring branches in separate sectors. A short, deterministic

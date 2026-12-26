@@ -1153,7 +1153,7 @@ export class PostgresRuntimeRepository {
       sourceRecordId: String(row.source_record_id),
       sourceRecordVersion: String(row.source_record_version),
       label: String(row.label),
-      properties: json<Record<string, unknown>>(row.properties),
+      properties: { ...json<Record<string, unknown>>(row.properties), scopeId: row.scope_id },
       layout: json<GraphNode['layout']>(row.layout),
       projectionCheckpoint: Number(row.projection_checkpoint),
       createdAt: iso(row.created_at),

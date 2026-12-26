@@ -14,6 +14,18 @@ Tables without observed properties start excluded from the schema. You can still
 
 A technical connection alone cannot establish a book of record. Drafts have no approval authority. Keep downloaded files in approved storage. They can contain server and database labels, field names, formulas and steward notes. Studio reads imported files locally and sends no ontology changes to Fabric.
 
+## Explore the network
+
+Open **Graph Explorer** from a measure trace or ontology review. The **Lineage & ontology** lens uses the same authorized model snapshot as both pages. The standalone lens starts with the first available measure. Choose a different model or center measure with the selectors. In the [expanded Net Revenue demo](http://127.0.0.1:4311/graph?lens=LINEAGE&scopeId=scope-enterprise-demo&modelId=model-finance&measureId=measure-net-revenue&up=1&down=1), the measure stays in the center while you open either branch.
+
+- **Upstream** follows the calculation back through supporting measures, columns, tables and observed source items. A connection without a table mapping cannot establish a path. The synthetic example includes **Revenue register** as a proposed book of record. Select the amber symbol to see the proposal and evidence. Real connections start unassigned.
+- **Downstream** shows where the measure reaches a visual through other measures. Direct visual bindings already appear in the initial view. Select a visual to inspect its report, page, type, roles and dimensions. The view omits downstream measures without an observed path to a visual.
+- **Ontology** adds entity proposals, model relationships and visual context. Solid arrows follow data flow. Dashed links describe business context or proposed authority. In the example, Sales has observed relationships to Date and Region. Product groups a visual without an observed Sales-to-Product relationship. Inspect the connection details to tell the two cases apart.
+
+Use **Find node** or the inspector’s **Connections** list to explore. **Center this measure** changes the anchor. Back restores the prior branch selection. Graphs display up to 120 records and 480 links. Check **Coverage limits** for truncation, stale snapshots and missing evidence.
+
+Select **Review ontology** to edit proposals. Studio keeps edits in memory across these pages for the matching model and metadata version. Reloading the tab clears edits. Save a draft before reloading. A graph URL contains the selected IDs and visible branches. It does not carry unsaved edits.
+
 ## Scan a configured workspace
 
 Use the [administrator prerequisites](../operations/FABRIC_ADMIN_PREREQUISITES.md) and the [PostgreSQL worker profile](../../README.md#run-the-product). In **Connections**, include the approved workspaces for upstream dataflows, models and reports in the same scan scope. Run a new scan after upgrading. Existing snapshots predate the lineage records.

@@ -2,11 +2,24 @@ import { recordState, type DiagramNode } from './scene.js';
 import type { Mark, Tone, SymbolStyle } from '../DiagramSymbol.js';
 
 export function kindLabel(kind: string) {
+  if (kind === 'BookOfRecord') return 'Book of record';
   return kind.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^KPI([A-Z])/, 'KPI $1');
 }
 
 export function symbolFor(node: DiagramNode): SymbolStyle {
   switch (node.kind) {
+    case 'SourceAsset':
+      return { mark: 'globe', tone: 'ink' };
+    case 'BookOfRecord':
+      return { mark: 'facet', tone: 'amber' };
+    case 'ModelTable':
+      return { mark: 'cube', tone: 'blue' };
+    case 'ModelColumn':
+      return { mark: 'square', tone: 'slate' };
+    case 'OntologyEntity':
+      return { mark: 'cube', tone: 'cyan' };
+    case 'ReportVisual':
+      return { mark: 'facet', tone: 'violet' };
     case 'DataProduct':
       return { mark: 'globe', tone: 'ink' };
     case 'Workspace':
@@ -44,7 +57,23 @@ const symbols: [Mark, Tone, string][] = [
   ['square', 'slate', 'Other record'],
 ];
 
-export function legendFor(nodes: DiagramNode[]) {
+export function legendFor(nodes: DiagramNode[], network = false) {
+  if (network) {
+    const names: Record<string, string> = {
+      SourceAsset: 'Source',
+      BookOfRecord: 'Proposed book',
+      ModelTable: 'Table',
+      ModelColumn: 'Field',
+      OntologyEntity: 'Entity',
+      ObservedMeasure: 'Measure',
+      ReportVisual: 'Visual',
+    };
+    return [
+      ...new Map(
+        nodes.map((n) => [n.kind, { ...symbolFor(n), label: names[n.kind] ?? kindLabel(n.kind) }]),
+      ).values(),
+    ];
+  }
   const styles = nodes.map(symbolFor);
   return symbols
     .filter(([m, t]) => styles.some(({ mark, tone }) => m === mark && t === tone))
