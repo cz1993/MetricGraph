@@ -7,3 +7,4 @@ export * from './pbir.js';
 export * from './providers.js';
 export * from './redaction.js';
 export * from './synthetic.js';
+export * from './lineage.js';

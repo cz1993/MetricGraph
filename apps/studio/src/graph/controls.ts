@@ -8,6 +8,7 @@ import {
   type Camera,
   type ScreenPoint,
 } from './camera.js';
+import { flowScale, flowTransform, revealCards } from './flow-camera.js';
 import { networkRenderer } from './render.js';
 import type { Scene } from './scene.js';
 
@@ -19,11 +20,22 @@ type Input = {
 };
 export type Controls = ReturnType<typeof attachControls>;
 
-export function attachControls(canvas: HTMLCanvasElement, scene: Scene, input: Input) {
-  const positions = scene.positions.slice();
-  const renderer = networkRenderer(canvas, { ...scene, positions });
+export interface SavedView {
+  camera: Camera;
+  focusedCard: string | undefined;
+  moved: Map<string, Scene['positions'][number]>;
+}
+export function attachControls(canvas: HTMLElement, scene: Scene, input: Input, saved?: SavedView) {
+  const moved = saved?.moved ?? new Map<string, Scene['positions'][number]>();
+  const positions = scene.nodes.map((n, i) => moved.get(n.id) ?? scene.positions[i]!);
+  const rendererForScene = () =>
+    canvas instanceof HTMLCanvasElement
+      ? networkRenderer(canvas, { ...scene, positions })
+      : undefined;
+  let renderer = rendererForScene();
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
-  let view = { ...home };
+  let view = saved?.camera ?? { ...home };
+  let focusedCard = saved?.focusedCard;
   let flight: { from: Camera; to: Camera; start: number } | undefined;
   let selected = -1,
     hover = -1,
@@ -47,7 +59,10 @@ export function attachControls(canvas: HTMLCanvasElement, scene: Scene, input: I
         flight = undefined;
       } else invalidate();
     }
-    renderer.paint(view, size, selected, hover);
+    if (scene.flow) {
+      const content = canvas.firstElementChild as HTMLElement;
+      content.style.transform = flowTransform(scene.flow, size, view);
+    } else renderer?.paint(view, size, selected, hover);
     const percent = Math.round(view.zoom * 100);
     if (percent !== reportedZoom) {
       reportedZoom = percent;
@@ -74,14 +89,34 @@ export function attachControls(canvas: HTMLCanvasElement, scene: Scene, input: I
     else flight = { from: view, to, start: performance.now() };
     invalidate();
   }
+  // Find node and keyboard focus can move the entire measure off a small screen.
+  // Follow the same card across layouts, or return to the measure if it is hidden.
+  function restoreCard() {
+    if (!focusedCard) return;
+    if (!scene.index.has(focusedCard)) {
+      focusedCard = scene.center;
+      view = { ...view, dx: 0, dy: 0 };
+    }
+    // The ontology band shifts the measure above the middle of the sheet.
+    if (focusedCard) view = { ...view, pivot: positions[scene.index.get(focusedCard)!]! };
+  }
   function focus(index: number) {
     const point = positions[index];
-    if (point) go(centerOn(view, point, scene.nodes.length > 20));
+    if (!point) return;
+    if (scene.flow) focusedCard = scene.nodes[index]!.id;
+    go(centerOn(view, point, !scene.flow && scene.nodes.length > 20));
   }
   function fit() {
-    go(fitView(positions, view, size));
+    focusedCard = undefined;
+    go(
+      scene.flow
+        ? { ...home, zoom: flowScale(scene.flow, size).fit }
+        : fitView(positions, view, size),
+    );
   }
   function reset() {
+    focusedCard = undefined;
+    moved.clear();
     positions.splice(0, positions.length, ...scene.positions);
     go({
       ...home,
@@ -91,12 +126,12 @@ export function attachControls(canvas: HTMLCanvasElement, scene: Scene, input: I
   }
   function zoom(factor: number, at: ScreenPoint = { x: size.width / 2, y: size.height / 2 }) {
     interrupt();
-    view = zoomAt(view, factor, at, size);
+    view = zoomAt(view, factor, at, size, scene.flow ? 0.01 : undefined);
     invalidate();
   }
   function move(dx: number, dy: number, pan: boolean) {
     interrupt();
-    if (pan) {
+    if (pan || scene.flat) {
       view = { ...view, dx: view.dx + dx / size.width, dy: view.dy + dy / size.height };
     } else {
       const speed = Math.PI / Math.sqrt(Math.max(1, view.zoom));
@@ -112,8 +147,14 @@ export function attachControls(canvas: HTMLCanvasElement, scene: Scene, input: I
     const rect = canvas.getBoundingClientRect();
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
   }
+  function hit(e: PointerEvent) {
+    if (renderer) return renderer.hit(local(e));
+    const card = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-node]') : null;
+    return card ? Number(card.dataset.node) : -1;
+  }
   function down(e: PointerEvent) {
     if (pointers.size >= 2 || e.button > 2) return;
+    if (e.target instanceof Element && e.target.closest('[data-drill]')) return;
     e.preventDefault();
     interrupt();
     canvas.focus({ preventScroll: true });
@@ -124,8 +165,8 @@ export function attachControls(canvas: HTMLCanvasElement, scene: Scene, input: I
       start,
       pan: tool === 'pan' || e.button !== 0 || e.shiftKey,
       moving: pointers.size === 2,
-      target: e.button === 0 ? renderer.hit(start) : -1,
-      moveNode: e.altKey && pointers.size === 1,
+      target: e.button === 0 ? hit(e) : -1,
+      moveNode: !scene.flow && e.altKey && pointers.size === 1,
     };
     canvas.classList.add('dragging');
   }
@@ -133,7 +174,7 @@ export function attachControls(canvas: HTMLCanvasElement, scene: Scene, input: I
     const p = local(e),
       prev = pointers.get(e.pointerId);
     if (!prev || !drag) {
-      if (!pointers.size && e.pointerType !== 'touch') preview(renderer.hit(p));
+      if (!pointers.size && e.pointerType !== 'touch') preview(hit(e));
       return;
     }
     if (!drag.moving && Math.hypot(p.x - drag.start.x, p.y - drag.start.y) < 4) return;
@@ -157,6 +198,7 @@ export function attachControls(canvas: HTMLCanvasElement, scene: Scene, input: I
         p.x - prev.x,
         p.y - prev.y,
       );
+      moved.set(scene.nodes[drag.target]!.id, positions[drag.target]!);
       invalidate();
     } else move(p.x - prev.x, p.y - prev.y, drag.pan);
   }
@@ -189,7 +231,7 @@ export function attachControls(canvas: HTMLCanvasElement, scene: Scene, input: I
     zoom(Math.exp(-Math.max(-0.6, Math.min(0.6, e.deltaY * unit * factor))), local(e));
   }
   function keyboard(e: KeyboardEvent) {
-    if (e.metaKey || e.altKey || e.ctrlKey) return;
+    if (e.metaKey || e.altKey || e.ctrlKey || (e.target !== canvas && e.key === 'Enter')) return;
     switch (e.key) {
       case 'ArrowLeft':
         move(-35, 0, e.shiftKey || tool === 'pan');
@@ -233,6 +275,10 @@ export function attachControls(canvas: HTMLCanvasElement, scene: Scene, input: I
   function resize() {
     size = { width: canvas.clientWidth, height: canvas.clientHeight };
     if (size.width < 100 || size.height < 100) return;
+    if (!(canvas instanceof HTMLCanvasElement)) {
+      invalidate();
+      return;
+    }
     const ratio = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.round(size.width * ratio);
     canvas.height = Math.round(size.height * ratio);
@@ -240,10 +286,11 @@ export function attachControls(canvas: HTMLCanvasElement, scene: Scene, input: I
     invalidate();
   }
   function refresh() {
-    renderer.refresh();
+    renderer?.refresh();
     invalidate();
   }
-  function leave() {
+  function leave(e: PointerEvent) {
+    if (e.relatedTarget instanceof Element && e.relatedTarget.closest('[data-drill]')) return;
     preview(-1);
   }
   function prevent(e: Event) {
@@ -266,12 +313,32 @@ export function attachControls(canvas: HTMLCanvasElement, scene: Scene, input: I
   bounds.observe(canvas);
   const theme = new MutationObserver(refresh);
   theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  restoreCard();
   resize();
   return {
     focus,
+    save: (): SavedView => ({ camera: flight?.to ?? view, focusedCard, moved }),
     fit,
     reset,
     zoom,
+    reveal(ids: string[]) {
+      if (!scene.flow || !ids.length) return;
+      const next = revealCards(scene.flow, size, view, ids);
+      if (next !== view) go(next);
+    },
+    replaceScene(next: Scene) {
+      if (next === scene) return;
+      cancel();
+      scene = next;
+      positions.splice(
+        0,
+        positions.length,
+        ...scene.nodes.map((n, i) => moved.get(n.id) ?? scene.positions[i]!),
+      );
+      restoreCard();
+      renderer = rendererForScene();
+      invalidate();
+    },
     update(index: number, mode: Tool) {
       selected = index;
       tool = mode;

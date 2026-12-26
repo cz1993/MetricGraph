@@ -11,9 +11,10 @@
     "start": "node dist/apps/api/src/index.js"
   },
   "dependencies": {
+    "@azure/msal-node": "^7.2.5",
     "@metricgraph/agent-harness": "*",
-    "@metricgraph/contracts": "*",
     "@metricgraph/classification": "*",
+    "@metricgraph/contracts": "*",
     "@metricgraph/domain": "*",
     "@metricgraph/fabric-connector": "*",
     "@metricgraph/graph": "*",

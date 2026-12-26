@@ -1,143 +1,116 @@
-# MetricGraph
+[![MetricGraph — KPI lineage and reconciliation for Microsoft Fabric and Power BI](docs/assets/portfolio/metricgraph.svg)](https://cz1993.github.io/MetricGraph/)
 
-In [MetricGraph Studio](docs/implementation/UI_UX_REMASTER_EXECUTION_PLAN.md), use **Overview** to open conflicts, **KPI Catalog** to verify definitions and **Report Designer** to prepare a draft. Press Command or Control plus K to search. Use the help button for review and export guidance.
+**[Open the live demo](https://cz1993.github.io/MetricGraph/)** · [Trace Net Revenue](https://cz1993.github.io/MetricGraph/#/graph) · [Try the MCP conversation](https://cz1993.github.io/MetricGraph/#/connections?method=mcp) · [Run locally](#run-the-product)
 
-Studio starts with your device’s light or dark appearance unless you have already picked one. Use the sun or moon in the toolbar to switch. The choice applies to every page and the 3D network. It stays in this browser when storage is available. Manrope and the diagram artwork ship with Studio.
+MetricGraph helps finance teams, analysts and data stewards answer three questions about a KPI. How is it calculated? Why do two reports disagree? Which Power BI visuals would change if we fixed it?
 
-MetricGraph is a business-facing KPI discovery, reconciliation, governance, experimentation, and impact-intelligence application for Microsoft Fabric and Power BI estates. It treats measures as technical evidence—not automatic KPI truth—and keeps the relational registry authoritative while projecting a rebuildable graph for explanation and impact traversal.
+## Why does Sales report $848,514.50 more than Finance?
 
-The initial product runs end to end with a deterministic synthetic estate and includes a configuration-ready, metadata-only Microsoft Fabric connector. Live tenant validation is pending authorized credentials; no live Fabric test is claimed by this repository.
+Both teams start with the same **70,510 invoices** from Microsoft’s Wide World Importers sample. Both subtract returns and discounts. Only Finance subtracts customer rebates. Open the [revenue comparison](https://cz1993.github.io/MetricGraph/#/revenue) to check the arithmetic or preview the effect of applying the Finance rule to Sales.
 
-The enterprise increment is now in implementation. Its delivered foundation models the four trust planes, fixes interactive Power BI queries to a delegated-user identity policy, provides an MSAL-backed OBO broker boundary, exposes scope-bound capability diagnostics, and persists identity/capability contracts. It now also includes a disabled-by-default AI-provider harness and a query-scoped DAX preview flow: users may describe a variant when an approved provider is configured or paste mature DAX without any provider. The Report Designer can render a confirmed blueprint into a schema-validated, draft-only PBIP/PBIR project that remains subject to Power BI Desktop review. Live semantic-model execution, `INFO.VIEW` probes, SemPy execution, and report publication remain incomplete and are reported as unavailable rather than simulated as live. Read the canonical [white paper](docs/WHITEPAPER.md), [execution plan](docs/implementation/ENTERPRISE_CONNECTIVITY_AGENTIC_EXECUTION_PLAN.md), and [trust-plane ADR](docs/architecture/ADR-004-enterprise-query-and-agent-trust-planes.md).
+| Net Revenue · Jan 2013 to May 2016 |                 USD |
+| ---------------------------------- | ------------------: |
+| Sales                              |     $168,386,249.60 |
+| Less simulated rebates             |        −$848,514.50 |
+| Finance                            | **$167,537,735.10** |
+
+[Open the expanded graph](https://cz1993.github.io/MetricGraph/#/graph?up=1&down=1) to follow the calculation from the invoice register to four Power BI visuals. Solid lines show dependencies. Dashed lines connect the measure and visuals to proposed business entities.
+
+<a href="https://cz1993.github.io/MetricGraph/#/graph?up=1&amp;down=1">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/portfolio/lineage-dark.png">
+    <img alt="Expanded Graph Explorer showing invoice and adjustment sources, Finance Net Revenue, dependent measures, four Power BI visuals and the draft ontology" src="docs/assets/portfolio/lineage.png" width="100%">
+  </picture>
+</a>
+
+## Try it in the browser
+
+The [public demo](https://cz1993.github.io/MetricGraph/) runs without sign-in. It combines public sample aggregates with synthetic returns, discounts, rebates and governance records. No credentials, tenant connection or AI service are required.
+
+1. **[Reconcile one month](https://cz1993.github.io/MetricGraph/#/revenue?period=2016-05&territory=Southwest).** In May 2016, Southwest has a $2,478.28 gap. Select **Apply rebates to Sales**. The difference falls to zero in the preview.
+2. **[Trace the source](https://cz1993.github.io/MetricGraph/#/graph).** Start with Net Revenue and its immediate connections. Expand **Gross Sales** with **+** or choose **Upstream** to reach the proposed book of record. Use **−** to fold one branch.
+3. **[Check the impact](https://cz1993.github.io/MetricGraph/#/graph?down=1).** The KPI card and territory chart reference Net Revenue directly. Cumulative revenue and Monthly results depend on other measures. Select a visual and choose **Inspect report binding** to check its page, measures and dimensions.
+4. **[Review the ontology](https://cz1993.github.io/MetricGraph/#/ontology).** Inspect the proposed entity keys, relationships and sources. A steward can save a local draft and review it before generating an ontology in Fabric. Switch between **2D** and [3D](https://cz1993.github.io/MetricGraph/#/graph?view=3d) in Graph Explorer without losing the selected branches.
+
+<details>
+<summary>See the revenue comparison and check the sample pipeline</summary>
+
+[![Revenue comparison, calculation breakdown and monthly revenue chart](docs/assets/portfolio/revenue.png)](https://cz1993.github.io/MetricGraph/#/revenue)
+
+The [data pipeline](https://cz1993.github.io/MetricGraph/#/revenue?tab=pipeline) transforms 228,265 invoice lines and runs [28 reconciliation checks](https://cz1993.github.io/MetricGraph/#/revenue?tab=controls). The build generates three semantic models with 71 DAX measures and reads 44 visual definitions back from five Power BI projects. The four Net Revenue dependencies above belong to the Finance report.
+
+The demo uses SQL totals and parsed report bindings. Power BI Desktop refresh, visual rendering and DAX execution still need independent validation. The [pipeline guide](docs/integrations/wide-world-importers.md) covers pinned sources, rebuilds, test data and the [Microsoft sample license](tools/wwi/LICENSE-WWI.txt).
+
+</details>
+
+## Ask one AI client to check both models
+
+In the [Model Context Protocol (MCP) walkthrough](https://cz1993.github.io/MetricGraph/#/connections?method=mcp), select **MetricGraph MCP** and grant demo access. Ask **“Which Power BI visuals depend on Net Revenue?”** Follow up with **“Why is Net Revenue different between Finance and Sales?”**
+
+Choose **Allow comparison** to add Sales metadata and simulated Microsoft Fabric IQ queries. MetricGraph traces the rebate dependency. Fabric IQ supplies a sample total for each model. Open **Compare in Graph Explorer**, then inspect the activity and revoke access to either provider.
+
+[![Simulated conversation showing the rebate difference, separate MetricGraph and Fabric IQ evidence and a log of six reads](docs/assets/portfolio/mcp.png)](https://cz1993.github.io/MetricGraph/#/connections?method=mcp)
+
+The browser uses a local question interpreter and packaged responses. Grants and revocation illustrate consent over public sample files. For a real client, the [MetricGraph MCP server](docs/operations/CONNECTIONS.md#connect-an-mcp-client) exposes eight read-only evidence tools. The client connects to Microsoft independently.
 
 ## Run the product
 
-Prerequisites: Node.js 22 or newer and npm 11 or newer. PostgreSQL 17 is needed only for the persistent worker profile; the complete demo uses an in-memory registry.
+Use Node.js 22 or later and npm 11 or later. The demo includes the aggregate snapshot and uses an in-memory registry.
 
 ```bash
-npm install
+npm ci
 npm run dev:demo
 ```
 
-Open the hosted [MetricGraph demo](https://cz1993.github.io/MetricGraph/). This GitHub Pages build uses a representative synthetic metadata sample; its interactions stay in the browser session and never access a tenant or perform production writes.
+Open [Studio](http://127.0.0.1:4311), [Net Revenue](http://127.0.0.1:4311/revenue) or the [API reference](http://127.0.0.1:4310/documentation). Restart the demo to reset the registry. The [demo script](docs/DEMO_SCRIPT.md) also covers KPI governance, the work queue and Report Designer.
 
-For local full-stack development, open [http://127.0.0.1:4311](http://127.0.0.1:4311). The API runs on port `4310`; OpenAPI UI is at [http://127.0.0.1:4310/documentation](http://127.0.0.1:4310/documentation).
-
-For PostgreSQL-backed jobs:
+<details>
+<summary>Run persistent scan jobs with PostgreSQL 17</summary>
 
 ```bash
 docker compose -f deploy/local/docker-compose.yml up -d
-# Set DATABASE_URL from an ignored local environment file or secret injection.
+# Inject DATABASE_URL from your local secret store before migration.
 npm run db:migrate
 METRICGRAPH_DEMO_MODE=false npm run dev
 ```
 
-Demo mode intentionally uses the in-memory registry. With demo mode disabled and `DATABASE_URL` set, the API and worker share the PostgreSQL registry; the worker leases resumable 100-workspace batches and idempotently persists snapshots, workspace/model/report/measure/dimension inventory, dependency evidence, optional report visual-field usage, classifications, review cases, coverage, and the rebuildable graph projection. Docker was not available in the implementation environment, so the Compose runtime itself remains operator-verification pending. The same SQL migrations, upgrade path, worker writes, and runtime reads are exercised with PGlite in automated integration tests. See [Enterprise validation remediation](docs/implementation/ENTERPRISE_VALIDATION_REMEDIATION.md) for the post-deployment corrections and verification boundary.
+The API and worker share a PostgreSQL registry. The worker leases resumable scan batches. Use the [database runbook](deploy/local/README.md) and [scan recovery guide](docs/operations/SCAN_FAILURE_AND_RETRY.md). Automated migration tests use PGlite.
 
-## What is implemented
+</details>
 
-- Stable workspace-name resolution with duplicate disambiguation, access/capability preflight, audited stable-ID scope creation, and asynchronous scan progress.
-- Synthetic and real replaceable Fabric providers for workspace directory, Admin Scanner inventory, report/semantic definitions, PBIR visual usage, endorsements, lineage, and capability state.
-- Entra client-credential and managed-identity token providers, throttling, pagination, `Retry-After`, LRO polling, secret-safe logging, and explicit coverage gaps.
-- Plane-specific identity-policy contracts, a fixed-scope delegated Power BI OBO broker, user/tenant/scope-partitioned in-memory MSAL caches, saved-scope capability probes, and explicit scanner/query/AI/publisher identity diagnostics.
-- A server-only AI-provider framework with Microsoft Foundry/Entra and allowlisted OpenAI-compatible profiles, versioned bounded context and instructions, a minimal skill/tool allowlist, prompt-injection checks, structured-output validation, and a provider-free pasted-DAX path.
-- A [governed KPI pilot](docs/implementation/KPI_ONTOLOGY_EXECUTION_PLAN.md) that checks a confirmed model, business date, variant, period and reviewed binding before drafting. Report Designer distinguishes customer region from shipment destination. Optional drift evidence can block a field. Imported ontology terms cannot grant approval. PBIR export rechecks the preview against current metadata and requires Power BI Desktop review.
-- Work Queue links retain the selected stage, page and case. Draft & Simulate requires semantic-model confirmation, validates model references and forbidden operations, and returns only ephemeral synthetic demo previews with explicit evidence warnings and no production write.
-- The complete relational registry schema and repository, temporal KPI contracts/variants, immutable approvals, sandbox trust boundaries, classifications, reconciliation cases, audit history, and database-backed resumable job leases.
-- Deterministic classification and reconciliation with human-readable evidence; no opaque model makes governance decisions.
-- Bounded graph queries, reachability, blast radius, shortest explanation path, connected components, topological ordering, and cycle detection.
-- MetricGraph provides direct navigation to governance, review and discovery. Explore includes Graph Explorer and the measures inventory and matrix. Create groups Draft & Simulate, Report Designer and Sandbox. Manage contains Connections and Settings. Both themes share the same navigation and keyboard controls.
-- Keyboard node finding, visible focus, reduced motion and an axe-checked primary shell.
-
-## Explore the 3D network
-
-In **Graph Explorer**, drag anywhere to orbit, including over a node. Shift-drag or right-drag to pan. Scroll to zoom at the pointer. On touch screens, drag with one finger to orbit and use two to pan or pinch. Alt-drag (Option on Mac) moves one node for this view only.
-
-Click a node to inspect it without moving the camera. Use **Find node** or **Focus selection** to center it. **Explore from here** opens a new neighborhood in the current lens. Use Back to return. With the canvas focused, use the arrow keys to orbit, Shift plus arrows to pan, and + or − to zoom. **Fit graph** (F) frames the network at its current angle. **Reset view** (Home) also restores the initial orientation and node positions.
-
-The static demo traverses one bounded synthetic sample in the browser. The coverage panel lists its limits. A missing connection in that sample cannot establish that no relationship exists.
-
-## Architecture
-
-```text
-Studio (React + Fluent UI) -> Fastify API -> relational registry
-                                           -> Fabric capability providers
-Worker -> PostgreSQL leased scan jobs      -> graph projection
-```
-
-| Area                            | Location                                             |
-| ------------------------------- | ---------------------------------------------------- |
-| Business web app                | `apps/studio`                                        |
-| API and local workflow state    | `apps/api`                                           |
-| Database-backed worker          | `apps/worker`                                        |
-| Canonical contracts and schemas | `packages/contracts`                                 |
-| Governance and temporal rules   | `packages/domain`                                    |
-| Fabric providers                | `packages/fabric-connector`                          |
-| Classification/reconciliation   | `packages/classification`, `packages/reconciliation` |
-| Power BI evidence/report plans  | `packages/powerbi-integrations`                      |
-| Graph algorithms                | `packages/graph`                                     |
-| Deterministic estate            | `packages/test-fixtures`                             |
-| PostgreSQL migrations           | `db/migrations`                                      |
-
-The canonical product and design decisions remain under `docs/product-design`, `docs/ui-ux`, `docs/integrations`, and `docs/architecture`.
-
-The independent offline PoC evidence, confirmed design choices, hardening lessons, feature proposals,
-and phased adoption plan are recorded in
-[Offline PoC findings and MetricGraph roadmap](docs/research/offline-poc-findings-and-roadmap.md).
-The external evidence handoff and Report Designer safety boundary are documented in
-[Power BI report-design evidence integration](docs/integrations/powerbi-report-design-evidence-integration.md).
-
-## Configuration
-
-Copy `.env.example` to `.env` and fill values through an approved secret mechanism. Never commit the populated file.
-
-- `METRICGRAPH_FABRIC_PROVIDER=synthetic` is the local default.
-- Set `METRICGRAPH_FABRIC_PROVIDER=fabric` plus either Entra client credentials or managed identity variables to activate Microsoft providers.
-- `METRICGRAPH_AUTH_MODE=development` grants the explicit local actor every role. Use enterprise mode only with configured Entra issuer/audience values.
-- `METRICGRAPH_ENTRA_API_CLIENT_ID` is the audience for incoming MetricGraph API tokens. `METRICGRAPH_QUERY_OBO_CLIENT_ID` and `METRICGRAPH_QUERY_OBO_CLIENT_SECRET` configure the confidential middle tier for downstream delegated Power BI tokens; inject the secret through an approved server-side secret mechanism.
-- Optional definition providers remain feature-flagged because current Fabric definition APIs require item read/write permission and can be blocked by sensitivity labels.
-- AI generation is off by default. Configure it only on the API server; never put a model key in Studio, GitHub Pages, source control, or browser storage. Manual pasted DAX remains available while AI is disabled.
-
-See [AI Agent provider setup](docs/operations/AI_AGENT_PROVIDER_SETUP.md), [Fabric administrator prerequisites](docs/operations/FABRIC_ADMIN_PREREQUISITES.md), and [workspace onboarding](docs/operations/WORKSPACE_SCOPE_ONBOARDING.md).
-
-## Quality gates
+<details>
+<summary>Run the checks and reproduce the portfolio screenshots</summary>
 
 ```bash
+npx playwright install chromium
 npm run check
-npm run test:e2e
 npm run db:verify
 npm run verify:secrets
 npm audit --audit-level=high
 mkdir -p artifacts && npm run sbom
+npm run test:e2e
+npm run demo:build
+npm run demo:verify
 ```
 
-The deterministic domain packages enforce at least 80% statement, branch, function, and line coverage. Browser tests cover catalog, onboarding/scan completion, reconciliation, sandbox promotion, the 3D network, free orbit, pointer cancellation, two-finger zoom, keyboard node finding, axe accessibility, reduced motion, and mobile layout.
+The browser suite starts a separate sample API on port `4320` and a compiled Studio on `4321`. You can leave the local demo running.
 
-The current browser suite writes captures to each test’s output directory under `test-results/`. These earlier examples show the interface before the Studio redesign.
+The final check serves the GitHub Pages build under `/MetricGraph/` and exercises the tour with Chromium. Run `npm run demo:verify -- --capture` to refresh the [portfolio screenshots](docs/assets/portfolio) from that build. See the [pipeline guide](docs/integrations/wide-world-importers.md#rebuild-the-pipeline) for the separate warehouse and Power BI project tests.
 
-- [GitHub Pages demo build](output/playwright/github-pages-demo.png)
-- [Draft & Simulate pasted-DAX preview](output/playwright/ai-agent-dax-preview.png)
-- [Report Designer blueprint before the governed KPI pilot](output/playwright/report-designer-blueprint.png)
-- [Schema-validated PBIP download before the governed KPI pilot](output/playwright/report-designer-pbir-validation.png)
-- [Overview](output/playwright/overview-dark.png)
-- [3D force-directed Graph Explorer](output/playwright/graph-3d-force.png)
-- [Completed workspace scan](output/playwright/connections-complete.png)
-- [Mobile overview](output/playwright/overview-mobile.png)
+</details>
 
-## Security boundary
+## Architecture and trust
 
-The implemented runtime stores metadata and governance evidence, never business fact rows. Its connector is read-only toward production Fabric/Power BI content. DAX is drafted or accepted only for validation and an explicitly synthetic local preview. PBIP/PBIR archives are generated in memory and reference an existing semantic model read-only; they do not modify or publish a report. There is no live DAX execution, report/semantic-model modification, certification, endorsement, deletion, or deployment write-back. Human action is required for model confirmation, Power BI Desktop artifact review, review decisions, approvals, variant precedence, sandbox promotion, and publication.
+[Studio](apps/studio) calls the [Fastify API](apps/api). The [worker](apps/worker) writes scan evidence to a [relational registry](db/migrations). The [graph](packages/graph) is a rebuildable view of those records. [Governance rules](packages/domain) keep observed measures separate from approved KPI definitions.
 
-The identity foundation preserves that baseline by separating metadata scanning, delegated-user DAX, AI inference, ephemeral result values, and optional publication into independent trust planes and identities. The AI adapter is disabled until a server-side provider passes its configuration gates and is never presented as live-validated from configuration alone. Live query, result, artifact, and publication adapters remain disabled until their own implementation and validation gates pass.
+The [Fabric connector](packages/fabric-connector) reads scoped metadata. It requests no business fact rows and publishes no changes. Incomplete scan coverage can hide dependencies. A steward reviews conflicts, approvals and ontology proposals. Report Designer exports draft projects for Power BI Desktop review.
 
-Read [SECURITY.md](SECURITY.md) and the [threat model](docs/security/THREAT_MODEL.md) before enterprise deployment.
+Studio sign-in, the scanner, scoped MCP access and optional AI drafting have separate controls. AI drafting is off by default. Live tenant validation is pending. Keep development authentication on isolated sample installations and inject credentials only on the server.
 
-## Operations and demo
-
-- [Local portal runbook](docs/operations/LOCAL_PORTAL_RUNBOOK.md)
-- [End-to-end demo script](docs/DEMO_SCRIPT.md)
-- [Scan failure and retry runbook](docs/operations/SCAN_FAILURE_AND_RETRY.md)
-- [AI Agent provider setup](docs/operations/AI_AGENT_PROVIDER_SETUP.md)
-- [API guide](docs/api/README.md) and generated [OpenAPI document](docs/api/openapi.json)
-- [Azure deployment boundary](deploy/azure/README.md)
-- [Fabric hosting profile boundary](deploy/fabric/README.md)
+| Task                   | Guide                                                                                                                                                                                                                                          |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Connect to Microsoft   | [SSO, device login, Fabric CLI and Power BI PowerShell](docs/operations/CONNECTIONS.md) · [Administrator prerequisites](docs/operations/FABRIC_ADMIN_PREREQUISITES.md) · [Workspace scope](docs/operations/WORKSPACE_SCOPE_ONBOARDING.md)      |
+| Review metric evidence | [Lineage and Fabric ontology](docs/integrations/lineage-and-fabric-ontology.md) · [Report design](docs/integrations/powerbi-report-design-evidence-integration.md)                                                                             |
+| Evaluate security      | [Security policy](SECURITY.md) · [Threat model](docs/security/THREAT_MODEL.md) · [Identity boundaries](docs/architecture/ADR-004-enterprise-query-and-agent-trust-planes.md) · [AI provider setup](docs/operations/AI_AGENT_PROVIDER_SETUP.md) |
+| Develop and operate    | [Local runbook](docs/operations/LOCAL_PORTAL_RUNBOOK.md) · [API](docs/api/README.md) · [OpenAPI](docs/api/openapi.json) · [Azure](deploy/azure/README.md) · [Fabric hosting](deploy/fabric/README.md)                                          |
+| Read the design        | [White paper](docs/WHITEPAPER.md) · [Product design](docs/product-design) · [Architecture decisions](docs/architecture) · [Research and roadmap](docs/research/offline-poc-findings-and-roadmap.md)                                            |

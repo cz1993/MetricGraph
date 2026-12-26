@@ -6,6 +6,7 @@
   "exports": "./src/index.ts",
   "dependencies": {
     "@metricgraph/classification": "*",
-    "@metricgraph/contracts": "*"
+    "@metricgraph/contracts": "*",
+    "@metricgraph/graph": "*"
   }
 }

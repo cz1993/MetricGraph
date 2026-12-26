@@ -11,8 +11,8 @@ test('catalog and KPI record keep business meaning primary', async ({ page }) =>
       .getByRole('link', { name: 'KPI Catalog', exact: true }),
   ).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('heading', { name: 'KPI Catalog' })).toBeVisible();
-  await expect(page.getByRole('link', { name: /Net Revenue/ })).toContainText(/approved/i);
-  await page.getByRole('link', { name: /Net Revenue/ }).click();
+  await expect(page.locator('a[href="/catalog/kpi-net-revenue"]')).toContainText(/approved/i);
+  await page.locator('a[href="/catalog/kpi-net-revenue"]').click();
   await expect(page.getByRole('heading', { name: 'Net Revenue', level: 1 })).toBeVisible();
   await expect(page.getByRole('complementary', { name: 'MetricGraph workspace' })).toBeVisible();
   await expect(page.getByRole('complementary', { name: 'KPI ownership and health' })).toBeVisible();
@@ -246,8 +246,10 @@ test('graph provides a focused, interactive 3D network explorer', async ({ page 
     'aria-selected',
     'true',
   );
+  await expect(page.getByRole('img', { name: /Interactive 2D MetricGraph/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: '2D' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: '3D', exact: true }).click();
   await expect(page.getByRole('img', { name: /Interactive 3D MetricGraph/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: '2D' })).toHaveCount(0);
   const nodeFinder = page.getByLabel('Find node');
   const workspaceOption = nodeFinder.locator('option').filter({ hasText: 'Workspace' }).first();
   await nodeFinder.selectOption(await workspaceOption.getAttribute('value'));

@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="360" viewBox="0 0 1280 360" role="img" aria-labelledby="title description">
+  <title id="title">MetricGraph</title>
+  <desc id="description">KPI lineage and reconciliation for Microsoft Fabric and Power BI. Gross sales, returns, discounts and rebates feed Finance Net Revenue and two Power BI visuals.</desc>
+  <defs>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.2" fill="#81aaff" opacity=".24"/>
+    </pattern>
+    <linearGradient id="ink">
+      <stop stop-color="#0c1729"/>
+      <stop offset="1" stop-color="#132748"/>
+    </linearGradient>
+    <linearGradient id="mask">
+      <stop offset=".28" stop-color="black"/>
+      <stop offset=".58" stop-color="white"/>
+    </linearGradient>
+    <mask id="fade"><rect width="100%" height="100%" fill="url(#mask)"/></mask>
+    <style>
+      text { font-family: "Manrope Variable", "Segoe UI", Helvetica, Arial, sans-serif; fill: #f7faff; }
+      .input { font-size: 21px; font-weight: 600; text-anchor: end; }
+      .output { font-size: 19px; font-weight: 600; }
+    </style>
+  </defs>
+  <rect width="100%" height="100%" fill="url(#ink)"/>
+  <rect width="100%" height="100%" fill="url(#grid)" mask="url(#fade)"/>
+  <g id="brand" transform="translate(64 85)">
+    <g transform="scale(1.9)">
+      <rect width="40" height="40" rx="10" fill="#164add"/>
+      <path fill="#fff" d="M5 30 14 10h6l-9 20zm11 0 9-20h6l-9 20z"/>
+      <path fill="#9fe5ff" d="M27 30l4-9 4 9z"/>
+    </g>
+    <text x="94" y="60" font-size="64" font-weight="800" letter-spacing="-3.6">MetricGraph</text>
+  </g>
+  <g id="tagline" transform="translate(64 222)" font-size="29" font-weight="500" letter-spacing="-.65">
+    <text fill="#dbe8ff">KPI lineage and reconciliation</text>
+    <text y="41" style="fill:#a7c9ff">for Microsoft Fabric and Power BI</text>
+  </g>
+  <g id="diagram" transform="translate(548 0)">
+    <g class="input">
+      <text x="132" y="81">Gross sales</text>
+      <text x="132" y="151">Returns</text>
+      <text x="132" y="221">Discounts</text>
+      <text x="132" y="291" style="fill:#ffca91">Rebates</text>
+    </g>
+    <g fill="none" stroke-width="3" stroke-linecap="round">
+      <path stroke="#79aaff" d="M154 74c48 0 36 78 92 78M154 144c44 0 40 26 92 26M154 214c44 0 40-26 92-26"/>
+      <path stroke="#ffb26e" d="M154 284c48 0 36-78 92-78"/>
+      <path stroke="#a892ff" d="M453 172c46 0 30-52 79-52M453 186c46 0 30 52 79 52"/>
+    </g>
+    <g fill="#95c1ff">
+      <circle cx="154" cy="74" r="6"/>
+      <circle cx="154" cy="144" r="6"/>
+      <circle cx="154" cy="214" r="6"/>
+      <circle cx="154" cy="284" r="6" fill="#ffb26e"/>
+    </g>
+    <path fill="#164add" stroke="#86b4ff" stroke-width="2" d="M244 139l16-16h194v96l-16 16H244z"/>
+    <g text-anchor="middle">
+      <text x="349" y="172" font-size="27" letter-spacing="-.8" font-weight="750">Net Revenue</text>
+      <text x="349" y="205" font-size="21" font-weight="500">$167,537,735.10</text>
+    </g>
+    <g stroke="#c4b6ff" fill="#1e2a50" stroke-width="2">
+      <rect x="524" y="96" width="48" height="48" rx="10"/>
+      <rect x="524" y="214" width="48" height="48" rx="10"/>
+      <path d="M536 116h24m-24 8h15" fill="none" stroke-width="3"/>
+      <path d="M539 249v-12m9 12v-22m9 22v-16" stroke-width="5"/>
+    </g>
+    <g class="output">
+      <text x="586" y="116">KPI</text>
+      <text x="586" y="139">card</text>
+      <text x="586" y="234">Revenue</text>
+      <text x="586" y="257">by territory</text>
+    </g>
+  </g>
+</svg>

@@ -96,5 +96,7 @@ test('phone users can read the selected model count and open a measure in the gr
   await expect(explore).toBeInViewport({ ratio: 1 });
   await explore.click();
   await expect(page).toHaveURL(/\/graph\?focus=/);
+  await expect(page.getByRole('img', { name: /Interactive 2D/ })).toBeVisible();
+  await page.getByRole('button', { name: '3D', exact: true }).click();
   await expect(page.getByRole('img', { name: /Interactive 3D/ })).toBeVisible();
 });

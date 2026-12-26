@@ -2,6 +2,7 @@ import type {
   DaxPreviewRequest,
   DaxPreviewResponse,
   GraphViewModel,
+  LineageIndexItem,
   KPIConcept,
   ScanJob,
   ScopePreflight,
@@ -18,8 +19,15 @@ import type {
 } from './api.js';
 
 type DemoFile =
+  | 'lineage.json'
+  | `lineage-${number}.json`
   | 'core.json'
   | 'graph.json'
+  | 'wwi.json'
+  | 'wwi-graph.json'
+  | 'mcp-wwi-finance.json'
+  | 'mcp-wwi-sales.json'
+  | 'mcp-wwi-pair.json'
   | 'kpi-records.json'
   | 'measures.json'
   | 'reviews.json'
@@ -37,6 +45,7 @@ interface CoreData {
   matrix: unknown;
   resolutionExamples: { items: Array<Record<string, unknown> & { inputName: string }> };
   preflight: ScopePreflight;
+  countsById: Record<string, ScopePreflight['counts']>;
   scope: WorkspaceScope;
   scan: { item: ScanJob };
 }
@@ -225,8 +234,34 @@ function scanProgress(template: ScanJob): ScanJob {
 
 export async function staticDemoApi<T>(path: string, init?: RequestInit): Promise<T> {
   const url = new URL(path, window.location.origin);
+  if (url.pathname === '/api/v1/demo/wwi') return loadFile<T>('wwi.json');
   const core = await loadFile<CoreData>('core.json');
 
+  if (url.pathname === '/api/v1/connections/mcp')
+    return { mode: 'demo', minutes: 15, grants: [] } as T;
+  if (url.pathname === '/api/v1/connections/mcp/preview') {
+    const {
+      tool = 'mg_trace_business_lineage',
+      scopeId,
+      modelId,
+      comparisonModelId,
+    } = body<{ tool?: string; scopeId: string; modelId: string; comparisonModelId?: string }>(init);
+    if (
+      scopeId !== 'scope-enterprise-demo' ||
+      (modelId !== 'wwi-finance' && modelId !== 'wwi-sales')
+    )
+      throw new Error('This sample only includes WWI Finance and Sales tools.');
+    if (
+      comparisonModelId !== undefined &&
+      (modelId !== 'wwi-finance' || comparisonModelId !== 'wwi-sales')
+    )
+      throw new Error('Invalid WWI model pair.');
+    const previews = await loadFile<Record<string, T>>(
+      comparisonModelId ? 'mcp-wwi-pair.json' : `mcp-${modelId}.json`,
+    );
+    if (!Object.hasOwn(previews, tool)) throw new Error('Unknown sample tool.');
+    return previews[tool]!;
+  }
   if (url.pathname === '/api/v1/session') return core.session as T;
   if (url.pathname === '/api/v1/overview') return core.overview as T;
   if (url.pathname === '/api/v1/kpis') return core.kpis as T;
@@ -234,6 +269,19 @@ export async function staticDemoApi<T>(path: string, init?: RequestInit): Promis
   if (url.pathname === '/api/v1/connections/capabilities') return core.capabilities as T;
   if (url.pathname === '/api/v1/agent/configuration') return core.agentConfiguration as T;
   if (url.pathname === '/api/v1/scopes' && !init?.method) return core.scopes as T;
+  if (url.pathname === '/api/v1/lineage' || url.pathname.startsWith('/api/v1/lineage/')) {
+    const { items } = await loadFile<{ items: LineageIndexItem[] }>('lineage.json');
+    const scopeId = url.searchParams.get('scopeId');
+    if (url.pathname === '/api/v1/lineage')
+      return { items: items.filter((m) => !scopeId || m.scopeId === scopeId) } as T;
+    const index = items.findIndex(
+      (m) =>
+        m.scopeId === scopeId &&
+        m.modelId === decodeURIComponent(url.pathname.slice('/api/v1/lineage/'.length)),
+    );
+    if (index < 0) throw new Error('This model is outside the static lineage sample.');
+    return loadFile<T>(`lineage-${index}.json`);
+  }
   if (url.pathname === '/api/v1/matrix') return core.matrix as T;
 
   const kpiMatch = /^\/api\/v1\/kpis\/([^/]+)$/.exec(url.pathname);
@@ -303,6 +351,20 @@ export async function staticDemoApi<T>(path: string, init?: RequestInit): Promis
 
   const graphMatch = /^\/api\/v1\/graph\/([^/]+)$/.exec(url.pathname);
   if (graphMatch) {
+    const focus = decodeURIComponent(graphMatch[1]!);
+    if (/^(graph-(?:kpi|measure|report)-)?(kpi-)?wwi-/.test(focus)) {
+      const { boundedNeighborhood, demoLensEdges } = await import('@metricgraph/graph');
+      const store = await loadFile<GraphViewModel>('wwi-graph.json');
+      const node = store.nodes.find((n) => n.id === focus || n.sourceRecordId === focus);
+      const dir = url.searchParams.get('direction');
+      if (node)
+        return boundedNeighborhood(store, node.id, {
+          depth: Number(url.searchParams.get('depth') ?? 2),
+          direction: dir === 'UPSTREAM' || dir === 'DOWNSTREAM' ? dir : 'BOTH',
+          limit: 120,
+          edgeTypes: demoLensEdges[url.searchParams.get('lens') ?? 'BUSINESS'] ?? [],
+        }) as T;
+    }
     return (await loadFile<GraphViewModel>('graph.json')) as T;
   }
 
@@ -316,9 +378,10 @@ export async function staticDemoApi<T>(path: string, init?: RequestInit): Promis
         return (
           example ?? {
             inputName,
-            state: 'NOT_FOUND',
+            status: 'NOT_FOUND',
             workspaceId: null,
-            displayName: null,
+            displayName: inputName,
+            message: 'This workspace is not in the sample.',
             candidates: [],
           }
         );
@@ -326,7 +389,28 @@ export async function staticDemoApi<T>(path: string, init?: RequestInit): Promis
     } as T;
   }
 
-  if (url.pathname === '/api/v1/connections/fabric/preflight') return core.preflight as T;
+  if (url.pathname === '/api/v1/connections/fabric/preflight') {
+    const { workspaceIds } = body<{ workspaceIds: string[] }>(init);
+    const counts = {
+      workspaces: 0,
+      semanticModels: 0,
+      reports: 0,
+      accessibleReports: 0,
+      visualUsageReports: 0,
+    };
+    for (const id of new Set(workspaceIds)) {
+      const entry = core.countsById[id];
+      if (!entry) throw new Error('Workspace not found in the sample.');
+      for (const key of Object.keys(counts) as (keyof typeof counts)[]) counts[key] += entry[key];
+    }
+    return {
+      ...core.preflight,
+      counts,
+      workspaces: core.preflight.workspaces.filter((w) =>
+        w.candidates.some((c) => workspaceIds.includes(c.workspaceId)),
+      ),
+    } as T;
+  }
   if (url.pathname === '/api/v1/scopes' && init?.method === 'POST') {
     return {
       item: {

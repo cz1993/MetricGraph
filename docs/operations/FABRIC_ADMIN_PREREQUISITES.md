@@ -2,6 +2,8 @@
 
 MetricGraph’s initial Microsoft integration reads metadata only. Create a dedicated service principal or managed identity and constrain its access to the approved development workspaces.
 
+Use [Enterprise connections](CONNECTIONS.md) to configure the Studio sign-in, browser redirect, API audience, metadata grants and any optional device or MCP access. The following settings cover the scanner and the separate query identity.
+
 ## Required decisions
 
 1. Approve the exact stable workspace-ID scope. Tenant-wide scanning is not the default.

@@ -1,8 +1,11 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { mcpRequiresPair } from '@metricgraph/contracts';
+import { toolNames } from './mcp/read.js';
 
 process.env.LOG_LEVEL = 'fatal';
 process.env.METRICGRAPH_DEMO_MODE = 'true';
+process.env.METRICGRAPH_FABRIC_PROVIDER = 'synthetic';
 process.env.METRICGRAPH_AUTH_MODE = 'development';
 process.env.METRICGRAPH_AI_ENABLED = 'false';
 process.env.METRICGRAPH_AI_PROVIDER = 'DISABLED';
@@ -36,6 +39,7 @@ async function request<T>(input: {
 }
 
 const session = await request({ url: '/api/v1/session' });
+const wwi = await request({ url: '/api/v1/demo/wwi' });
 const overview = await request({ url: '/api/v1/overview' });
 const kpis = await request<{ items: Array<{ id: string }> }>({ url: '/api/v1/kpis' });
 const sandbox = await request({ url: '/api/v1/sandbox' });
@@ -43,6 +47,9 @@ const governance = await request({ url: '/api/v1/governance-health' });
 const capabilities = await request({ url: '/api/v1/connections/capabilities' });
 const agentConfiguration = await request({ url: '/api/v1/agent/configuration' });
 const scopes = await request<{ items: Array<{ id: string }> }>({ url: '/api/v1/scopes' });
+const lineage = await request<{ items: { modelId: string; scopeId: string }[] }>({
+  url: '/api/v1/lineage',
+});
 const matrix = await request({ url: '/api/v1/matrix' });
 const resolutionExamples = await request({
   method: 'POST',
@@ -58,6 +65,23 @@ const preflight = await request({
   url: '/api/v1/connections/fabric/preflight',
   payload: { workspaceIds: syntheticEstate.workspaces.map(({ workspaceId }) => workspaceId) },
 });
+const countsById = Object.fromEntries(
+  await Promise.all(
+    syntheticEstate.workspaces.map(
+      async (w) =>
+        [
+          w.workspaceId,
+          (
+            await request<{ counts: unknown }>({
+              method: 'POST',
+              url: '/api/v1/connections/fabric/preflight',
+              payload: { workspaceIds: [w.workspaceId] },
+            })
+          ).counts,
+        ] as const,
+    ),
+  ),
+);
 const scan = await request({
   method: 'POST',
   url: `/api/v1/scopes/${scopes.items[0]!.id}/scans`,
@@ -90,6 +114,12 @@ const graph = await request({
   url: '/api/v1/graph/graph-enterprise-estate?lens=BUSINESS&depth=2&direction=BOTH&limit=120',
 });
 
+// Keep full local WWI neighborhoods for all graph lenses in the offline build.
+const wwiNodes = syntheticEstate.graphNodes.filter((n) => /^(kpi-)?wwi-/.test(n.sourceRecordId));
+const wwiIds = new Set(wwiNodes.map((n) => n.id));
+const wwiEdges = syntheticEstate.graphEdges.filter(
+  (e) => wwiIds.has(e.sourceNodeId) && wwiIds.has(e.targetNodeId),
+);
 const searchIndex = [
   ...syntheticEstate.kpiConcepts.map((item) => ({
     id: item.id,
@@ -119,7 +149,52 @@ await mkdir(outputDirectory, { recursive: true });
 const writeJson = (name: string, value: unknown) =>
   writeFile(resolve(outputDirectory, name), `${JSON.stringify(value)}\n`, 'utf8');
 
+// Preserve every measure's Trace link without loading the entire estate at once.
+for (const [i, m] of lineage.items.entries()) {
+  const model = await request({
+    url: `/api/v1/lineage/${encodeURIComponent(m.modelId)}?scopeId=${encodeURIComponent(m.scopeId)}`,
+  });
+  await writeJson(`lineage-${i}.json`, model);
+}
+
+// Keep the Sales previews out of the initial Finance walkthrough.
+for (const key of ['wwi-finance', 'wwi-sales', 'wwi-pair']) {
+  const pair = key === 'wwi-pair';
+  const modelId = pair ? 'wwi-finance' : key;
+  const previews = Object.fromEntries(
+    await Promise.all(
+      toolNames
+        .filter((tool) => mcpRequiresPair(tool) === pair)
+        .map(
+          async (tool) =>
+            [
+              tool,
+              await request({
+                method: 'POST',
+                url: '/api/v1/connections/mcp/preview',
+                payload: {
+                  scopeId: 'scope-enterprise-demo',
+                  modelId,
+                  tool,
+                  ...(pair ? { comparisonModelId: 'wwi-sales' } : {}),
+                },
+              }),
+            ] as const,
+        ),
+    ),
+  );
+  await writeJson(`mcp-${key}.json`, previews);
+}
+
 await Promise.all([
+  writeJson('lineage.json', lineage),
+  copyFile(
+    resolve('docs/assets/portfolio/metricgraph.png'),
+    resolve(outputDirectory, 'metricgraph.png'),
+  ),
+  copyFile(resolve('tools/wwi/LICENSE-WWI.txt'), resolve(outputDirectory, 'LICENSE-WWI.txt')),
+  writeJson('wwi.json', wwi),
+  writeJson('wwi-graph.json', { nodes: wwiNodes, edges: wwiEdges }),
   writeJson('core.json', {
     session,
     overview,
@@ -132,6 +207,7 @@ await Promise.all([
     matrix,
     resolutionExamples,
     preflight,
+    countsById,
     scope: scopes.items[0],
     scan,
   }),

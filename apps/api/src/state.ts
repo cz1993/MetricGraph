@@ -158,7 +158,16 @@ export class ApplicationState {
           };
     this.classifications = workflowMode === 'inline-demo' ? classifications() : [];
     this.reconciliationCases =
-      workflowMode === 'inline-demo' ? reconcileMeasures(syntheticEstate.observedMeasures) : [];
+      workflowMode === 'inline-demo'
+        ? [
+            ...reconcileMeasures(
+              this.estate.observedMeasures.filter((m) => m.semanticModelId.startsWith('wwi-')),
+            ),
+            ...reconcileMeasures(
+              this.estate.observedMeasures.filter((m) => !m.semanticModelId.startsWith('wwi-')),
+            ),
+          ]
+        : [];
     this.agent = createAgentCompletionProvider();
     this.identityPolicies = defaultIdentityPolicies(
       process.env.AZURE_TENANT_ID ?? 'synthetic-tenant',
@@ -284,7 +293,7 @@ export class ApplicationState {
       updatedAt: timestamp,
     };
     const entries: WorkspaceScopeEntry[] = input.workspaceIds.map((workspaceId, index) => {
-      const workspace = syntheticEstate.workspaces.find(
+      const workspace = this.estate.workspaces.find(
         (candidate) => candidate.workspaceId === workspaceId,
       );
       const inputName = input.inputNames[index] ?? workspace?.displayName ?? workspaceId;

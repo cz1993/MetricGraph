@@ -1,3 +1,4 @@
+import type { Datasource, RelationshipEvidence } from './lineage.js';
 import type {
   CapabilityRecord,
   CoverageState,
@@ -34,6 +35,9 @@ export interface MetadataScanStatus {
 }
 
 export interface MetadataScanResult {
+  synthetic?: boolean;
+  datasources?: Datasource[];
+  modelRelationships?: RelationshipEvidence[];
   scanId: string;
   workspaces: unknown[];
   coverage: CoverageState;

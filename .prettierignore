@@ -6,3 +6,5 @@ docs/prototypes
 docs/assets
 docs/**
 package-lock.json
+
+packages/test-fixtures/src/wwi/snapshot.json

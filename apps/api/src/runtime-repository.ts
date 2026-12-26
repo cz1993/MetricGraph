@@ -1,6 +1,8 @@
 import { loadKpiRegistry, registryRows } from '@metricgraph/domain';
 import type {
   ClassificationResult,
+  LineageIndexItem,
+  ModelLineage,
   SemanticModel,
   ObservedDimension,
   Report,
@@ -209,6 +211,18 @@ const availableProjections = `SELECT s.scope_id FROM graph_scope_snapshots s
       AND fw.updated_at<>s.refreshed_at)
     AND s.workspace_ids<>ARRAY[]::uuid[] AND s.workspace_ids=ARRAY(
     SELECT workspace_id FROM allowed a WHERE a.scope_id=s.scope_id AND a.revision=s.revision ORDER BY workspace_id)`;
+// An entire lineage may span several workspaces. Recheck the exact scope,
+// membership, grant and revision in the same query as the snapshot read.
+const lineageSnapshots = `WITH allowed AS (${visibleWorkspaces}), snapshots AS (
+  SELECT l.source_id,l.normalized_payload || jsonb_build_object('observedAt',l.retrieved_at,'stale',
+    s.stale OR EXISTS(SELECT FROM fabric_workspaces fw WHERE fw.workspace_id=ANY(s.workspace_ids) AND fw.updated_at<>s.refreshed_at)
+    OR EXISTS(SELECT FROM scan_jobs j WHERE j.scope_id=s.scope_id AND j.updated_at>s.refreshed_at AND j.status='FAILED')
+  ) AS data
+  FROM graph_scope_snapshots s JOIN scan_snapshots l ON l.scan_job_id=s.scan_job_id
+    AND l.updated_at=s.refreshed_at AND l.source_type='MODEL_LINEAGE_V1'
+  WHERE s.workspace_ids<>ARRAY[]::uuid[] AND s.workspace_ids=ARRAY(
+    SELECT workspace_id FROM allowed a WHERE a.scope_id=s.scope_id AND a.revision=s.revision ORDER BY workspace_id)
+)`;
 const currentClassifications = `SELECT DISTINCT ON (c.measure_id) c.* FROM public.classification_results c
   WHERE c.scope_id IN (${availableProjections}) ORDER BY c.measure_id,c.updated_at DESC,c.id`;
 // Restrict discovery, counts and review packets to the same grants as the planner.
@@ -249,7 +263,18 @@ const graphLensEdges: Record<string, string[]> = {
     'BINDS_TO',
     'IMPLEMENTS',
   ],
-  DEPENDENCIES: ['DEFINED_IN', 'DEPENDS_ON', 'IMPLEMENTS', 'CONFLICTS_WITH'],
+  DEPENDENCIES: [
+    'DEFINED_IN',
+    'DEPENDS_ON',
+    'IMPLEMENTS',
+    'CONFLICTS_WITH',
+    'READS_FROM',
+    'COLUMN_OF',
+    'PART_OF',
+    'HAS_PAGE',
+    'HAS_VISUAL',
+    'BINDS_FIELD',
+  ],
   USAGE_IMPACT: [
     'SIMILAR_TO',
     'DEFINED_IN',
@@ -266,6 +291,51 @@ const graphLensEdges: Record<string, string[]> = {
 
 export class PostgresRuntimeRepository {
   constructor(private readonly pool: Pool) {}
+
+  async grantedScopeIds(actor: MetadataActor) {
+    const r = await this.pool.query<{ scope_id: string }>(
+      "SELECT g.scope_id FROM metadata_scope_grants g JOIN workspace_scopes s ON s.id=g.scope_id AND s.tenant_id=g.tenant_id WHERE g.tenant_id=$1 AND g.actor_id=$2 AND s.status='ACTIVE'",
+      [actor.tenantId, actor.id],
+    );
+    return new Set(r.rows.map((row) => row.scope_id));
+  }
+
+  async lineageModels(actor: MetadataActor, scopeId?: string) {
+    const result = await this.pool.query<{ item: LineageIndexItem }>(
+      `${lineageSnapshots}
+       SELECT (data - ARRAY['assets','inputs','tables','relationships','gaps','measures','dimensions','reports','checksum']) AS item
+       FROM snapshots ORDER BY data->>'scopeName',data->>'workspaceName',data->>'name',data->>'modelId'`,
+      accessValues(actor, scopeId),
+    );
+    return result.rows.map((r) => r.item);
+  }
+
+  async lineage(actor: MetadataActor, scopeId: string, modelId: string) {
+    const result = await this.pool.query<{ data: ModelLineage }>(
+      `${lineageSnapshots} SELECT data FROM snapshots WHERE source_id=$4`,
+      [...accessValues(actor, scopeId), modelId],
+    );
+    return result.rows[0]?.data ?? null;
+  }
+
+  // Restrict drift to the preceding published observation of this exact implementation.
+  // The same current-scope authorization as lineage() gates the historical lookup.
+  async previousLineage(actor: MetadataActor, model: ModelLineage) {
+    const result = await this.pool.query<{ data: ModelLineage }>(
+      `${lineageSnapshots} SELECT l.normalized_payload || jsonb_build_object('observedAt',l.retrieved_at) AS data
+       FROM snapshots s JOIN scan_jobs j ON j.scope_id=$3 AND j.status IN ('COMPLETED','COMPLETED_WITH_GAPS')
+       JOIN scan_snapshots l ON l.scan_job_id=j.id AND l.source_type='MODEL_LINEAGE_V1' AND l.source_id=s.source_id
+       WHERE s.source_id=$4 AND s.data->>'checksum'=$5 AND NOT (s.data->>'stale')::boolean
+         AND (s.data->>'observedAt')::timestamptz=$6::timestamptz AND l.retrieved_at<$6::timestamptz
+         AND l.normalized_payload->>'scopeId'=$3 AND l.normalized_payload->>'modelId'=$4
+         AND l.normalized_payload->>'workspaceId'=s.data->>'workspaceId'
+         AND l.normalized_payload->>'sourceId'=s.data->>'sourceId'
+         AND l.normalized_payload->>'synthetic'='false'
+       ORDER BY l.retrieved_at DESC,l.updated_at DESC LIMIT 1`,
+      [...accessValues(actor, model.scopeId), model.modelId, model.checksum, model.observedAt],
+    );
+    return result.rows[0]?.data ?? null;
+  }
 
   async overview(actor: MetadataActor, scopeId?: string) {
     const result = await this.pool.query<{
@@ -1110,7 +1180,7 @@ export class PostgresRuntimeRepository {
       sourceRecordId: String(row.source_record_id),
       sourceRecordVersion: String(row.source_record_version),
       label: String(row.label),
-      properties: json<Record<string, unknown>>(row.properties),
+      properties: { ...json<Record<string, unknown>>(row.properties), scopeId: row.scope_id },
       layout: json<GraphNode['layout']>(row.layout),
       projectionCheckpoint: Number(row.projection_checkpoint),
       createdAt: iso(row.created_at),

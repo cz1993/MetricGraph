@@ -1,5 +1,7 @@
 import {
   AppsListDetailRegular,
+  BranchRegular,
+  OrganizationRegular,
   BookOpenRegular,
   DataAreaRegular,
   DatabaseSearchRegular,
@@ -23,8 +25,10 @@ import {
 import { FluentProvider } from '@fluentui/react-components';
 import { studioThemes } from './fluentTheme.js';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState, useRef } from 'react';
+import { lazy, Suspense, useEffect, useState, useRef } from 'react';
+import { LoadingState } from './components.js';
 import { queries } from './api.js';
+import { ReviewProvider } from './lineage/reviews.js';
 import { Link, NavLink, useLocation, useNavigate } from './router.js';
 import {
   CatalogPage,
@@ -42,6 +46,10 @@ import {
   SettingsPage,
 } from './Pages.js';
 
+import { SignInGate } from './connections/SignIn.js';
+import { clearLogin, signedInWith } from './connections/session.js';
+const RevenuePage = lazy(() => import('./revenue/RevenuePage.js'));
+const LineagePage = lazy(() => import('./lineage/LineagePage.js'));
 const groups = [
   {
     name: 'Workspace',
@@ -56,6 +64,9 @@ const groups = [
     name: 'Explore',
     links: [
       ['/graph', 'Graph Explorer', GridRegular],
+      ['/revenue', 'Revenue demo', DataAreaRegular],
+      ['/lineage', 'Data lineage', BranchRegular],
+      ['/ontology', 'Fabric ontology', OrganizationRegular],
       ['/measures', 'Measures', TableRegular],
     ],
   },
@@ -88,6 +99,8 @@ function Brand() {
 }
 
 function Navigation({ close }: { close?: () => void }) {
+  const session = useQuery({ queryKey: ['session'], queryFn: queries.session });
+  const demo = staticDemo || session.data?.actor.tenantId === 'synthetic-tenant';
   return (
     <>
       <div className="brand-row">
@@ -102,17 +115,19 @@ function Navigation({ close }: { close?: () => void }) {
         {groups.map((group) => (
           <div className="nav-group" role="group" aria-label={group.name} key={group.name}>
             <span className="nav-heading">{group.name}</span>
-            {group.links.map(([to, label, Icon]) => (
-              <NavLink
-                key={to}
-                to={to}
-                onClick={() => close?.()}
-                className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
-              >
-                <Icon aria-hidden />
-                {label}
-              </NavLink>
-            ))}
+            {group.links.map(([to, label, Icon]) =>
+              to === '/revenue' && !demo ? null : (
+                <NavLink
+                  key={to}
+                  to={to}
+                  onClick={() => close?.()}
+                  className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
+                >
+                  <Icon aria-hidden />
+                  {label}
+                </NavLink>
+              ),
+            )}
           </div>
         ))}
       </nav>
@@ -269,6 +284,11 @@ function AppHeader({
             >
               Manage connections
             </Link>
+            {signedInWith() && (
+              <button className="button-link" onClick={clearLogin}>
+                Sign out of MetricGraph
+              </button>
+            )}
           </div>
         </div>
         <dialog ref={help} aria-labelledby="help-heading" className="floating-panel">
@@ -311,7 +331,13 @@ function Sidebar() {
       <div className="environment">
         <DataAreaRegular aria-hidden />
         <span>
-          {demo ? 'Synthetic data' : session.data ? 'Metadata access' : 'Session status'}
+          {staticDemo
+            ? 'Public demo'
+            : demo
+              ? 'Synthetic data'
+              : session.data
+                ? 'Metadata access'
+                : 'Session status'}
           <small>
             {staticDemo
               ? 'Browser session only'
@@ -347,35 +373,42 @@ export default function App() {
       theme={studioThemes[theme]}
       className={`app-provider${staticDemo ? ' static-demo' : ''}`}
     >
-      <a
-        className="skip-link"
-        href="#main-content"
-        onClick={(event) => {
-          event.preventDefault();
-          document.getElementById('main-content')?.focus();
-        }}
-      >
-        Skip to main content
-      </a>
-      {staticDemo ? (
-        <div className="static-demo-banner" role="status">
-          <strong>GitHub Pages demo</strong>
-          <span>
-            Representative synthetic metadata. Session-local interactions. No tenant access or
-            production writes.
-          </span>
-          <a href="https://github.com/cz1993/MetricGraph">View source</a>
+      <SignInGate>
+        <a
+          className="skip-link"
+          href="#main-content"
+          onClick={(event) => {
+            event.preventDefault();
+            document.getElementById('main-content')?.focus();
+          }}
+        >
+          Skip to main content
+        </a>
+        {staticDemo ? (
+          <div className="static-demo-banner">
+            <span>
+              <strong>Public demo</strong> · Sample and synthetic data · No tenant access
+            </span>
+            <nav aria-label="Demo tour">
+              <Link to="/revenue">Net Revenue</Link>
+              <Link to="/graph">Trace lineage</Link>
+              <Link to="/connections?method=mcp">Ask with MCP</Link>
+              <a href="https://github.com/cz1993/MetricGraph">GitHub ↗</a>
+            </nav>
+          </div>
+        ) : null}
+        <div className="app-shell">
+          <Sidebar />
+          <div className="workspace">
+            <AppHeader theme={theme} setTheme={changeTheme} />
+            <main id="main-content" tabIndex={-1}>
+              <ReviewProvider>
+                <RouteContent />
+              </ReviewProvider>
+            </main>
+          </div>
         </div>
-      ) : null}
-      <div className="app-shell">
-        <Sidebar />
-        <div className="workspace">
-          <AppHeader theme={theme} setTheme={changeTheme} />
-          <main id="main-content" tabIndex={-1}>
-            <RouteContent />
-          </main>
-        </div>
-      </div>
+      </SignInGate>
     </FluentProvider>
   );
 }
@@ -393,11 +426,23 @@ function RouteContent() {
       navigate('/overview', { replace: true });
     }
   }, [navigate, pathname]);
+  if (pathname === '/revenue')
+    return (
+      <Suspense fallback={<LoadingState />}>
+        <RevenuePage />
+      </Suspense>
+    );
   if (pathname === '/catalog') return <CatalogPage />;
   if (pathname.startsWith('/catalog/')) return <KpiRecordPage />;
   if (pathname === '/measures') return <MeasuresPage />;
   if (pathname === '/reviews') return <ReviewPage />;
   if (pathname === '/search') return <SearchPage />;
+  if (pathname === '/lineage' || pathname === '/ontology')
+    return (
+      <Suspense fallback={<LoadingState />}>
+        <LineagePage />
+      </Suspense>
+    );
   if (pathname === '/graph') return <GraphPage />;
   if (pathname === '/sandbox') return <SandboxPage />;
   if (pathname === '/agent') return <AgentPage />;

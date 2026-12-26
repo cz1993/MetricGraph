@@ -52,3 +52,7 @@ jobs:
 
       - name: Run end-to-end product tests
         run: npm run test:e2e
+
+      - name: Verify the GitHub Pages tour before merge
+        if: github.event_name == 'pull_request'
+        run: npm run demo:build && npm run demo:verify

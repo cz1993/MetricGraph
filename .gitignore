@@ -13,3 +13,5 @@ screenshots/.actual/
 *.log
 .DS_Store
 worktrees/
+
+tools/wwi/__pycache__/

@@ -1,5 +1,12 @@
 import type { ResolvedWorkspace, ScopePreflight } from '@metricgraph/contracts';
-import { syntheticEstate } from '@metricgraph/test-fixtures';
+import {
+  syntheticEstate,
+  wwiModels,
+  financeColumns,
+  financeLinks,
+  ledgerSource,
+  ledgerTables,
+} from '@metricgraph/test-fixtures';
 import type {
   DefinitionResult,
   EndorsementProvider,
@@ -165,6 +172,7 @@ export class SyntheticFabricProvider
     const scan = this.scans.get(scanId);
     if (!scan) throw new Error(`Synthetic scan ${scanId} was not found.`);
     if (scan.polls < 2) throw new Error(`Synthetic scan ${scanId} is not complete.`);
+    const projectFiles = new Map<string, { id: string; database: string; connector: string }>();
     const workspaces = syntheticEstate.workspaces
       .filter(({ workspaceId }) => scan.request.workspaceIds.includes(workspaceId))
       .map((workspace) => {
@@ -177,6 +185,12 @@ export class SyntheticFabricProvider
             const dimensions = syntheticEstate.observedDimensions.filter(
               ({ semanticModelId }) => semanticModelId === model.id,
             );
+            if (model.id === 'model-finance') dimensions.push(...financeColumns);
+            const project = wwiModels.find((p) => p.modelId === model.id);
+            for (const t of project?.tables ?? []) {
+              for (const id of t.sourceIds)
+                projectFiles.set(id, { id, connector: 'File', database: t.name + '.csv' });
+            }
             const tableNames = [
               ...new Set([
                 ...measures.map(({ tableName }) => tableName),
@@ -185,6 +199,12 @@ export class SyntheticFabricProvider
             ];
             return {
               id: model.sourceId,
+              datasourceUsages:
+                model.id === 'model-finance'
+                  ? [{ datasourceInstanceId: ledgerSource.id }]
+                  : (project?.tables.flatMap((t) =>
+                      t.sourceIds.map((datasourceInstanceId) => ({ datasourceInstanceId })),
+                    ) ?? []),
               name: model.name,
               description: model.description ?? undefined,
               configuredBy: model.ownerId ?? undefined,
@@ -196,6 +216,10 @@ export class SyntheticFabricProvider
                 : undefined,
               tables: tableNames.map((tableName) => ({
                 name: tableName,
+                matchedSources:
+                  model.id === 'model-finance' && ledgerTables.includes(tableName)
+                    ? [ledgerSource.id]
+                    : (project?.tables.find((t) => t.name === tableName)?.sourceIds ?? []),
                 measures: measures
                   .filter((measure) => measure.tableName === tableName)
                   .map((measure) => ({
@@ -224,6 +248,9 @@ export class SyntheticFabricProvider
             datasetId:
               syntheticEstate.semanticModels.find(({ id }) => id === report.semanticModelId)
                 ?.sourceId ?? undefined,
+            datasetWorkspaceId: syntheticEstate.semanticModels.find(
+              (m) => m.id === report.semanticModelId,
+            )?.workspaceId,
             reportType: report.format ?? undefined,
             configuredBy: report.ownerId ?? undefined,
           }));
@@ -237,7 +264,21 @@ export class SyntheticFabricProvider
           reports,
         };
       });
-    return { scanId, workspaces, coverage: 'COMPLETE', errors: [] };
+    return {
+      scanId,
+      workspaces,
+      synthetic: true,
+      datasources: scan.request.datasourceDetails
+        ? [
+            ...(workspaces.some((w) => w.datasets.some((d) => d.id === 'model-finance'))
+              ? [ledgerSource]
+              : []),
+            ...projectFiles.values(),
+          ]
+        : [],
+      coverage: 'COMPLETE',
+      errors: [],
+    };
   }
 
   async getReportDefinition(
@@ -264,44 +305,57 @@ export class SyntheticFabricProvider
         limitation: report.provenance.coverageLimitations[0] ?? 'Definition unavailable.',
       };
     }
-    const measureUsages = syntheticEstate.usageObservations
-      .filter(({ reportId: candidate }) => candidate === reportId)
-      .map(({ measureId, visualRole }) => {
-        const measure = syntheticEstate.observedMeasures.find(({ id }) => id === measureId);
-        return {
-          role: visualRole,
-          Measure: {
-            Expression: { SourceRef: { Entity: measure?.tableName ?? 'Unknown' } },
-            Property: measure?.name ?? measureId,
-          },
-        };
+    const parts: DefinitionResult['parts'] = [];
+    for (const page of syntheticEstate.reportPages.filter((p) => p.reportId === report.id)) {
+      const folder = 'definition/pages/' + page.sourceId;
+      parts.push({
+        path: folder + '/page.json',
+        payload: Buffer.from(JSON.stringify({ displayName: page.displayName })).toString('base64'),
+        payloadType: 'InlineBase64',
       });
-    const dimensionUsages = syntheticEstate.dimensionUsageObservations
-      .filter(({ reportId: candidate }) => candidate === reportId)
-      .map(({ dimensionId, visualRole }) => {
-        const dimension = syntheticEstate.observedDimensions.find(({ id }) => id === dimensionId);
-        return {
-          role: visualRole,
-          Column: {
-            Expression: { SourceRef: { Entity: dimension?.tableName ?? 'Unknown' } },
-            Property: dimension?.columnName ?? dimensionId,
-          },
-        };
-      });
-    return {
-      format: format ?? report.format,
-      parts: [
-        {
-          path: 'definition/pages/Summary/visuals/metricgraph/visual.json',
+      for (const visual of syntheticEstate.reportVisuals.filter(
+        (v) => v.reportPageId === page.id,
+      )) {
+        const projections: unknown[] = [];
+        for (const usage of [
+          ...syntheticEstate.usageObservations,
+          ...syntheticEstate.dimensionUsageObservations,
+        ]) {
+          if (
+            !usage.direct ||
+            usage.visualId !== visual.id ||
+            usage.reportId !== report.id ||
+            usage.pageId !== page.id
+          )
+            continue;
+          const field =
+            'measureId' in usage
+              ? syntheticEstate.observedMeasures.find((m) => m.id === usage.measureId)
+              : syntheticEstate.observedDimensions.find((d) => d.id === usage.dimensionId);
+          if (!field || field.semanticModelId !== report.semanticModelId) continue;
+          projections.push({
+            role: usage.visualRole,
+            ['measureId' in usage ? 'Measure' : 'Column']: {
+              Expression: { SourceRef: { Entity: field.tableName } },
+              Property: 'columnName' in field ? field.columnName : field.name,
+            },
+          });
+        }
+        parts.push({
+          path: folder + '/visuals/' + visual.sourceId + '/visual.json',
           payload: Buffer.from(
-            JSON.stringify({ query: { projections: [...measureUsages, ...dimensionUsages] } }),
+            JSON.stringify({
+              visual: {
+                visualType: visual.visualType,
+                ...(projections.length ? { query: { projections } } : {}),
+              },
+            }),
           ).toString('base64'),
           payloadType: 'InlineBase64',
-        },
-      ],
-      coverage: 'COMPLETE',
-      limitation: null,
-    };
+        });
+      }
+    }
+    return { format: format ?? report.format, parts, coverage: 'COMPLETE', limitation: null };
   }
 
   async getSemanticModelDefinition(
@@ -322,9 +376,29 @@ export class SyntheticFabricProvider
     const measures = syntheticEstate.observedMeasures.filter(
       ({ semanticModelId: candidate }) => candidate === semanticModelId,
     );
+    const relationships =
+      semanticModelId === 'model-finance'
+        ? financeLinks
+        : (wwiModels.find((p) => p.modelId === semanticModelId)?.relationships ?? []);
     return {
       format: 'TMDL',
       parts: [
+        ...(relationships.length
+          ? [
+              {
+                path: 'definition/relationships.tmdl',
+                payloadType: 'InlineBase64' as const,
+                payload: Buffer.from(
+                  relationships
+                    .map(
+                      (l) =>
+                        `relationship '${l.name}'\n\tfromColumn: ${l.fromTable}.${l.fromColumn}\n\ttoColumn: ${l.toTable}.${l.toColumn}`,
+                    )
+                    .join('\n'),
+                ).toString('base64'),
+              },
+            ]
+          : []),
         {
           path: 'definition/model.tmdl',
           payload: Buffer.from(

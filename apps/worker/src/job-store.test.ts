@@ -81,6 +81,7 @@ describe('Postgres scan job persistence', () => {
 
       const result = {
         scanId: 'provider-scan-1',
+        datasources: [{ id: 'sql', connector: 'Sql', server: 'server', database: 'ledger' }],
         coverage: 'PARTIAL' as const,
         errors: [],
         workspaces: [
@@ -92,13 +93,16 @@ describe('Postgres scan job persistence', () => {
               {
                 id: 'dataset-1',
                 name: 'Finance model',
+                datasourceUsages: [{ datasourceInstanceId: 'sql' }],
                 tables: [
                   {
                     name: 'Measures',
+                    isHidden: true,
+                    source: [{ expression: 'Sql.Database("server","ledger")' }],
                     measures: [
                       {
                         name: 'Net revenue',
-                        expression: 'SUM ( Sales[NetAmount] )',
+                        expression: 'SUM ( Measures[NetAmount] )',
                         formatString: '$#,0',
                       },
                     ],
@@ -201,12 +205,16 @@ describe('Postgres scan job persistence', () => {
         dimensionUsages: 1,
         dependencies: 1,
         classifications: 1,
-        graphNodes: 6,
-        graphEdges: 7,
+        graphNodes: 10,
+        graphEdges: 15,
         boundaries: 1,
-        snapshots: 1,
+        snapshots: 2,
         coverage: 1,
       });
+      const hidden = await database.query(
+        'SELECT hidden FROM observed_measures UNION ALL SELECT hidden FROM observed_dimensions',
+      );
+      expect(hidden.rows).toEqual([{ hidden: true }, { hidden: true }]);
       const snapshots = await database.query('SELECT normalized_payload FROM scan_snapshots');
       expect(JSON.stringify(snapshots.rows)).not.toContain('Shared finance model');
       await expect(
@@ -350,7 +358,7 @@ it('keeps the last graph across a failed second batch and resumes the thin repor
       size: 101,
       old: 0,
       observations: 1,
-      status: 'COMPLETED',
+      status: 'COMPLETED_WITH_GAPS',
     });
     const retained = (
       await database.query<{
@@ -518,7 +526,7 @@ it('refetches an older batch if another scope has published a newer version of a
     expect(startScan).toHaveBeenCalledTimes(1);
     expect(await registry()).toEqual(revised);
     expect((await database.query("SELECT status FROM scan_jobs WHERE id='new'")).rows).toEqual([
-      { status: 'COMPLETED' },
+      { status: 'COMPLETED_WITH_GAPS' },
     ]);
   } finally {
     await database.close();
