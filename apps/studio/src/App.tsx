@@ -1,5 +1,7 @@
 import {
   AppsListDetailRegular,
+  BranchRegular,
+  OrganizationRegular,
   BookOpenRegular,
   DataAreaRegular,
   DatabaseSearchRegular,
@@ -23,7 +25,8 @@ import {
 import { FluentProvider } from '@fluentui/react-components';
 import { studioThemes } from './fluentTheme.js';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState, useRef } from 'react';
+import { lazy, Suspense, useEffect, useState, useRef } from 'react';
+import { LoadingState } from './components.js';
 import { queries } from './api.js';
 import { Link, NavLink, useLocation, useNavigate } from './router.js';
 import {
@@ -42,6 +45,7 @@ import {
   SettingsPage,
 } from './Pages.js';
 
+const LineagePage = lazy(() => import('./lineage/LineagePage.js'));
 const groups = [
   {
     name: 'Workspace',
@@ -56,6 +60,8 @@ const groups = [
     name: 'Explore',
     links: [
       ['/graph', 'Graph Explorer', GridRegular],
+      ['/lineage', 'Data lineage', BranchRegular],
+      ['/ontology', 'Fabric ontology', OrganizationRegular],
       ['/measures', 'Measures', TableRegular],
     ],
   },
@@ -398,6 +404,12 @@ function RouteContent() {
   if (pathname === '/measures') return <MeasuresPage />;
   if (pathname === '/reviews') return <ReviewPage />;
   if (pathname === '/search') return <SearchPage />;
+  if (pathname === '/lineage' || pathname === '/ontology')
+    return (
+      <Suspense fallback={<LoadingState />}>
+        <LineagePage />
+      </Suspense>
+    );
   if (pathname === '/graph') return <GraphPage />;
   if (pathname === '/sandbox') return <SandboxPage />;
   if (pathname === '/agent') return <AgentPage />;

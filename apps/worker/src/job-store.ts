@@ -13,8 +13,20 @@ import type {
   UsageClass,
   UsageObservation,
 } from '@metricgraph/contracts';
-import type { MetadataScanResult, ParsedVisualUsage } from '@metricgraph/fabric-connector';
-import { projectRegistryGraph, type DimensionUsageProjection } from '@metricgraph/graph';
+import { saveLineage, scanLineages, type ScanLineage } from './lineage-records.js';
+import {
+  scopedDatasources,
+  sourceInventory,
+  type SourceWorkspace,
+  type SourceDataset,
+  type MetadataScanResult,
+  type ParsedVisualUsage,
+} from '@metricgraph/fabric-connector';
+import {
+  fieldIndex,
+  projectRegistryGraph,
+  type DimensionUsageProjection,
+} from '@metricgraph/graph';
 import { isTrivialExpression, reconcileMeasures } from '@metricgraph/reconciliation';
 import { createHash } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
@@ -27,7 +39,7 @@ export interface ScanBatchRecord {
   errorCode: string | null;
 }
 
-interface ScannerWorkspace {
+interface ScannerWorkspace extends SourceWorkspace {
   id: string;
   name: string;
   capacityId?: string;
@@ -37,7 +49,7 @@ interface ScannerWorkspace {
   reports?: ScannerReport[];
 }
 
-interface ScannerDataset {
+interface ScannerDataset extends SourceDataset {
   id: string;
   name: string;
   description?: string;
@@ -255,13 +267,6 @@ export class PostgresScanJobStore {
     observedAt: string,
     publishedAt: string,
   ): Promise<void> {
-    const provenance = sourceProvenance(
-      'FABRIC_REPORT_DEFINITION',
-      evidence.reportId,
-      observedAt,
-      evidence.coverage,
-      evidence.limitation ? [evidence.limitation] : [],
-    );
     const measures = semanticModelId
       ? await client.query<{ id: string; table_name: string; name: string }>(
           'SELECT id, table_name, name FROM observed_measures WHERE semantic_model_id = $1 AND updated_at = $2',
@@ -274,21 +279,49 @@ export class PostgresScanJobStore {
           [semanticModelId, publishedAt],
         )
       : { rows: [] };
-    const measureIds = new Map(
-      measures.rows.flatMap((row) => [
-        [`${row.table_name}.${row.name}`.toLocaleLowerCase(), row.id] as const,
-        [row.name.toLocaleLowerCase(), row.id] as const,
-      ]),
-    );
-    const dimensionIds = new Map(
-      dimensions.rows.flatMap((row) => [
-        [`${row.table_name}.${row.column_name}`.toLocaleLowerCase(), row.id] as const,
-        [row.column_name.toLocaleLowerCase(), row.id] as const,
-      ]),
+    const match = fieldIndex([
+      ...measures.rows.map((row) => ({
+        id: row.id,
+        table: row.table_name,
+        name: row.name,
+        kind: 'MEASURE' as const,
+      })),
+      ...dimensions.rows.map((row) => ({
+        id: row.id,
+        table: row.table_name,
+        name: row.column_name,
+        kind: 'DIMENSION' as const,
+      })),
+    ]);
+    const bindings = evidence.observations.flatMap((observation) => {
+      const matched = match(observation.entity, observation.field, observation.fieldKind);
+      if (
+        !matched ||
+        observation.pageSourceId === 'unknown-page' ||
+        observation.visualSourceId === 'unknown-visual'
+      )
+        return [];
+      return [{ observation, matched }];
+    });
+    if (bindings.length < evidence.observations.length) {
+      evidence.coverage = 'PARTIAL';
+      evidence.limitation = [
+        evidence.limitation,
+        'Some visual bindings could not be matched to model fields.',
+      ]
+        .filter(Boolean)
+        .join(' ');
+    }
+    const provenance = sourceProvenance(
+      'FABRIC_REPORT_DEFINITION',
+      evidence.reportId,
+      observedAt,
+      evidence.coverage,
+      evidence.limitation ? [evidence.limitation] : [],
     );
     const persistedPages = new Set<string>();
     const persistedVisuals = new Set<string>();
-    for (const observation of evidence.observations) {
+    for (const { observation, matched } of bindings) {
       const pageId = stableId('report-page', reportId, observation.pageSourceId);
       const visualId = stableId(
         'report-visual',
@@ -301,8 +334,8 @@ export class PostgresScanJobStore {
           `INSERT INTO report_pages
              (id, report_id, source_id, name, display_name, hidden, ordinal,
               provenance, created_at, updated_at)
-           VALUES ($1, $2, $3, $3, $3, false, $4, $5::jsonb, $6, $6)
-           ON CONFLICT (report_id, source_id) DO UPDATE SET
+           VALUES ($1, $2, $3, $3, $7, false, $4, $5::jsonb, $6, $6)
+           ON CONFLICT (report_id, source_id) DO UPDATE SET display_name=EXCLUDED.display_name,
              provenance = EXCLUDED.provenance, updated_at = EXCLUDED.updated_at`,
           [
             pageId,
@@ -311,6 +344,7 @@ export class PostgresScanJobStore {
             persistedPages.size,
             JSON.stringify(provenance),
             publishedAt,
+            observation.pageName ?? observation.pageSourceId,
           ],
         );
         persistedPages.add(pageId);
@@ -320,27 +354,31 @@ export class PostgresScanJobStore {
           `INSERT INTO report_visuals
              (id, report_page_id, source_id, name, title, visual_type, hidden,
               provenance, created_at, updated_at)
-           VALUES ($1, $2, $3, $3, NULL, 'UNKNOWN', false, $4::jsonb, $5, $5)
-           ON CONFLICT (report_page_id, source_id) DO UPDATE SET
+           VALUES ($1, $2, $3, $3, NULL, $6, false, $4::jsonb, $5, $5)
+           ON CONFLICT (report_page_id, source_id) DO UPDATE SET visual_type=EXCLUDED.visual_type,
              provenance = EXCLUDED.provenance, updated_at = EXCLUDED.updated_at`,
-          [visualId, pageId, observation.visualSourceId, JSON.stringify(provenance), publishedAt],
+          [
+            visualId,
+            pageId,
+            observation.visualSourceId,
+            JSON.stringify(provenance),
+            publishedAt,
+            observation.visualType ?? 'UNKNOWN',
+          ],
         );
         persistedVisuals.add(visualId);
       }
 
-      const key = `${observation.entity}.${observation.field}`.toLocaleLowerCase();
       if (observation.fieldKind === 'MEASURE') {
-        const measureId =
-          measureIds.get(key) ?? measureIds.get(observation.field.toLocaleLowerCase());
-        if (!measureId) continue;
+        const measureId = matched.id;
         const roleClass = usageClass(observation.role);
         await client.query(
           `INSERT INTO usage_observations
              (id, measure_id, report_id, page_id, visual_id, visual_role, usage_class,
               direct, provenance, created_at, updated_at)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, true, $8::jsonb, $9, $9)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $10, $8::jsonb, $9, $9)
            ON CONFLICT (id) DO UPDATE SET visual_role = EXCLUDED.visual_role,
-             usage_class = EXCLUDED.usage_class, provenance = EXCLUDED.provenance,
+             direct=EXCLUDED.direct,usage_class = EXCLUDED.usage_class, provenance = EXCLUDED.provenance,
              updated_at = EXCLUDED.updated_at`,
           [
             stableId('usage', measureId, reportId, pageId, visualId, observation.role),
@@ -352,12 +390,11 @@ export class PostgresScanJobStore {
             roleClass,
             JSON.stringify(provenance),
             publishedAt,
+            observation.role !== 'Visual filter',
           ],
         );
       } else {
-        const dimensionId =
-          dimensionIds.get(key) ?? dimensionIds.get(observation.field.toLocaleLowerCase());
-        if (!dimensionId) continue;
+        const dimensionId = matched.id;
         await client.query(
           `INSERT INTO dimension_usage_observations
              (id, dimension_id, report_id, page_id, visual_id, visual_role,
@@ -384,7 +421,8 @@ export class PostgresScanJobStore {
     client: PoolClient,
     job: ScanJob,
     publishedAt: string,
-  ): Promise<void> {
+    scan: ScanLineage,
+  ): Promise<boolean> {
     const scopeFilter = `IN (
       SELECT se.workspace_id FROM workspace_scope_entries se
       JOIN workspace_scopes ws ON ws.id=se.scope_id AND ws.status='ACTIVE'
@@ -399,7 +437,6 @@ export class PostgresScanJobStore {
       reportRows,
       usageRows,
       dimensionUsageRows,
-      dependencyRows,
       coverageRows,
     ] = await Promise.all([
       client.query<Record<string, unknown>>(
@@ -427,7 +464,10 @@ export class PostgresScanJobStore {
         [job.scopeId],
       ),
       client.query<Record<string, unknown>>(
-        `SELECT u.* FROM usage_observations u JOIN reports r ON r.id=u.report_id AND u.updated_at=r.updated_at AND r.workspace_id ${scopeFilter}
+        `SELECT u.*,p.display_name AS page_name,v.name AS visual_name,v.visual_type FROM usage_observations u
+           JOIN report_pages p ON p.id=u.page_id AND p.report_id=u.report_id AND p.updated_at=u.updated_at
+           JOIN report_visuals v ON v.id=u.visual_id AND v.report_page_id=p.id AND v.updated_at=u.updated_at
+           JOIN reports r ON r.id=u.report_id AND u.updated_at=r.updated_at AND r.workspace_id ${scopeFilter}
            JOIN fabric_workspaces rw ON rw.workspace_id=r.workspace_id AND rw.updated_at=r.updated_at
            JOIN observed_measures om ON om.id = u.measure_id AND om.semantic_model_id=r.semantic_model_id
            JOIN semantic_models sm ON sm.id = om.semantic_model_id AND om.updated_at=sm.updated_at
@@ -435,17 +475,13 @@ export class PostgresScanJobStore {
         [job.scopeId],
       ),
       client.query<Record<string, unknown>>(
-        `SELECT u.* FROM dimension_usage_observations u JOIN reports r ON r.id=u.report_id AND u.updated_at=r.updated_at AND r.workspace_id ${scopeFilter}
+        `SELECT u.*,p.display_name AS page_name,v.name AS visual_name,v.visual_type FROM dimension_usage_observations u
+           JOIN report_pages p ON p.id=u.page_id AND p.report_id=u.report_id AND p.updated_at=u.updated_at
+           JOIN report_visuals v ON v.id=u.visual_id AND v.report_page_id=p.id AND v.updated_at=u.updated_at
+           JOIN reports r ON r.id=u.report_id AND u.updated_at=r.updated_at AND r.workspace_id ${scopeFilter}
            JOIN fabric_workspaces rw ON rw.workspace_id=r.workspace_id AND rw.updated_at=r.updated_at
            JOIN observed_dimensions od ON od.id = u.dimension_id AND od.semantic_model_id=r.semantic_model_id
            JOIN semantic_models sm ON sm.id = od.semantic_model_id AND od.updated_at=sm.updated_at
-           WHERE sm.workspace_id ${scopeFilter} AND sm.updated_at=(SELECT updated_at FROM fabric_workspaces w WHERE w.workspace_id=sm.workspace_id)`,
-        [job.scopeId],
-      ),
-      client.query<Record<string, unknown>>(
-        `SELECT d.* FROM dependency_observations d
-           JOIN observed_measures om ON om.id = d.source_measure_id AND d.updated_at=om.updated_at
-           JOIN semantic_models sm ON sm.id = om.semantic_model_id AND om.updated_at=sm.updated_at
            WHERE sm.workspace_id ${scopeFilter} AND sm.updated_at=(SELECT updated_at FROM fabric_workspaces w WHERE w.workspace_id=sm.workspace_id)`,
         [job.scopeId],
       ),
@@ -480,6 +516,7 @@ export class PostgresScanJobStore {
       workspaceId: String(row.workspace_id),
       sourceId: String(row.source_id),
       name: String(row.name),
+      metadataChecksum: String(row.metadata_checksum),
       description: textOrNull(row.description),
       endorsement: textOrNull(row.endorsement),
       sensitivityLabel: textOrNull(row.sensitivity_label),
@@ -569,16 +606,49 @@ export class PostgresScanJobStore {
       createdAt: timestamp(row.created_at),
       updatedAt: timestamp(row.updated_at),
     }));
-    const dependencies: DependencyObservation[] = dependencyRows.rows.map((row) => ({
-      id: String(row.id),
-      sourceMeasureId: String(row.source_measure_id),
-      targetType: row.target_type as DependencyObservation['targetType'],
-      targetId: String(row.target_id),
-      relationship: String(row.relationship),
-      provenance: storedProvenance(row.provenance, String(row.id), timestamp(row.updated_at)),
-      createdAt: timestamp(row.created_at),
-      updatedAt: timestamp(row.updated_at),
-    }));
+    const lineages = scanLineages(
+      scan,
+      semanticModels,
+      measures,
+      dimensions,
+      reports,
+      usageRows.rows,
+      dimensionUsageRows.rows,
+    );
+    const dependencies: DependencyObservation[] = [];
+    const measureSet = new Set(measures.map((m) => m.id));
+    for (const lineage of lineages) {
+      await saveLineage(client, job.id, lineage, publishedAt);
+      for (const m of lineage.measures)
+        for (const targetId of m.dependencies) {
+          const targetType = measureSet.has(targetId) ? 'MEASURE' : 'DIMENSION';
+          const id = stableId('dependency', m.id, targetType, targetId);
+          const provenance: Provenance = {
+            ...sourceProvenance('DAX_REFERENCE_PARSER', m.id, lineage.observedAt, 'PARTIAL', [
+              'Static DAX references only.',
+            ]),
+            evidenceState: 'INFERRED',
+          };
+          dependencies.push({
+            id,
+            sourceMeasureId: m.id,
+            targetType,
+            targetId,
+            relationship: 'DEPENDS_ON',
+            provenance,
+            createdAt: publishedAt,
+            updatedAt: publishedAt,
+          });
+          await client.query(
+            `INSERT INTO dependency_observations
+            (id, source_measure_id, target_type, target_id, relationship, provenance, created_at, updated_at)
+           VALUES ($1,$2,$3,$4,'DEPENDS_ON',$5::jsonb,$6,$6)
+           ON CONFLICT (source_measure_id,target_type,target_id,relationship)
+           DO UPDATE SET provenance=EXCLUDED.provenance,updated_at=EXCLUDED.updated_at`,
+            [id, m.id, targetType, targetId, JSON.stringify(provenance), publishedAt],
+          );
+        }
+    }
 
     const coverageScore =
       coverageRows.rows.length === 0
@@ -707,6 +777,7 @@ export class PostgresScanJobStore {
         dependencies,
         reconciliationCases,
         sandboxMetrics: [],
+        lineages,
       },
       Date.now(),
     );
@@ -774,6 +845,7 @@ export class PostgresScanJobStore {
         ],
       );
     }
+    return lineages.some((l) => l.gaps.length > 0);
   }
 
   async claim(workerId: string, leaseSeconds = 60): Promise<ScanJob | null> {
@@ -983,6 +1055,13 @@ export class PostgresScanJobStore {
       workspaceIds,
       result: {
         scanId: result.scanId,
+        synthetic: result.synthetic ?? false,
+        datasources: scopedDatasources(workspaces, result.datasources ?? []),
+        modelRelationships: (result.modelRelationships ?? []).filter((e) =>
+          workspaces.some(
+            (w) => w.id === e.workspaceId && w.datasets?.some((d) => d.id === e.datasetId),
+          ),
+        ),
         coverage: result.coverage,
         workspaces,
         errors: result.errors.filter(
@@ -1101,8 +1180,8 @@ export class PostgresScanJobStore {
 
     try {
       await client.query('BEGIN');
-      const scope = await client.query<{ tenant_id: string }>(
-        `SELECT tenant_id FROM workspace_scopes WHERE id=$1 AND status='ACTIVE'
+      const scope = await client.query<{ tenant_id: string; name: string }>(
+        `SELECT tenant_id,name FROM workspace_scopes WHERE id=$1 AND status='ACTIVE'
          AND EXISTS (SELECT FROM scan_jobs WHERE id=$2 AND scope_id=$1) FOR UPDATE`,
         [job.scopeId, job.id],
       );
@@ -1170,6 +1249,16 @@ export class PostgresScanJobStore {
       );
       if (wrongTenant.rows.length) throw new Error('Workspace tenant mismatch.');
       // Resolve thin reports only after every batch's measures and dimensions exist.
+      const scan: ScanLineage = {
+        scopeId: job.scopeId,
+        scopeName: scope.rows[0]!.name,
+        models: new Map(),
+        reports: new Map(),
+      };
+      const upstream = sourceInventory(
+        workspaces,
+        (id) => sources.get(id)?.result.datasources ?? [],
+      );
       const provenanceByWorkspace = new Map<string, Provenance>();
       for (const workspace of workspaces) {
         const { result, observedAt } = sources.get(workspace.id)!;
@@ -1205,6 +1294,17 @@ export class PostgresScanJobStore {
         provenanceByWorkspace.set(workspace.id, provenance);
         for (const dataset of workspace.datasets ?? []) {
           const semanticModelId = stableId('semantic-model', workspace.id, dataset.id);
+          const relationships = result.modelRelationships?.find(
+            (e) => e.workspaceId === workspace.id && e.datasetId === dataset.id,
+          );
+          const inputs = upstream(workspace.id, dataset, relationships);
+          if (result.coverage !== 'COMPLETE' || result.errors.length)
+            inputs.gaps.push('Scanner metadata is incomplete.');
+          scan.models.set(semanticModelId, {
+            sources: inputs,
+            workspaceName: workspace.name,
+            synthetic: result.synthetic ?? false,
+          });
           await client.query(
             `INSERT INTO semantic_models
                (id, workspace_id, source_id, name, description, endorsement, sensitivity_label,
@@ -1230,28 +1330,9 @@ export class PostgresScanJobStore {
           );
           await client.query('UPDATE semantic_models SET metadata_checksum=$2 WHERE id=$1', [
             semanticModelId,
-            createHash('sha256').update(JSON.stringify(dataset)).digest('hex'),
+            dataset.scannerChecksum ??
+              createHash('sha256').update(JSON.stringify(dataset)).digest('hex'),
           ]);
-          const measureIds = new Map<string, string>();
-          const dimensionIds = new Map<string, string>();
-          for (const table of dataset.tables ?? []) {
-            for (const measure of table.measures ?? []) {
-              const sourceId = `${table.name}.${measure.name}`;
-              const id = stableId('measure', workspace.id, dataset.id, sourceId);
-              measureIds.set(`${table.name}.${measure.name}`.toLocaleLowerCase(), id);
-              if (!measureIds.has(measure.name.toLocaleLowerCase())) {
-                measureIds.set(measure.name.toLocaleLowerCase(), id);
-              }
-            }
-            for (const column of table.columns ?? []) {
-              const sourceId = `${table.name}.${column.name}`;
-              const id = stableId('dimension', workspace.id, dataset.id, sourceId);
-              dimensionIds.set(`${table.name}.${column.name}`.toLocaleLowerCase(), id);
-              if (!dimensionIds.has(column.name.toLocaleLowerCase())) {
-                dimensionIds.set(column.name.toLocaleLowerCase(), id);
-              }
-            }
-          }
           for (const table of dataset.tables ?? []) {
             for (const measure of table.measures ?? []) {
               const expression = measure.expression ?? '';
@@ -1310,50 +1391,6 @@ export class PostgresScanJobStore {
                   publishedAt,
                 ],
               );
-            }
-          }
-          for (const table of dataset.tables ?? []) {
-            for (const measure of table.measures ?? []) {
-              const sourceId = `${table.name}.${measure.name}`;
-              const sourceMeasureId = stableId('measure', workspace.id, dataset.id, sourceId);
-              const references = [
-                ...(measure.expression ?? '').matchAll(
-                  /(?:'([^']+)'|([A-Za-z_][\w ]*))?\[([^\]]+)\]/g,
-                ),
-              ];
-              for (const reference of references) {
-                const targetTable = (reference[1] ?? reference[2])?.trim();
-                const targetName = reference[3]?.trim();
-                if (!targetName) continue;
-                const qualified = targetTable
-                  ? `${targetTable}.${targetName}`.toLocaleLowerCase()
-                  : null;
-                const targetMeasureId =
-                  (qualified ? measureIds.get(qualified) : undefined) ??
-                  measureIds.get(targetName.toLocaleLowerCase());
-                const targetDimensionId =
-                  (qualified ? dimensionIds.get(qualified) : undefined) ??
-                  dimensionIds.get(targetName.toLocaleLowerCase());
-                const targetId = targetMeasureId ?? targetDimensionId;
-                if (!targetId || targetId === sourceMeasureId) continue;
-                const targetType = targetMeasureId ? 'MEASURE' : 'DIMENSION';
-                await client.query(
-                  `INSERT INTO dependency_observations
-                     (id, source_measure_id, target_type, target_id, relationship,
-                      provenance, created_at, updated_at)
-                   VALUES ($1, $2, $3, $4, 'DEPENDS_ON', $5::jsonb, $6, $6)
-                   ON CONFLICT (source_measure_id, target_type, target_id, relationship)
-                   DO UPDATE SET provenance = EXCLUDED.provenance, updated_at = EXCLUDED.updated_at`,
-                  [
-                    stableId('dependency', sourceMeasureId, targetType, targetId),
-                    sourceMeasureId,
-                    targetType,
-                    targetId,
-                    JSON.stringify({ ...provenance, sourceId: sourceId }),
-                    publishedAt,
-                  ],
-                );
-              }
             }
           }
         }
@@ -1444,6 +1481,7 @@ export class PostgresScanJobStore {
               observedAt,
               publishedAt,
             );
+            scan.reports.set(stableId('report', workspace.id, report.id), evidence.coverage);
           }
         }
 
@@ -1487,14 +1525,14 @@ export class PostgresScanJobStore {
           ],
         );
       }
-      await this.finalizeDerivedEvidence(client, job, publishedAt);
+      const lineageGaps = await this.finalizeDerivedEvidence(client, job, publishedAt, scan);
       // readBatches locked this running job. Finish it atomically with the projection.
       if (staged)
         await client.query(
           `UPDATE scan_jobs SET status=$2,stage='COMPLETE',progress=100,lease_owner=NULL,
          lease_expires_at=NULL,next_attempt_at=NULL,watermark=$3,completed_at=now(),last_error=NULL,updated_at=now()
          WHERE id=$1`,
-          [job.id, job.status, job.watermark],
+          [job.id, lineageGaps ? 'COMPLETED_WITH_GAPS' : job.status, job.watermark],
         );
       await client.query('COMMIT');
     } catch (error) {

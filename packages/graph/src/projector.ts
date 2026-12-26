@@ -9,6 +9,7 @@ import type {
   KPIContractVersion,
   KPIProjection,
   KPIVariant,
+  ModelLineage,
   ObservedDimension,
   ObservedMeasure,
   Provenance,
@@ -30,6 +31,7 @@ export interface DimensionUsageProjection {
 }
 
 export interface RegistryProjectionInput {
+  lineages?: ModelLineage[];
   workspaces?: FabricWorkspace[];
   semanticModels?: SemanticModel[];
   kpiConcepts: KPIConcept[];
@@ -276,6 +278,105 @@ export function projectRegistryGraph(
     }
   });
 
+  const projected = new Set<string>();
+  for (const lineage of input.lineages ?? []) {
+    const timestamp = { createdAt: lineage.observedAt, updatedAt: lineage.observedAt };
+    function asset(
+      kind: string,
+      id: string,
+      label: string,
+      properties: Record<string, unknown> = {},
+    ) {
+      const key = graphId(kind, id);
+      if (projected.has(key)) return;
+      projected.add(key);
+      nodes.push(node(kind, { id, ...timestamp }, label, properties, checkpoint));
+    }
+    function link(
+      from: string,
+      source: string,
+      to: string,
+      target: string,
+      type: string,
+      provider: string,
+      role = '',
+    ) {
+      const id = JSON.stringify([type, source, target, role]);
+      if (projected.has(id)) return;
+      projected.add(id);
+      const inferred = provider === 'POWER_QUERY_PARSER' || provider === 'DAX_REFERENCE_PARSER';
+      add(
+        from,
+        source,
+        to,
+        target,
+        type,
+        { id, ...timestamp },
+        {
+          ...registryProvenance(source, lineage.observedAt),
+          provider,
+          apiVersion: 'v1',
+          evidenceState: inferred ? 'INFERRED' : 'OBSERVED',
+          coverageState: inferred ? 'PARTIAL' : 'COMPLETE',
+          confidence: inferred ? 0.65 : 1,
+        },
+        role ? { visualRole: role } : {},
+      );
+    }
+    const scanner = 'POWER_BI_ADMIN_SCANNER';
+    const pbir = 'FABRIC_REPORT_DEFINITION';
+    for (const item of lineage.assets) {
+      asset('SourceAsset', item.id, item.name, { kind: item.kind, connector: item.connector });
+      for (const upstream of item.upstream)
+        link('SourceAsset', item.id, 'SourceAsset', upstream, 'READS_FROM', scanner);
+    }
+    for (const input of lineage.inputs)
+      link('SemanticModel', lineage.modelId, 'SourceAsset', input, 'READS_FROM', scanner);
+    const tableId = (name: string) => JSON.stringify([lineage.modelId, name]);
+    for (const table of lineage.tables) {
+      const id = tableId(table.name);
+      asset('ModelTable', id, table.name);
+      link('ModelTable', id, 'SemanticModel', lineage.modelId, 'PART_OF', scanner);
+      for (const source of table.sourceIds)
+        link('ModelTable', id, 'SourceAsset', source, 'READS_FROM', 'POWER_QUERY_PARSER');
+    }
+    for (const column of lineage.dimensions)
+      link(
+        'ObservedDimension',
+        column.id,
+        'ModelTable',
+        tableId(column.tableName),
+        'COLUMN_OF',
+        scanner,
+      );
+    for (const m of lineage.measures)
+      for (const table of m.tableDependencies)
+        link(
+          'ObservedMeasure',
+          m.id,
+          'ModelTable',
+          tableId(table),
+          'DEPENDS_ON',
+          'DAX_REFERENCE_PARSER',
+        );
+    for (const report of lineage.reports)
+      for (const visual of report.visuals) {
+        asset('ReportPage', visual.pageId, visual.pageName);
+        asset('ReportVisual', visual.id, visual.name, { visualType: visual.type });
+        link('Report', report.id, 'ReportPage', visual.pageId, 'HAS_PAGE', pbir);
+        link('ReportPage', visual.pageId, 'ReportVisual', visual.id, 'HAS_VISUAL', pbir);
+        for (const field of visual.fields)
+          link(
+            'ReportVisual',
+            visual.id,
+            field.kind === 'MEASURE' ? 'ObservedMeasure' : 'ObservedDimension',
+            field.fieldId,
+            'BINDS_FIELD',
+            pbir,
+            field.role,
+          );
+      }
+  }
   input.contractVersions.forEach((item) =>
     add('KPIConcept', item.kpiConceptId, 'KPIContractVersion', item.id, 'HAS_VERSION', item),
   );

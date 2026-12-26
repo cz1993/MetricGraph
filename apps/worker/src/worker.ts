@@ -1,6 +1,11 @@
 import type { ScanJob } from '@metricgraph/contracts';
 import { retryDelayMs, transitionScanJob } from '@metricgraph/domain';
-import { PbirVisualUsageProvider, type FabricProviderSet } from '@metricgraph/fabric-connector';
+import {
+  PbirVisualUsageProvider,
+  modelRelationships,
+  type MetadataScanResult,
+  type FabricProviderSet,
+} from '@metricgraph/fabric-connector';
 import type { PostgresScanJobStore, ReportEvidence } from './job-store.js';
 
 type ScanJobStore = Pick<
@@ -21,7 +26,7 @@ const scannerRequest = {
   lineage: true,
   datasetSchema: true,
   datasetExpressions: true,
-  datasourceDetails: false,
+  datasourceDetails: true,
   artifactUsers: false,
 };
 
@@ -31,6 +36,49 @@ export class ScanWorker {
     private readonly providers: FabricProviderSet,
     private readonly workerId: string,
   ) {}
+
+  private async collectRelationships(
+    jobId: string,
+    result: MetadataScanResult,
+    workspaceIds: string[],
+  ) {
+    if (
+      !this.providers.semanticModelDefinitions ||
+      !this.providers.capabilities.isAvailable('SEMANTIC_MODEL_DEFINITION')
+    )
+      return;
+    result.modelRelationships = [];
+    for (const workspace of result.workspaces) {
+      const row = workspace as { id?: unknown; datasets?: unknown[] };
+      if (
+        typeof row?.id !== 'string' ||
+        !workspaceIds.includes(row.id) ||
+        !Array.isArray(row.datasets)
+      )
+        continue;
+      for (const dataset of row.datasets) {
+        const id = (dataset as { id?: unknown })?.id;
+        if (typeof id !== 'string' || !/^[\w-]+$/.test(id)) continue;
+        await this.store.renewLease(jobId, this.workerId);
+        try {
+          const definition =
+            await this.providers.semanticModelDefinitions.getSemanticModelDefinition(row.id, id);
+          result.modelRelationships.push({
+            workspaceId: row.id,
+            datasetId: id,
+            ...modelRelationships(definition),
+          });
+        } catch {
+          result.modelRelationships.push({
+            workspaceId: row.id,
+            datasetId: id,
+            relationships: [],
+            complete: false,
+          });
+        }
+      }
+    }
+  }
 
   private async collectReportEvidence(
     jobId: string,
@@ -213,6 +261,7 @@ export class ScanWorker {
         },
         this.workerId,
       );
+      await this.collectRelationships(job.id, result, workspaceIds);
       const reportEvidence = await this.collectReportEvidence(job.id, result, workspaceIds);
       const statusCode = await this.store.stageBatch(running, batch, result, reportEvidence);
       selected.push(batch.id);

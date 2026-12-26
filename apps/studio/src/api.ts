@@ -332,6 +332,7 @@ export const queries = {
   capabilities: () =>
     api<{
       provider: string;
+      workflowMode: 'inline-demo' | 'worker';
       capabilities: CapabilityView[];
       identityPolicies: IdentityPolicyView[];
       liveTenantValidated: boolean;

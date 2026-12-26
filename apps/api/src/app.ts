@@ -30,6 +30,7 @@ import {
 import { isTrivialExpression } from '@metricgraph/reconciliation';
 import { Pool } from 'pg';
 import { registerAuthentication, requireRole } from './auth.js';
+import { registerLineage } from './lineage.js';
 import { registerAgentRoutes } from './agent-routes.js';
 import { summarizeCoverageLimitations } from './coverage-summary.js';
 import { enrichGovernanceHealth } from './governance-health.js';
@@ -111,6 +112,7 @@ export async function createApp(providedState?: ApplicationState) {
   await app.register(swaggerUi, { routePrefix: '/documentation' });
   await registerAuthentication(app);
   await registerAgentRoutes(app, state);
+  registerLineage(app, state);
 
   app.setErrorHandler(async (error, request, reply) => {
     const apiError = error instanceof Error ? error : new Error('Unknown request error.');
@@ -943,6 +945,7 @@ export async function createApp(providedState?: ApplicationState) {
 
   app.get('/api/v1/connections/capabilities', async () => ({
     provider: state.fabric.mode,
+    workflowMode: state.workflowMode,
     capabilities: state.fabric.capabilities.list(),
     identityPolicies: state.identityPolicies,
     liveTenantValidated: false,
@@ -1047,7 +1050,11 @@ export async function createApp(providedState?: ApplicationState) {
       if (!parsed.success)
         return reply.code(400).send({ error: 'INVALID_INPUT', details: parsed.error.issues });
       const input = createScopeSchema.parse(request.body);
-      const scope = await state.createScope({ ...input, actorId: request.actor.id });
+      const scope = await state.createScope({
+        ...input,
+        tenantId: request.actor.tenantId,
+        actorId: request.actor.id,
+      });
       return reply.code(201).send({ item: scope });
     },
   );
@@ -1057,7 +1064,8 @@ export async function createApp(providedState?: ApplicationState) {
     { preHandler: requireRole('Administrator') },
     async (request, reply) => {
       const scope = await state.repository.getScope(request.params.scopeId);
-      if (!scope) return reply.code(404).send({ error: 'NOT_FOUND', message: 'Scope not found.' });
+      if (!scope || scope.scope.tenantId !== request.actor.tenantId)
+        return reply.code(404).send({ error: 'NOT_FOUND', message: 'Scope not found.' });
       const job = await state.createScanJob(request.params.scopeId, request.actor.id);
       return reply.code(202).send({ item: job });
     },

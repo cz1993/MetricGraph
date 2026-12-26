@@ -11,6 +11,8 @@ export interface ParsedVisualUsage {
   role: string;
   pageSourceId: string;
   visualSourceId: string;
+  pageName?: string;
+  visualType?: string;
 }
 
 function location(path: string[]): { pageSourceId: string; visualSourceId: string } {
@@ -31,7 +33,7 @@ function fieldUsage(
   const detail = candidate as Record<string, unknown>;
   const property = detail.Property;
   const expression = detail.Expression;
-  let entity = 'Unknown';
+  let entity = '';
   if (expression && typeof expression === 'object') {
     const sourceRef = (expression as Record<string, unknown>).SourceRef;
     if (sourceRef && typeof sourceRef === 'object') {
@@ -41,6 +43,8 @@ function fieldUsage(
   }
   if (typeof property !== 'string') return null;
   const field = property;
+  const queryState = path.lastIndexOf('queryState');
+  const projectionRole = queryState >= 0 ? path[queryState + 1] : undefined;
   return {
     path: path.join('.'),
     entity,
@@ -52,7 +56,7 @@ function fieldUsage(
         ? record.role
         : typeof record.Role === 'string'
           ? record.Role
-          : 'unknown',
+          : (projectionRole ?? 'unknown'),
     ...location(path),
   };
 }
@@ -86,6 +90,8 @@ export class PbirVisualUsageProvider implements VisualUsageProvider {
     }
     const observations: ParsedVisualUsage[] = [];
     const warnings: string[] = [];
+    const pages = new Map<string, string>();
+    let visualParts = 0;
     for (const part of definition.parts) {
       if (!part.path.endsWith('.json')) continue;
       if (part.path.includes('..') || part.path.startsWith('/')) {
@@ -98,10 +104,55 @@ export class PbirVisualUsageProvider implements VisualUsageProvider {
           warnings.push(`Ignored oversized definition part ${part.path}.`);
           continue;
         }
-        walk(JSON.parse(decoded) as unknown, [part.path], observations);
+        const json = JSON.parse(decoded) as {
+          displayName?: unknown;
+          visual?: { visualType?: unknown };
+        };
+        const page = part.path.match(/^definition\/pages\/([^/]+)\/page\.json$/);
+        if (page && typeof json?.displayName === 'string') pages.set(page[1]!, json.displayName);
+        if (!/^definition\/pages\/[^/]+\/visuals\/[^/]+\/visual\.json$/.test(part.path)) {
+          if (
+            (page || part.path === 'definition/report.json') &&
+            json &&
+            typeof json === 'object' &&
+            'filterConfig' in json
+          ) {
+            const filters: ParsedVisualUsage[] = [];
+            walk(json.filterConfig, [part.path, 'filterConfig'], filters);
+            if (filters.length)
+              warnings.push('Report or page filters are outside visual-level lineage.');
+          }
+          continue;
+        }
+        visualParts++;
+        const fields: ParsedVisualUsage[] = [];
+        walk(json, [part.path], fields);
+        for (const field of fields) {
+          if (!field.entity || !field.field) {
+            warnings.push('A visual field lacks a table or property name.');
+            continue;
+          }
+          if (typeof json?.visual?.visualType === 'string')
+            field.visualType = json.visual.visualType;
+          if (field.path.includes('.filterConfig.') || field.path.includes('.filters.')) {
+            field.role = 'Visual filter';
+          } else if (!field.path.includes('.projections.')) {
+            warnings.push('A field reference outside visual projections or filters was skipped.');
+            continue;
+          }
+          observations.push(field);
+        }
+        if (!fields.length && json?.visual && 'query' in json.visual)
+          warnings.push('A visual has no supported field projections.');
       } catch {
         warnings.push(`Could not parse JSON definition part ${part.path}.`);
       }
+    }
+    if (warnings.length) warnings.splice(0, warnings.length, ...new Set(warnings));
+    if (!visualParts) warnings.push('No PBIR visual definitions could be read.');
+    for (const field of observations) {
+      const page = pages.get(field.pageSourceId);
+      if (page) field.pageName = page;
     }
     return {
       observations,

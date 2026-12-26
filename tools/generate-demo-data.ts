@@ -43,6 +43,9 @@ const governance = await request({ url: '/api/v1/governance-health' });
 const capabilities = await request({ url: '/api/v1/connections/capabilities' });
 const agentConfiguration = await request({ url: '/api/v1/agent/configuration' });
 const scopes = await request<{ items: Array<{ id: string }> }>({ url: '/api/v1/scopes' });
+const lineage = await request<{ items: { modelId: string; scopeId: string }[] }>({
+  url: '/api/v1/lineage',
+});
 const matrix = await request({ url: '/api/v1/matrix' });
 const resolutionExamples = await request({
   method: 'POST',
@@ -119,7 +122,16 @@ await mkdir(outputDirectory, { recursive: true });
 const writeJson = (name: string, value: unknown) =>
   writeFile(resolve(outputDirectory, name), `${JSON.stringify(value)}\n`, 'utf8');
 
+// Preserve every measure's Trace link without loading the entire estate at once.
+for (const [i, m] of lineage.items.entries()) {
+  const model = await request({
+    url: `/api/v1/lineage/${encodeURIComponent(m.modelId)}?scopeId=${encodeURIComponent(m.scopeId)}`,
+  });
+  await writeJson(`lineage-${i}.json`, model);
+}
+
 await Promise.all([
+  writeJson('lineage.json', lineage),
   writeJson('core.json', {
     session,
     overview,

@@ -10,6 +10,7 @@ import type {
   WorkspaceDirectoryEntry,
   WorkspaceDirectoryProvider,
 } from './providers.js';
+import { normalizeScannerWorkspace, readDatasources } from './lineage.js';
 import { FabricHttpError } from './http.js';
 import type { MicrosoftApiClient } from './http.js';
 
@@ -218,14 +219,19 @@ export class PowerBiAdminScannerProvider implements MetadataScannerProvider {
   }
 
   async getScanResult(scanId: string, signal?: AbortSignal): Promise<MetadataScanResult> {
-    const payload = await this.client.requestJson<{ workspaces?: unknown[] }>(
+    const payload = await this.client.requestJson<{
+      workspaces?: unknown[];
+      datasourceInstances?: unknown[];
+    }>(
       `https://api.powerbi.com/v1.0/myorg/admin/workspaces/scanResult/${encodeURIComponent(scanId)}`,
       {},
       signal,
     );
+    const datasources = readDatasources(payload.datasourceInstances);
     return {
       scanId,
-      workspaces: payload.workspaces ?? [],
+      datasources,
+      workspaces: (payload.workspaces ?? []).map((w) => normalizeScannerWorkspace(w, datasources)),
       coverage: 'COMPLETE',
       errors: [],
     };

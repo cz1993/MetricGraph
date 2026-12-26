@@ -49,6 +49,12 @@ Demo mode intentionally uses the in-memory registry. With demo mode disabled and
 - MetricGraph provides direct navigation to governance, review and discovery. Explore includes Graph Explorer and the measures inventory and matrix. Create groups Draft & Simulate, Report Designer and Sandbox. Manage contains Connections and Settings. Both themes share the same navigation and keyboard controls.
 - Keyboard node finding, visible focus, reduced motion and an axe-checked primary shell.
 
+## Trace a measure and review a Fabric ontology
+
+Open **Data lineage** and choose a source system, or select **Trace** next to a measure. In the demo, follow **Sales ledger** through **Finance Model** to **Net Revenue**. Select a stage to see table mappings, nested measures, DAX, report pages and visual bindings. The matrix pairs measures with dimensions observed together on one visual.
+
+Select **Review ontology** to explore related entities, propose keys and books of record, and compare a Fabric definition with the scan. Save a local draft before leaving. Use Fabric’s **Generate ontology** action to create a linked ontology. See [Lineage and Fabric ontology](docs/integrations/lineage-and-fabric-ontology.md) for scan setup, evidence limits and the handoff.
+
 ## Explore the 3D network
 
 In **Graph Explorer**, drag anywhere to orbit, including over a node. Shift-drag or right-drag to pan. Scroll to zoom at the pointer. On touch screens, drag with one finger to orbit and use two to pan or pinch. Alt-drag (Option on Mac) moves one node for this view only.

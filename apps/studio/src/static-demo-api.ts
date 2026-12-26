@@ -2,6 +2,7 @@ import type {
   DaxPreviewRequest,
   DaxPreviewResponse,
   GraphViewModel,
+  LineageIndexItem,
   KPIConcept,
   ScanJob,
   ScopePreflight,
@@ -18,6 +19,8 @@ import type {
 } from './api.js';
 
 type DemoFile =
+  | 'lineage.json'
+  | `lineage-${number}.json`
   | 'core.json'
   | 'graph.json'
   | 'kpi-records.json'
@@ -234,6 +237,19 @@ export async function staticDemoApi<T>(path: string, init?: RequestInit): Promis
   if (url.pathname === '/api/v1/connections/capabilities') return core.capabilities as T;
   if (url.pathname === '/api/v1/agent/configuration') return core.agentConfiguration as T;
   if (url.pathname === '/api/v1/scopes' && !init?.method) return core.scopes as T;
+  if (url.pathname === '/api/v1/lineage' || url.pathname.startsWith('/api/v1/lineage/')) {
+    const { items } = await loadFile<{ items: LineageIndexItem[] }>('lineage.json');
+    const scopeId = url.searchParams.get('scopeId');
+    if (url.pathname === '/api/v1/lineage')
+      return { items: items.filter((m) => !scopeId || m.scopeId === scopeId) } as T;
+    const index = items.findIndex(
+      (m) =>
+        m.scopeId === scopeId &&
+        m.modelId === decodeURIComponent(url.pathname.slice('/api/v1/lineage/'.length)),
+    );
+    if (index < 0) throw new Error('This model is outside the static lineage sample.');
+    return loadFile<T>(`lineage-${index}.json`);
+  }
   if (url.pathname === '/api/v1/matrix') return core.matrix as T;
 
   const kpiMatch = /^\/api\/v1\/kpis\/([^/]+)$/.exec(url.pathname);

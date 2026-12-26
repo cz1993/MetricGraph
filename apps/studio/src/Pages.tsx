@@ -642,7 +642,19 @@ export function MeasuresPage() {
                       {data.items.map((item) => (
                         <tr key={item.id}>
                           <td>
-                            <strong>{item.name}</strong>
+                            <strong>{item.name}</strong>{' '}
+                            <Link
+                              className="table-link"
+                              to={
+                                '/lineage?' +
+                                new URLSearchParams({
+                                  modelId: item.semanticModelId,
+                                  measureId: item.id,
+                                }).toString()
+                              }
+                            >
+                              Trace
+                            </Link>
                             <span className="cell-sub">
                               {item.workspaceName ?? 'Workspace'} /{' '}
                               {item.modelName ?? item.semanticModelId}
@@ -3174,8 +3186,8 @@ export function ConnectionsPage() {
             <div>
               <h2>Review expected scan coverage</h2>
               <p>
-                Proceed with explicit limitations; incomplete visual evidence remains visible
-                throughout classification.
+                The scan follows source connections, upstream items and model fields through to
+                report visuals. Access limits appear in Data lineage.
               </p>
             </div>
             <span className="step-number" aria-hidden="true">
@@ -3244,6 +3256,20 @@ export function ConnectionsPage() {
             </div>
             <strong>{currentScan.progress}%</strong>
           </div>
+          {['COMPLETED', 'COMPLETED_WITH_GAPS'].includes(currentScan.status) && (
+            <Link
+              className="table-link"
+              to={
+                capabilities.data?.workflowMode === 'inline-demo'
+                  ? '/lineage'
+                  : '/lineage?scopeId=' + encodeURIComponent(currentScan.scopeId)
+              }
+            >
+              {capabilities.data?.workflowMode === 'inline-demo'
+                ? 'Explore sample lineage'
+                : 'Explore data lineage'}
+            </Link>
+          )}
           <ProgressBar aria-label="Scan progress" value={currentScan.progress / 100} />
           <div className="scan-stages">
             {[
