@@ -1,17 +1,24 @@
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { demoLineage } from '@metricgraph/test-fixtures';
-import type { ModelLineage } from '@metricgraph/contracts';
+import { demoLineage, wwiRegistry } from '@metricgraph/test-fixtures';
+import { mcpRequiresPair, type McpTool, type ModelLineage } from '@metricgraph/contracts';
 import { demoAccess } from './kpi-evidence.js';
 import type { Actor } from './auth.js';
 import type { ApplicationState } from './state.js';
-import { readMetadata, toolNames } from '../../../tools/mcp/read.js';
+import {
+  readMetadata,
+  toolNames,
+  governanceEvidence,
+  previewArguments,
+  validateArguments,
+  type EvidenceContext,
+} from '../../../tools/mcp/read.js';
 
 const id = z.string().min(1).max(256);
-const target = z.strictObject({ scopeId: id, modelId: id });
+const target = z.strictObject({ scopeId: id, modelId: id, comparisonModelId: id.optional() });
 const issue = target.extend({ reviewId: id, confirmed: z.literal(true) });
-const preview = target.extend({ tool: z.enum(toolNames).default('trace_measure') });
+const preview = target.extend({ tool: z.enum(toolNames).default('mg_trace_business_lineage') });
 const read = z.strictObject({
   tool: z.enum(toolNames),
   arguments: z.record(z.string(), z.unknown()),
@@ -22,6 +29,7 @@ type Grant = {
   id: string;
   scopeId: string;
   modelId: string;
+  comparisonModelId?: string;
   reviewId: string;
   actor: { id: string; tenantId: string };
   expiresAt: number;
@@ -32,10 +40,20 @@ type Grant = {
 function owner(g: Grant, actor: Actor) {
   return g.actor.id === actor.id && g.actor.tenantId === actor.tenantId;
 }
-const publicGrant = ({ id, scopeId, modelId, expiresAt, reads, lastReadAt, lastTool }: Grant) => ({
+const publicGrant = ({
   id,
   scopeId,
   modelId,
+  comparisonModelId,
+  expiresAt,
+  reads,
+  lastReadAt,
+  lastTool,
+}: Grant) => ({
+  id,
+  scopeId,
+  modelId,
+  comparisonModelId,
   expiresAt,
   reads,
   lastReadAt,
@@ -50,17 +68,23 @@ export function registerMcp(
   const grants = new Map<string, Grant>();
   // Only a preview from this process can authorize this actor and exact snapshot.
   const reviewKey = randomBytes(32);
-  const review = (model: ModelLineage, actor: Grant['actor']) =>
+  type Selection = z.infer<typeof target>;
+  type Pair = { model: ModelLineage; comparison?: ModelLineage };
+  const stamp = (m: ModelLineage) => [
+    m.scopeId,
+    m.workspaceId,
+    m.modelId,
+    m.observedAt,
+    m.checksum,
+  ];
+  const review = ({ model, comparison }: Pair, actor: Grant['actor']) =>
     createHmac('sha256', reviewKey)
       .update(
         JSON.stringify([
           actor.tenantId,
           actor.id,
-          model.scopeId,
-          model.workspaceId,
-          model.modelId,
-          model.observedAt,
-          model.checksum,
+          stamp(model),
+          comparison ? stamp(comparison) : null,
         ]),
       )
       .digest('base64url');
@@ -90,6 +114,89 @@ export function registerMcp(
       model.modelId === selection.modelId
     );
   }
+  async function load(
+    actor: Grant['actor'],
+    { scopeId, modelId, comparisonModelId }: Selection,
+    sample = false,
+  ): Promise<Pair | null> {
+    if (comparisonModelId === modelId) return null;
+    if (sample) {
+      if (
+        scopeId !== 'scope-enterprise-demo' ||
+        (modelId !== 'wwi-finance' && modelId !== 'wwi-sales') ||
+        (comparisonModelId && (modelId !== 'wwi-finance' || comparisonModelId !== 'wwi-sales'))
+      )
+        return null;
+      return {
+        model: demoLineage(modelId)!,
+        ...(comparisonModelId ? { comparison: demoLineage(comparisonModelId)! } : {}),
+      };
+    }
+    const [model, comparison] = await Promise.all([
+      state.runtime!.lineage(actor, scopeId, modelId),
+      comparisonModelId ? state.runtime!.lineage(actor, scopeId, comparisonModelId) : null,
+    ]);
+    if (
+      !current(model, { scopeId, modelId }) ||
+      (comparisonModelId &&
+        (!current(comparison, { scopeId, modelId: comparisonModelId }) ||
+          !comparison.measures.some((m) => !m.hidden)))
+    )
+      return null;
+    return { model, ...(comparison ? { comparison } : {}) };
+  }
+  async function execute(
+    actor: Grant['actor'],
+    pair: Pair,
+    tool: McpTool,
+    args: Record<string, unknown>,
+    sample = false,
+  ) {
+    const input = validateArguments(tool, args);
+    const { model, comparison } = pair;
+    const context: EvidenceContext = comparison ? { comparison } : {};
+    if (tool === 'mg_get_governance_evidence') {
+      const measureId = String(input.measureId);
+      if (sample)
+        context.governance = governanceEvidence(model, measureId, {
+          ...wwiRegistry,
+          bindingReviews: [],
+        });
+      else {
+        const packet = await state.runtime!.modelEvidence(actor, model.modelId, model.scopeId);
+        if (
+          !packet ||
+          packet.model.id !== model.modelId ||
+          packet.model.workspaceId !== model.workspaceId
+        )
+          throw new Error('Missing governance evidence');
+        context.governance = governanceEvidence(
+          model,
+          measureId,
+          packet.registry,
+          packet.model.metadataChecksum ?? undefined,
+        );
+      }
+    }
+    if (tool === 'mg_detect_definition_drift' && !sample) {
+      const baseline = await state.runtime!.previousLineage(actor, model);
+      if (baseline) context.baseline = baseline;
+    }
+    // Recheck the pinned snapshots after the independent evidence lookup.
+    if (
+      !sample &&
+      (tool === 'mg_get_governance_evidence' || tool === 'mg_detect_definition_drift')
+    ) {
+      const verified = await load(actor, {
+        scopeId: model.scopeId,
+        modelId: model.modelId,
+        comparisonModelId: comparison?.modelId,
+      });
+      if (!verified || review(verified, actor) !== review(pair, actor))
+        throw new Error('Evidence changed');
+    }
+    return readMetadata(model, tool, input, context);
+  }
   app.addHook('onClose', async () => {
     grants.clear();
   });
@@ -106,31 +213,30 @@ export function registerMcp(
     reply.header('Cache-Control', 'private, no-store');
     const selected = preview.safeParse(request.body);
     if (!selected.success) return reply.code(400).send({ message: 'Select a scope and a model.' });
-    const { scopeId, modelId } = selected.data;
-    const sample =
-      demo(request.actor) &&
-      scopeId === 'scope-enterprise-demo' &&
-      (modelId === 'wwi-finance' || modelId === 'wwi-sales');
-    const model = sample
-      ? demoLineage(modelId)
-      : mayIssue(request)
-        ? await state.runtime!.lineage(request.actor, scopeId, modelId)
-        : null;
-    if (!model || (!sample && !current(model, selected.data)))
+    const { modelId, comparisonModelId, tool } = selected.data;
+    const sample = demo(request.actor);
+    const pair =
+      sample || mayIssue(request) ? await load(request.actor, selected.data, sample) : null;
+    if (!pair || (sample && Boolean(comparisonModelId) !== mcpRequiresPair(tool)))
       return reply.code(403).send({ message: 'A current authorized model is required.' });
+    const { model, comparison } = pair;
     const first = model.measures.find(
-      (m) => !m.hidden && (!sample || m.id === modelId + '-net-revenue'),
+      (m) =>
+        !m.hidden &&
+        (!sample || m.id === modelId + '-net-revenue') &&
+        (!mcpRequiresPair(tool) ||
+          comparison?.measures.some((peer) => !peer.hidden && peer.name === m.name)),
     );
-    if (!first) return reply.code(409).send({ message: 'This model has no visible measures.' });
+    if (!first)
+      return reply.code(409).send({ message: 'No matching visible measure for this preview.' });
     try {
-      const { tool } = selected.data;
-      const result = readMetadata(
-        model,
-        tool,
-        tool === 'list_measures' ? {} : { measureId: first.id },
-      );
+      const args = previewArguments(model, tool, first.id, comparison);
+      const result = await execute(request.actor, pair, tool, args, sample);
       return {
-        reviewId: sample ? null : review(model, request.actor),
+        reviewId: sample ? null : review(pair, request.actor),
+        ...(comparison
+          ? { comparison: { modelId: comparison.modelId, observedAt: comparison.observedAt } }
+          : {}),
         tool,
         measure: first.name,
         observedAt: model.observedAt,
@@ -147,12 +253,12 @@ export function registerMcp(
     const selected = issue.safeParse(request.body);
     if (!mayIssue(request) || !selected.success)
       return reply.code(403).send({ message: 'Access must be enabled, reviewed and confirmed.' });
-    const { scopeId, modelId, reviewId } = selected.data;
-    const model = await state.runtime!.lineage(request.actor, scopeId, modelId);
+    const { scopeId, modelId, comparisonModelId, reviewId } = selected.data;
+    const pair = await load(request.actor, selected.data);
     if (
-      !current(model, selected.data) ||
-      review(model, request.actor) !== reviewId ||
-      !model.measures.some((m) => !m.hidden)
+      !pair ||
+      review(pair, request.actor) !== reviewId ||
+      !pair.model.measures.some((m) => !m.hidden)
     )
       return reply
         .code(409)
@@ -173,6 +279,7 @@ export function registerMcp(
       id: randomUUID(),
       scopeId,
       modelId,
+      ...(comparisonModelId ? { comparisonModelId } : {}),
       reviewId,
       actor: { id: request.actor.id, tenantId: request.actor.tenantId },
       expiresAt,
@@ -215,10 +322,10 @@ export function registerMcp(
     if (!grant) return deny();
     const input = read.safeParse(request.body);
     if (!input.success) return reply.code(400).send({ message: 'Unsupported metadata request.' });
-    const model = await state.runtime!.lineage(grant.actor, grant.scopeId, grant.modelId);
+    const pair = await load(grant.actor, grant);
     if (
-      !current(model, grant) ||
-      review(model, grant.actor) !== grant.reviewId ||
+      !pair ||
+      review(pair, grant.actor) !== grant.reviewId ||
       grants.get(key) !== grant ||
       grant.expiresAt <= Date.now()
     ) {
@@ -226,7 +333,8 @@ export function registerMcp(
       return deny();
     }
     try {
-      const result = readMetadata(model, input.data.tool, input.data.arguments);
+      const result = await execute(grant.actor, pair, input.data.tool, input.data.arguments);
+      if (grants.get(key) !== grant || grant.expiresAt <= Date.now() || !live()) return deny();
       grant.reads++;
       grant.lastTool = input.data.tool;
       grant.lastReadAt = Date.now();

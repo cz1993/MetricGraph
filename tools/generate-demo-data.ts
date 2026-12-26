@@ -1,5 +1,6 @@
 import { copyFile, mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { mcpRequiresPair } from '@metricgraph/contracts';
 import { toolNames } from './mcp/read.js';
 
 process.env.LOG_LEVEL = 'fatal';
@@ -157,23 +158,32 @@ for (const [i, m] of lineage.items.entries()) {
 }
 
 // Keep the Sales previews out of the initial Finance walkthrough.
-for (const modelId of ['wwi-finance', 'wwi-sales']) {
+for (const key of ['wwi-finance', 'wwi-sales', 'wwi-pair']) {
+  const pair = key === 'wwi-pair';
+  const modelId = pair ? 'wwi-finance' : key;
   const previews = Object.fromEntries(
     await Promise.all(
-      toolNames.map(
-        async (tool) =>
-          [
-            tool,
-            await request({
-              method: 'POST',
-              url: '/api/v1/connections/mcp/preview',
-              payload: { scopeId: 'scope-enterprise-demo', modelId, tool },
-            }),
-          ] as const,
-      ),
+      toolNames
+        .filter((tool) => mcpRequiresPair(tool) === pair)
+        .map(
+          async (tool) =>
+            [
+              tool,
+              await request({
+                method: 'POST',
+                url: '/api/v1/connections/mcp/preview',
+                payload: {
+                  scopeId: 'scope-enterprise-demo',
+                  modelId,
+                  tool,
+                  ...(pair ? { comparisonModelId: 'wwi-sales' } : {}),
+                },
+              }),
+            ] as const,
+        ),
     ),
   );
-  await writeJson(`mcp-${modelId}.json`, previews);
+  await writeJson(`mcp-${key}.json`, previews);
 }
 
 await Promise.all([

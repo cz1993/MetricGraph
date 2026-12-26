@@ -11,7 +11,7 @@ async function askAboutVisuals(
 ) {
   const answer = await askDemo(
     { topic: 'visuals', model: 'wwi-finance', filter: { period: '', territory: '' }, usage: 'all' },
-    { signal, expiresAt, scope: 'finance' },
+    { signal, expiresAt, scope: { metricGraph: 'finance', fabricIq: false } },
     { preview: (_model, tool) => load(tool), summary: vi.fn() },
     read,
   );
@@ -24,7 +24,11 @@ const preview = (tool: McpTool): ToolPreview => ({
   tool,
   reviewId: null,
   observedAt: model.observedAt,
-  result: readMetadata(model, tool, tool === 'list_measures' ? {} : { measureId }),
+  result: readMetadata(
+    model,
+    tool,
+    tool === 'mg_resolve_metric' ? { search: 'Net Revenue' } : { measureId },
+  ),
 });
 const load = async (tool: McpTool) => preview(tool);
 
@@ -38,9 +42,9 @@ it('builds the answer from WWI tool output and counts visuals once, including th
     Date.now() + 60_000,
   );
   expect(log.mock.calls.map(([entry]) => entry.tool)).toEqual([
-    'list_measures',
-    'trace_measure',
-    'report_usage',
+    'mg_resolve_metric',
+    'mg_trace_business_lineage',
+    'mg_assess_change_impact',
   ]);
   expect(answer).toMatchObject({
     count: 4,
@@ -78,7 +82,11 @@ it('uses actual bindings, preserves partial coverage and ignores unrelated visua
   const answer = await askAboutVisuals(
     async (tool) => ({
       ...preview(tool),
-      result: readMetadata(subset, tool, tool === 'list_measures' ? {} : { measureId }),
+      result: readMetadata(
+        subset,
+        tool,
+        tool === 'mg_resolve_metric' ? { search: 'Net Revenue' } : { measureId },
+      ),
     }),
     vi.fn(),
     new AbortController().signal,
@@ -103,7 +111,7 @@ it.each([
   const log = vi.fn<(entry: DemoRead) => void>();
   const bad = async (tool: McpTool) => {
     const data = preview(tool);
-    if (tool !== 'trace_measure') return data;
+    if (tool !== 'mg_trace_business_lineage') return data;
     const result = data.result as {
       model: { id: string };
       coverage: { synthetic: boolean; observedAt: string };
@@ -138,7 +146,7 @@ it.each([
     askAboutVisuals(bad, log, new AbortController().signal, Date.now() + 60_000),
   ).rejects.toThrow();
   expect(log).toHaveBeenCalledTimes(1);
-  expect(log).toHaveBeenCalledWith(expect.objectContaining({ tool: 'list_measures' }));
+  expect(log).toHaveBeenCalledWith(expect.objectContaining({ tool: 'mg_resolve_metric' }));
 });
 it.each(['revoked', 'expired'])(
   'discards an outstanding read when access is %s',

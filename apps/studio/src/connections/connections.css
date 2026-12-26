@@ -34,10 +34,44 @@
 }
 .cx-methods {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 10px;
-  margin: 23px 0 18px;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) minmax(0, 1fr);
+  gap: 18px;
+  margin: 20px 0;
 }
+.cx-method-group {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: auto 1fr;
+  gap: 7px;
+}
+.cx-method-group:last-child {
+  grid-template-columns: minmax(0, 1fr);
+}
+.cx-method-group > span {
+  grid-column: 1/-1;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+.cx-servers > div:last-child > svg {
+  transform: translateX(-50%) rotate(180deg);
+}
+.cx-servers > div:last-child > span {
+  color: var(--success);
+}
+.cx-command > code {
+  display: block;
+  padding: 12px;
+  overflow-wrap: anywhere;
+}
+.cx-map .cx-detail code {
+  color: var(--accent);
+}
+.cx-map .cx-details .text-link {
+  display: inline-block;
+  margin-top: 8px;
+}
+
 .cx-methods button {
   display: flex;
   align-items: center;
@@ -543,7 +577,7 @@
     font-size: 30px;
   }
   .cx-methods {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
     gap: 7px;
     margin-block: 15px;
   }
@@ -555,8 +589,12 @@
     padding: 10px;
     min-height: 45px;
   }
-  .cx-methods button:last-child {
-    grid-column: 1/-1;
+  .cx-method-group {
+    gap: 4px 7px;
+  }
+  .cx-method-group:last-child button small {
+    display: inline;
+    margin-left: 10px;
   }
   .cx-grid > .panel,
   .signin .panel {

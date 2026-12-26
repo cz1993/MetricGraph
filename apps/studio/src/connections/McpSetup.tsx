@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { mcpToolInfo, mcpToolNames, mcpRequiresPair } from '@metricgraph/contracts';
 import { api } from '../api.js';
 import { useLineageIndex, selection } from '../lineage/model.js';
 import type { ToolPreview } from './mcp-simulation.js';
@@ -11,6 +12,7 @@ type Grant = {
   id: string;
   scopeId: string;
   modelId: string;
+  comparisonModelId?: string;
   expiresAt: number;
   reads: number;
   lastTool: string | null;
@@ -40,7 +42,11 @@ function ClientConfig({ demo }: { demo: boolean }) {
   );
   return (
     <div className="cx-config">
-      <h3>{demo ? 'Optional · Connect a local MCP client' : 'Connect a local MCP client'}</h3>
+      <h3>
+        {demo
+          ? 'Connect a local AI client to the WWI sample'
+          : 'Connect a local AI client to MetricGraph'}
+      </h3>
       <p>
         Use a trusted MetricGraph checkout with Node.js 22+ and dependencies installed. Add this
         entry to your AI client’s stdio configuration.
@@ -64,8 +70,9 @@ function ClientConfig({ demo }: { demo: boolean }) {
       </div>
       {demo ? (
         <p>
-          This optional connector reads WWI Finance from local files. The browser simulation does
-          not control it. Your actual AI client may share the sample with its provider.
+          This separate connector reads WWI Finance and Sales from local files. The browser
+          simulation does not control it. Your actual AI client may share the sample with its
+          provider.
         </p>
       ) : (
         <p>
@@ -86,6 +93,7 @@ export function McpSetup({ accessMap }: { accessMap: ReactNode }) {
   const live = state.data?.mode === 'live';
   const index = useLineageIndex(live);
   const models = index.data?.items.filter((m) => !m.synthetic && !m.stale) ?? [];
+  const [peerId, setPeerId] = useState('');
   const [modelKey, setModelKey] = useState('');
   const [preview, setPreview] = useState<Preview>();
   const [consent, confirm] = useState(false);
@@ -93,11 +101,13 @@ export function McpSetup({ accessMap }: { accessMap: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const model = models.find((m) => JSON.stringify(selection(m)) === modelKey);
+  const peers = models.filter((m) => m.scopeId === model?.scopeId && m.modelId !== model?.modelId);
+  const peer = peers.find((m) => m.modelId === peerId);
   const demo = state.data?.mode === 'demo';
   const chosen = demo
     ? { scopeId: 'scope-enterprise-demo', modelId: 'wwi-finance' }
-    : model
-      ? selection(model)
+    : model && (!peerId || peer)
+      ? { ...selection(model), ...(peer ? { comparisonModelId: peer.modelId } : {}) }
       : null;
   useEffect(() => {
     if (!issued) return;
@@ -142,7 +152,7 @@ export function McpSetup({ accessMap }: { accessMap: ReactNode }) {
           <button
             className="button-link"
             disabled={busy}
-            onClick={() => showPreview('trace_measure')}
+            onClick={() => showPreview('mg_trace_business_lineage')}
           >
             {busy ? 'Checking…' : 'Preview tool response'}
           </button>
@@ -152,9 +162,7 @@ export function McpSetup({ accessMap }: { accessMap: ReactNode }) {
       {preview && chosen && (
         <div className="cx-preview">
           <div className="cx-between">
-            <strong>
-              {preview.tool === 'list_measures' ? 'Visible measures' : preview.measure} · Preview
-            </strong>
+            <strong>{preview.measure} · Preview</strong>
             <button
               className="text-link"
               onClick={() => {
@@ -172,14 +180,26 @@ export function McpSetup({ accessMap }: { accessMap: ReactNode }) {
               value={preview.tool}
               onChange={(e) => showPreview(e.currentTarget.value)}
             >
-              <option value="trace_measure">trace_measure · dependencies</option>
-              <option value="report_usage">report_usage · Power BI visuals</option>
-              <option value="list_measures">list_measures · visible measures</option>
+              {mcpToolNames
+                .filter((tool) => !mcpRequiresPair(tool) || (!demo && peer))
+                .map((tool) => (
+                  <option key={tool} value={tool}>
+                    {mcpToolInfo[tool].title} · {tool}
+                  </option>
+                ))}
             </select>
           </label>
           <p>
-            Snapshot from {displayTime(preview.observedAt)}. This example shows one response. All
-            three tools can read visible metadata across the selected model.
+            {demo ? 'WWI Finance' : model?.name} · {displayTime(preview.observedAt)}.
+            {preview.comparison && peer && (
+              <>
+                {' '}
+                Comparison with {peer.name} · {displayTime(preview.comparison.observedAt)}.
+              </>
+            )}{' '}
+            This example shows one tool. Access covers visible metric metadata, dependency history
+            and governance references in{' '}
+            {peer && !demo ? 'both reviewed models' : 'the reviewed model'}.
           </p>
           <pre tabIndex={0} aria-label="Example MCP response" role="region">
             {JSON.stringify(preview.result, null, 2)}
@@ -193,8 +213,8 @@ export function McpSetup({ accessMap }: { accessMap: ReactNode }) {
                   checked={consent}
                   onChange={(e) => confirm(e.target.checked)}
                 />
-                I approve sharing this model’s visible metadata with my AI client and its provider
-                for up to {state.data.minutes} minutes.
+                I approve sharing visible metadata from {peer ? 'both models' : 'this model'} with
+                my AI client and its provider for up to {state.data.minutes} minutes.
               </label>
               <button
                 className="button-link primary"
@@ -243,14 +263,15 @@ export function McpSetup({ accessMap }: { accessMap: ReactNode }) {
     <div className="cx-grid">
       <section className="panel cx-setup">
         <div className="cx-between">
-          <h2>Use your own AI</h2>
+          <h2>MetricGraph MCP</h2>
           <StatusBadge tone={live ? 'success' : 'warning'}>
             {live ? 'Available' : 'Unavailable'}
           </StatusBadge>
         </div>
         <p>
-          Model Context Protocol (MCP) lets your client ask about one model. It can list visible
-          measures, trace dependencies and inspect report usage.
+          Give your AI client read-only access to metric definitions, governance evidence and change
+          impact. Add a second model to compare implementations. Your Microsoft access stays
+          separate.
         </p>
         {!live && (
           <div className="cx-callout">
@@ -271,6 +292,7 @@ export function McpSetup({ accessMap }: { accessMap: ReactNode }) {
                 disabled={busy}
                 onChange={(e) => {
                   setModelKey(e.target.value);
+                  setPeerId('');
                   setPreview(undefined);
                   setIssued(undefined);
                   confirm(false);
@@ -291,6 +313,29 @@ export function McpSetup({ accessMap }: { accessMap: ReactNode }) {
               permissions.
             </p>
           ))}
+        {live && model && (
+          <label className="field">
+            Comparison model (optional)
+            <select
+              value={peerId}
+              disabled={busy}
+              onChange={(e) => {
+                setPeerId(e.target.value);
+                setPreview(undefined);
+                setIssued(undefined);
+                confirm(false);
+                setError('');
+              }}
+            >
+              <option value="">Only share {model.name}</option>
+              {peers.map((m) => (
+                <option key={m.modelId} value={m.modelId}>
+                  {m.workspaceName} / {m.name} · {m.modelId}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {previewControls}
         {live && issued && grants.some((g) => g.id === issued.grant.id) && (
           <div className="cx-callout">
@@ -325,6 +370,15 @@ export function McpSetup({ accessMap }: { accessMap: ReactNode }) {
                   <strong>
                     {models.find((m) => m.modelId === g.modelId && m.scopeId === g.scopeId)?.name ??
                       g.modelId}{' '}
+                    {g.comparisonModelId && (
+                      <>
+                        {' '}
+                        +{' '}
+                        {models.find(
+                          (m) => m.modelId === g.comparisonModelId && m.scopeId === g.scopeId,
+                        )?.name ?? g.comparisonModelId}{' '}
+                      </>
+                    )}
                     · {g.id.slice(0, 8)}
                   </strong>
                   <small>

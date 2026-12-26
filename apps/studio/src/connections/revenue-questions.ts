@@ -8,24 +8,55 @@ import {
 
 export const question = 'Which Power BI visuals depend on Net Revenue?';
 export const compareQuestion = 'Why is Net Revenue different between Finance and Sales?';
+export const totalQuestion = 'What was Finance Net Revenue in May 2016?';
+export const approvalQuestion = 'Is either definition approved for board reporting?';
 export type Intent = {
-  topic: 'visuals' | 'inputs' | 'dependents' | 'comparison' | 'rebates' | 'alignment';
+  topic:
+    | 'visuals'
+    | 'inputs'
+    | 'dependents'
+    | 'comparison'
+    | 'rebates'
+    | 'alignment'
+    | 'total'
+    | 'governance'
+    | 'drift'
+    | 'definitions';
   model: RevenueModel | 'both';
   filter: RevenueFilter;
   usage: 'all' | 'direct' | 'indirect';
   evidenceOnly?: true;
 };
-export type DemoScope = 'finance' | 'metadata' | 'comparison';
-export function requiredScope(current: DemoScope, intent: Intent): DemoScope {
-  if (isAmount(intent)) return 'comparison';
-  if (current === 'finance' && intent.model !== 'wwi-finance') return 'metadata';
-  return current;
-}
+export type DemoScope = { metricGraph: 'off' | 'finance' | 'both'; fabricIq: boolean };
+export const noAccess: DemoScope = { metricGraph: 'off', fabricIq: false };
 export const isAmount = (intent: Intent) =>
   intent.topic === 'comparison' || intent.topic === 'rebates' || intent.topic === 'alignment';
+export function requiredScope(current: DemoScope, intent: Intent): DemoScope {
+  const fabricIq = current.fabricIq || isAmount(intent) || intent.topic === 'total';
+  const metricGraph =
+    intent.topic === 'total' || current.metricGraph === 'both'
+      ? current.metricGraph
+      : intent.model === 'wwi-finance'
+        ? 'finance'
+        : 'both';
+  return metricGraph === current.metricGraph && fabricIq === current.fabricIq
+    ? current
+    : { metricGraph, fabricIq };
+}
+export function scopeLabel(scope: DemoScope) {
+  return [
+    scope.metricGraph !== 'off' &&
+      'MetricGraph · ' + (scope.metricGraph === 'both' ? 'Finance + Sales' : 'Finance'),
+    scope.fabricIq && 'Fabric IQ · WWI totals',
+  ]
+    .filter(Boolean)
+    .join(' / ');
+}
+export const starter = (scope: DemoScope) =>
+  scope.fabricIq ? (scope.metricGraph === 'off' ? totalQuestion : compareQuestion) : question;
 
 const unsupported =
-  'I can trace Net Revenue to measures and Power BI visuals, or compare Finance and Sales. Which would you like to explore?';
+  'I can trace Net Revenue to visuals, compare Finance and Sales, check approval or show a WWI total. Which would you like to explore?';
 const measureHelp =
   'I can trace visuals and measures for Net Revenue only. Ask which visuals depend on Net Revenue, or ask how rebates explain the gap.';
 const dateHelp =
@@ -44,9 +75,17 @@ export function interpret(text: string, previous?: Intent): Intent | string {
     .replace(/[’']/g, '')
     .replace(/[^a-z0-9-]+/g, ' ')
     .trim();
+  const impactQuestion =
+    /\b(what|which|how many)\b.*\b(affected|impact\w*|break|depend\w*|visuals?|reports?|dashboards?)\b/.test(
+      q,
+    ) &&
+    /\b(if|would|could)\b/.test(q) &&
+    /\b(chang\w*|redefin\w*)\b/.test(q);
+  const historyQuestion = /\b(when|has|did)\b.*\b(chang\w*|drift\w*|diverge\w*)\b/.test(q);
   if (
     !q ||
-    /\b(delete|write|change|update|publish|rename|edit|send|email|export|drop|password|secret|token|salary|margin|profit|inventory|customers?|forecast|orders?|budget|targets?|tax|costs?|units?|employees?|competitors?|expenses?|spend|weather|owner|owns?|permissions?|region breakdown|growth|trend|map|products?|countries|transactions?|invoices?|prices?|account|ebitda|headcount)\b/.test(
+    (/\bchange\b/.test(q) && !impactQuestion && !historyQuestion) ||
+    /\b(delete|write|approve|certify|update|publish|rename|edit|send|email|export|drop|password|secret|token|salary|margin|profit|inventory|customers?|forecast|orders?|budget|targets?|tax|costs?|units?|employees?|competitors?|expenses?|spend|weather|owner|owns?|permissions?|region breakdown|growth|trend|map|products?|countries|transactions?|invoices?|prices?|account|ebitda|headcount)\b/.test(
       q,
     )
   )
@@ -101,7 +140,7 @@ export function interpret(text: string, previous?: Intent): Intent | string {
     named.length > 1 ||
     (allDates && (named.length || dates.length)) ||
     /\b(q[1-4]|quarters?|today|yesterday|last|next|week|daily|day|ytd|mtd|between \d|since|before|after \d|to \d|through \d)\b/.test(
-      q,
+      historyQuestion ? q.replace(/\b(since (the )?)?last scan\b/g, '') : q,
     ) ||
     /\b\d{1,2}\b/.test(q.replace(/\d{4}-\d{1,2}/g, ''))
   )
@@ -129,7 +168,7 @@ export function interpret(text: string, previous?: Intent): Intent | string {
     )
       continue;
     if (
-      !/^(sales|finance|wwi|all|both|net|this|that|each|rebates?|revenue|the|my|our|power|graph|full|how|these|those|which|their|calculations?|calculating|models?|measures?|reports?|visuals?|it|them|terms|two|any|differences?|either|one|different|another|what|comparison|usd|place|dax)$/.test(
+      !/^(sales|finance|wwi|board|reporting|all|both|net|this|that|each|rebates?|revenue|the|my|our|power|graph|full|how|these|those|which|their|calculations?|calculating|models?|measures?|reports?|visuals?|it|them|terms|two|any|differences?|either|one|different|another|what|comparison|usd|place|dax)$/.test(
         first,
       )
     )
@@ -153,10 +192,40 @@ export function interpret(text: string, previous?: Intent): Intent | string {
         : 'all';
   const result = (topic: Intent['topic']): Intent => ({
     topic,
-    model: ['comparison', 'rebates', 'alignment'].includes(topic) ? 'both' : model,
+    model: ['comparison', 'rebates', 'alignment', 'definitions'].includes(topic) ? 'both' : model,
     filter,
     usage: topic === 'visuals' ? usage : 'all',
   });
+  if (impactQuestion) return result('visuals');
+  if (historyQuestion) return result('drift');
+  if (
+    /\b(approved|approval|certified|governance|governed|official|authoritative|trusted|board reporting|which (one|definition) (can|should) (i|we) use)\b/.test(
+      q,
+    )
+  )
+    return {
+      ...result('governance'),
+      model: /\b(either|which|both)\b/.test(q) && !finance && !sales ? 'both' : model,
+    };
+  if (/\b(drift\w*|diverge\w*|changed|history|historical|earlier scan|previous scan)\b/.test(q))
+    return result('drift');
+  if (/\bdefinitions?\b/.test(q) && (model === 'both' || /\b(compare|differ\w*|vs)\b/.test(q)))
+    return result('definitions');
+  const amountOnly =
+    /\b(how much|amount|totals?|value|what was|what is|whats|show me|give me)\b/.test(q) &&
+    /\b(net revenue|totals?|value|amount)\b/.test(q) &&
+    !/\b(why|compare\w*|differ\w*|gap|rebates?|variance|formulas?|inputs?|lineage|visuals?|reports?|measures?|charts?|cards?|pages?|dependencies|used|calculated|impact\w*|downstream|upstream|evidence)\b/.test(
+      q,
+    );
+  if (
+    (amountOnly &&
+      (finance || sales || filtered || /\b(totals?|value|amount|what was|how much)\b/.test(q))) ||
+    (filtered &&
+      /\bnet revenue\b/.test(q) &&
+      !previous &&
+      !/\b(why|different|rebates?|visuals?|reports?|compare\w*)\b/.test(q))
+  )
+    return result('total');
   const visuals =
     /\b(visuals?|reports?|dashboards?|charts?|pages?|cards?|power ?bi|used|usage|affected|impacted)\b/.test(
       q,
@@ -199,7 +268,6 @@ export function interpret(text: string, previous?: Intent): Intent | string {
     return { ...previous, evidenceOnly: true };
   if (visuals || usage !== 'all' || /\b(downstream|where is|what depends on)\b/.test(q))
     return result('visuals');
-  if (finance && sales) return result('comparison');
   if (rebate) return result('rebates');
   if (
     /\b(upstream|feeds?|calculated?|calculations?|dax|formulas?|inputs?|derived|definition|define\w*|deduct\w*|subtract\w*|components?|depends? on|made up|lineage|sources?|comes? from|book of record)\b/.test(
@@ -207,12 +275,23 @@ export function interpret(text: string, previous?: Intent): Intent | string {
     )
   )
     return result('inputs');
+  if (finance && sales) return result('comparison');
   if (filtered && (previous || /\b(net revenue|finance|sales|rebates?)\b/.test(q)))
-    return result(previous && isAmount(previous) ? previous.topic : 'comparison');
+    return result(
+      previous && (isAmount(previous) || previous.topic === 'total')
+        ? previous.topic
+        : 'comparison',
+    );
   if ((sales || finance) && (previous || /\b(net revenue|rebates?)\b/.test(q))) {
     if (previous?.topic === 'visuals' && !/\bwhy\b/.test(q))
       return { ...result('visuals'), usage: previous.usage };
-    if (previous?.topic === 'dependents' || previous?.topic === 'inputs')
+    if (
+      previous?.topic === 'dependents' ||
+      previous?.topic === 'inputs' ||
+      previous?.topic === 'total' ||
+      previous?.topic === 'governance' ||
+      previous?.topic === 'drift'
+    )
       return result(previous.topic);
     return result('comparison');
   }
@@ -224,7 +303,11 @@ export function interpret(text: string, previous?: Intent): Intent | string {
 }
 
 export function suggestions(previous?: Intent) {
-  if (!previous) return [compareQuestion, 'How is Net Revenue calculated?'];
+  if (!previous) return [compareQuestion, totalQuestion, 'How is Net Revenue calculated?'];
+  if (previous.topic === 'total')
+    return [compareQuestion, 'What about Sales?', 'Which visuals use it?'];
+  if (previous.topic === 'governance' || previous.topic === 'definitions')
+    return ['When did the definitions diverge?', compareQuestion, 'Which visuals are affected?'];
   if (isAmount(previous))
     return [
       previous.filter.period || previous.filter.territory
@@ -232,6 +315,7 @@ export function suggestions(previous?: Intent) {
         : 'What about May 2016?',
       previous.topic === 'alignment' ? 'Show me the rebates' : 'What if Sales deducted rebates?',
       'Which visuals are affected?',
+      approvalQuestion,
     ];
   if (previous.topic === 'visuals')
     return [

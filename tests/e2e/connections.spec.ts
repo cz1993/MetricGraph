@@ -97,11 +97,11 @@ test('MCP preview contains WWI Net Revenue dependencies and a credential-free lo
   await expect(response).not.toContainText(/expression|connectionString|invoiceRows|checksum/i);
   await page
     .getByRole('combobox', { name: 'Tool response', exact: true })
-    .selectOption('report_usage');
+    .selectOption('mg_assess_change_impact');
   await expect(response).toContainText('"visuals"');
   await page
     .getByRole('combobox', { name: 'Tool response', exact: true })
-    .selectOption('list_measures');
+    .selectOption('mg_resolve_metric');
   await expect(response).toContainText('"measures"');
   await expect(button(page, 'Create temporary grant')).toHaveCount(0);
   await page.getByLabel('Local MetricGraph folder').fill('/opt/MetricGraph');
@@ -219,7 +219,7 @@ test('live MCP setup requires a preview and consent, keeps the grant out of clie
       json: {
         measure: 'Net Revenue',
         reviewId: 'reviewed',
-        tool: 'trace_measure',
+        tool: 'mg_trace_business_lineage',
         observedAt: new Date(),
         result: { model: 'Ledger' },
       },
@@ -257,4 +257,73 @@ test('live MCP setup requires a preview and consent, keeps the grant out of clie
   await expect(button(page, 'Copy grant')).toHaveCount(0);
   await expect(button(page, 'Revoke')).toHaveCount(0);
   expect(active).toBe(false);
+});
+
+test('paired access only offers current models in the same scope and requires a fresh preview on changes', async ({
+  page,
+}) => {
+  const base = '**/api/v1/connections/mcp';
+  const model = {
+    scopeId: 's1',
+    modelId: 'f',
+    scopeName: 'Shared',
+    workspaceName: 'Finance',
+    name: 'Finance model',
+    stale: false,
+    synthetic: false,
+  };
+  const peer = { ...model, workspaceName: 'Sales', name: 'Sales model', modelId: 's' };
+  const items = [
+    model,
+    peer,
+    { ...peer, modelId: 'other', scopeId: 's2' },
+    { ...peer, modelId: 'old', stale: true },
+  ];
+  await page.route('**/api/v1/lineage', (r) => r.fulfill({ json: { items } }));
+  await page.route(base, (r) => r.fulfill({ json: { mode: 'live', minutes: 15, grants: [] } }));
+  await page.route(base + '/preview', (r) => {
+    const body = r.request().postDataJSON() as { tool: string; comparisonModelId?: string };
+    const observedAt = new Date().toISOString();
+    return r.fulfill({
+      json: {
+        measure: 'Net Revenue',
+        reviewId: body.comparisonModelId ? 'paired' : 'single',
+        tool: body.tool,
+        observedAt,
+        result: {},
+        ...(body.comparisonModelId ? { comparison: { modelId: 's', observedAt } } : {}),
+      },
+    });
+  });
+  await page.goto('/connections?method=mcp');
+  await page.getByLabel('Model to share').selectOption({ index: 1 });
+  const select = page.getByLabel('Comparison model (optional)');
+  await expect(select.locator('option')).toHaveCount(2);
+  await button(page, 'Preview tool response').click();
+  const approval = page.getByRole('checkbox', { name: /I approve sharing/ });
+  await approval.check();
+  await select.selectOption('s');
+  await expect(approval).toHaveCount(0);
+  await button(page, 'Preview tool response').click();
+  await expect(approval).not.toBeChecked();
+  await expect(page.getByText(/Comparison with Sales model/)).toBeVisible();
+  await page
+    .getByRole('combobox', { name: 'Tool response', exact: true })
+    .selectOption('mg_explain_variance');
+  await expect(approval).toHaveAccessibleName(/both models/);
+  await approval.check();
+  const submitted = page.waitForRequest('**/api/v1/connections/mcp/grants');
+  await page.route(base + '/grants', (r) =>
+    r.fulfill({ status: 409, json: { message: 'The reviewed model changed or is unavailable.' } }),
+  );
+  await button(page, 'Create temporary grant').click();
+  expect((await submitted).postDataJSON()).toEqual({
+    scopeId: 's1',
+    modelId: 'f',
+    comparisonModelId: 's',
+    confirmed: true,
+    reviewId: 'paired',
+  });
+  await expect(page.getByRole('alert')).toContainText('reviewed model changed');
+  await expect(page.getByLabel('Temporary grant', { exact: true })).toHaveCount(0);
 });

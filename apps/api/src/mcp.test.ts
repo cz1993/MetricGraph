@@ -8,12 +8,13 @@ import { registerMcp } from './mcp.js';
 const base = '/api/v1/connections/mcp';
 const target = { scopeId: 'scope-enterprise-demo', modelId: 'wwi-finance' };
 const https = { 'x-forwarded-proto': 'https' };
-const list = { tool: 'list_measures', arguments: {} };
+const list = { tool: 'mg_resolve_metric', arguments: { search: 'Net Revenue' } };
 let actor: Actor;
 let app: FastifyInstance;
 let snapshot: ModelLineage;
 const lineage = vi.fn<(...args: unknown[]) => Promise<ModelLineage | null>>();
 
+const previousLineage = vi.fn<(...args: unknown[]) => Promise<ModelLineage | null>>();
 function setup(demo = false) {
   const app = Fastify({ trustProxy: true });
   app.decorateRequest('actor');
@@ -22,7 +23,7 @@ function setup(demo = false) {
   });
   registerMcp(app, {
     workflowMode: demo ? 'inline-demo' : 'worker',
-    runtime: demo ? null : ({ lineage } as unknown as PostgresRuntimeRepository),
+    runtime: demo ? null : ({ lineage, previousLineage } as unknown as PostgresRuntimeRepository),
   });
   return app;
 }
@@ -43,6 +44,7 @@ beforeEach(() => {
     observedAt: '2026-02-11T12:10:58.234+00:00',
   };
   lineage.mockReset().mockResolvedValue(snapshot);
+  previousLineage.mockReset().mockResolvedValue(null);
   app = setup();
 });
 afterEach(async () => {
@@ -147,7 +149,7 @@ it('exposes the secret once, rechecks the grant owner, counts reads and enforces
   const summary = await status();
   expect(summary.payload).not.toContain(secret);
   expect(summary.json().grants).toMatchObject([
-    { id: grant.id, reads: 1, lastTool: 'list_measures' },
+    { id: grant.id, reads: 1, lastTool: 'mg_resolve_metric' },
   ]);
   expect((await revoke(grant.id)).statusCode).toBe(204);
   expect((await read(secret)).statusCode).toBe(403);
@@ -195,4 +197,96 @@ it('expires no later than the Entra session and rejects a fifth grant', async ()
   vi.spyOn(Date, 'now').mockReturnValue(deadline);
   expect((await read(secret)).statusCode).toBe(403);
   expect((await status()).json().grants).toEqual([]);
+});
+
+const pair = { ...target, comparisonModelId: 'wwi-sales' };
+const compare = {
+  tool: 'mg_compare_definitions',
+  arguments: { measureId: 'wwi-finance-net-revenue', comparisonMeasureId: 'wwi-sales-net-revenue' },
+};
+it('requires a second reviewed snapshot in the same scope and revokes both on change', async () => {
+  const sales = { ...demoLineage('wwi-sales')!, synthetic: false };
+  lineage.mockImplementation(async (_actor, _scope, id) =>
+    id === sales.modelId ? sales : snapshot,
+  );
+  const single = await issue();
+  expect((await read(single.secret, compare)).statusCode).toBe(400);
+  expect((await read(single.secret, { tool: 'list_measures', arguments: {} })).statusCode).toBe(
+    400,
+  );
+  expect(
+    (await post('/grants', { ...pair, reviewId: await preview(), confirmed: true })).statusCode,
+  ).toBe(409);
+  expect(
+    (await post('/preview', { ...target, comparisonModelId: target.modelId })).statusCode,
+  ).toBe(403);
+  const reviewed = await post('/preview', { ...pair, tool: compare.tool });
+  expect(reviewed.json().result).toMatchObject({
+    definitionMatch: 'DIFFERENT',
+    primaryOnlyInputs: ['Rebates'],
+    numericalVariance: 'NOT_EVALUATED',
+  });
+  const payload = { ...pair, reviewId: reviewed.json().reviewId, confirmed: true };
+  const { grant, secret } = (await post('/grants', payload)).json<{
+    grant: typeof pair;
+    secret: string;
+  }>();
+  expect(grant).toMatchObject(pair);
+  expect((await read(secret, compare)).json().result).toMatchObject({
+    peer: { model: { id: 'wwi-sales' } },
+  });
+  sales.checksum = 'new';
+  expect((await read(secret)).statusCode).toBe(403);
+  expect((await post('/grants', payload)).statusCode).toBe(409);
+  sales.scopeId = 'elsewhere';
+  expect((await post('/preview', pair)).statusCode).toBe(403);
+});
+it('keeps demo grants separate from real access, returns governance uncertainty and rejects foreign pairs', async () => {
+  await app.close();
+  app = setup(true);
+  actor = { ...actor, mode: 'development', tenantId: 'synthetic-tenant' };
+  expect((await post('/preview', { ...target, tool: compare.tool })).statusCode).toBe(403);
+  expect(
+    (await post('/preview', { ...pair, comparisonModelId: 'outside', tool: compare.tool }))
+      .statusCode,
+  ).toBe(403);
+  expect((await post('/preview', { ...pair, tool: compare.tool })).json().result).toMatchObject({
+    definitionMatch: 'DIFFERENT',
+  });
+  const governance = await post('/preview', { ...target, tool: 'mg_get_governance_evidence' });
+  expect(governance.json().result.governance).toMatchObject({
+    approvalIds: [],
+    validation: 'UNKNOWN',
+  });
+  expect(
+    (await post('/preview', { ...target, tool: 'mg_detect_definition_drift' })).json().result
+      .status,
+  ).toBe('BASELINE_REQUIRED');
+  expect(lineage).not.toHaveBeenCalled();
+});
+
+it('rechecks the reviewed grant after loading historical evidence', async () => {
+  const { grant, secret } = await issue();
+  const drift = {
+    tool: 'mg_detect_definition_drift',
+    arguments: { measureId: compare.arguments.measureId },
+  };
+  const previous = { ...snapshot, observedAt: '2026-01-04T00:00:00Z', checksum: 'old' };
+  previousLineage.mockResolvedValueOnce(previous);
+  expect((await read(secret, drift)).json().result).toMatchObject({
+    status: 'UNCHANGED',
+    baseline: { snapshotId: 'old' },
+  });
+  let finish!: (model: ModelLineage) => void;
+  previousLineage.mockImplementationOnce(
+    () =>
+      new Promise<ModelLineage>((resolve) => {
+        finish = resolve;
+      }),
+  );
+  const pending = read(secret, drift).then((res) => res.statusCode);
+  await vi.waitFor(() => expect(finish).toBeDefined());
+  expect((await revoke(grant.id)).statusCode).toBe(204);
+  finish(previous);
+  expect(await pending).toBe(403);
 });

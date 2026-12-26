@@ -1,5 +1,6 @@
 import { pathToFileURL } from 'node:url';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { governanceEvidence, type ToolName } from './read.js';
 import { createDemoReader, createLiveReader, createMetadataServer } from './server.js';
 
 export function readMode(args: string[]): 'demo' | 'live' {
@@ -10,14 +11,24 @@ export function readMode(args: string[]): 'demo' | 'live' {
 
 export async function main(args: string[] = process.argv.slice(2)) {
   const mode = readMode(args);
-  const reader =
-    mode === 'live'
-      ? createLiveReader(process.env)
-      : createDemoReader(
-          (await import('@metricgraph/test-fixtures')).wwiModels.find(
-            (m) => m.modelId === 'wwi-finance',
-          )!,
-        );
+  let reader;
+  if (mode === 'live') reader = createLiveReader(process.env);
+  else {
+    const { wwiModels, wwiRegistry } = await import('@metricgraph/test-fixtures');
+    const model = wwiModels.find((m) => m.modelId === 'wwi-finance')!;
+    const peer = wwiModels.find((m) => m.modelId === 'wwi-sales')!;
+    reader = async (tool: ToolName, args: unknown) => {
+      const input = args as { measureId?: string };
+      const governance =
+        tool === 'mg_get_governance_evidence' && input?.measureId
+          ? governanceEvidence(model, input.measureId, { ...wwiRegistry, bindingReviews: [] })
+          : undefined;
+      return createDemoReader(model, { comparison: peer, ...(governance ? { governance } : {}) })(
+        tool,
+        args,
+      );
+    };
+  }
   const server = createMetadataServer(reader);
   await server.connect(new StdioServerTransport());
 }

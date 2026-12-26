@@ -15,6 +15,8 @@ import {
   DocumentRegular,
   EyeRegular,
 } from '@fluentui/react-icons';
+import { mcpToolInfo, mcpToolNames } from '@metricgraph/contracts';
+import { Copy } from './Clipboard.js';
 import type { queries } from '../api.js';
 import { StatusBadge } from '../components.js';
 import { signedInWith, clearLogin, type Options } from './session.js';
@@ -24,7 +26,7 @@ export const methods = [
   ['device', 'Device code', PhoneKeyRegular, 'Another device'],
   ['fabric', 'Fabric CLI', WindowConsoleRegular, 'Workspace import'],
   ['powerbi', 'Power BI', CodeRegular, 'PowerShell import'],
-  ['mcp', 'Your AI · MCP', PlugConnectedRegular, 'Read-only tools'],
+  ['mcp', 'Your AI · MCP', PlugConnectedRegular, 'Metrics + Power BI'],
 ] as const;
 export type Method = (typeof methods)[number][0];
 type Access = Awaited<ReturnType<typeof queries.capabilities>>;
@@ -40,13 +42,14 @@ export function AccessMap({
   checked: boolean;
 }) {
   const mcp = method === 'mcp';
+  const endpoint = 'https://fabriciq.svc.cloud.microsoft/v1/mcp/fabriciq';
   const sample = data.provider === 'synthetic';
   const terminal = method === 'fabric' || method === 'powerbi';
   const path = mcp
     ? ([
-        [DatabaseRegular, sample ? 'WWI sample' : 'One model'],
-        [PlugConnectedRegular, 'MCP tools'],
+        [DatabaseRegular, 'MetricGraph'],
         [AppsRegular, 'Your AI'],
+        [PlugConnectedRegular, 'Fabric IQ'],
       ] as const)
     : terminal
       ? ([
@@ -65,7 +68,7 @@ export function AccessMap({
         <h2>What gets shared</h2>
         <ShieldCheckmarkRegular className="cx-shield" aria-hidden />
       </div>
-      <div className="cx-route" aria-label="Data flow">
+      <div className={mcp ? 'cx-route cx-servers' : 'cx-route'} aria-label="Data flow">
         {path.map(([Icon, name], i) => (
           <div key={name}>
             {i > 0 && <ArrowRightRegular aria-hidden />}
@@ -85,8 +88,8 @@ export function AccessMap({
           <dd>
             {mcp
               ? sample
-                ? 'Finance metadata to start. Review any request for Sales metadata or Studio sample totals before granting more access.'
-                : 'Visible measures, fields, relationships and report usage in one model.'
+                ? 'MetricGraph supplies definitions and visual dependencies. Microsoft Fabric IQ supplies simulated totals. Your AI combines the results.'
+                : 'Visible fields, report bindings, metric governance and drift in one approved scope. Comparing definitions requires two reviewed models.'
               : terminal
                 ? 'Selected workspace names for lookup. IDs are checked before preflight.'
                 : 'Account identity and assigned roles. The scanner reads metadata separately.'}
@@ -99,7 +102,7 @@ export function AccessMap({
           </dt>
           <dd>
             {mcp
-              ? 'Result rows, DAX formulas, hidden fields, connection details, queries and writes.'
+              ? 'MetricGraph excludes data rows, DAX, hidden fields, credentials, query execution and writes.'
               : terminal
                 ? 'No CLI credentials, token import or remote command execution.'
                 : 'No passwords in MetricGraph. Signing in does not grant scanner permissions.'}
@@ -127,11 +130,51 @@ export function AccessMap({
           </dd>
         </div>
       </dl>
+      {mcp && (
+        <>
+          <details className="cx-details">
+            <summary>Explore 8 MetricGraph evidence tools</summary>
+            {mcpToolNames.map((tool) => (
+              <div key={tool} className="cx-detail">
+                <strong>{mcpToolInfo[tool].title}</strong>
+                <code>{tool}</code>
+                <span>{mcpToolInfo[tool].description}</span>
+              </div>
+            ))}
+          </details>
+          <details className="cx-details">
+            <summary>Set up Microsoft Fabric IQ separately</summary>
+            <p>
+              For live Power BI queries, add Microsoft’s remote server in your own AI client. Sign
+              in with Microsoft and review the available tools and your tenant policy there.
+            </p>
+            <div className="cx-command">
+              <div>
+                <span>Microsoft endpoint</span>
+                <Copy text={endpoint} label="Copy endpoint" />
+              </div>
+              <code>{endpoint}</code>
+            </div>
+            <p>
+              MetricGraph never receives the Microsoft token. A MetricGraph grant does not enable or
+              revoke this separate connection.
+            </p>
+            <a
+              className="text-link"
+              rel="noreferrer"
+              target="_blank"
+              href="https://learn.microsoft.com/en-us/fabric/iq/connectors/fabric-iq-mcp"
+            >
+              Microsoft setup instructions ↗
+            </a>
+          </details>
+        </>
+      )}
       <details className="cx-details">
         <summary>Inspect permissions and limits</summary>
         <p>
           {mcp
-            ? 'The local bridge exposes three read-only tools. Live grants expire within 15 minutes, capped by the issuing token’s expiry. Sign-out alone leaves them active.'
+            ? 'The bridge exposes eight read-only tools. Live grants expire within 15 minutes, capped by the issuing token’s expiry. Sign-out alone leaves them active.'
             : 'A scan reads metadata such as DAX, table names and report definitions. It can reveal business logic and system labels. It does not request fact rows or publish changes.'}
         </p>
         <p>

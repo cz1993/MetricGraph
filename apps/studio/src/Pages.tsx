@@ -2960,7 +2960,9 @@ export function ConnectionsPage() {
       <div className="cx-between cx-heading">
         <div>
           <h1>Connections</h1>
-          <p>Choose a connection and review what it can access before you continue.</p>
+          <p>
+            Sign in, select workspaces or connect your AI. Review permissions for each connection.
+          </p>
         </div>
         {capabilities.data && (
           <StatusBadge tone="info">
@@ -2971,20 +2973,25 @@ export function ConnectionsPage() {
         )}
       </div>
       <div className="cx-methods" role="group" aria-label="Connection methods">
-        {methods.map(([id, name, Icon, description]) => (
-          <button
-            key={id}
-            type="button"
-            aria-label={name}
-            aria-pressed={method === id}
-            onClick={() => update({ method: id }, { preserveScroll: true })}
-          >
-            <Icon aria-hidden />
-            <span>
-              {name}
-              <small>{description}</small>
-            </span>
-          </button>
+        {(['Sign in', 'Import workspaces', 'AI access'] as const).map((group, i) => (
+          <div key={group} className="cx-method-group" role="group" aria-label={group}>
+            <span>{group}</span>
+            {methods.slice(i * 2, i * 2 + 2).map(([id, name, Icon, description]) => (
+              <button
+                key={id}
+                type="button"
+                aria-label={name}
+                aria-pressed={method === id}
+                onClick={() => update({ method: id }, { preserveScroll: true })}
+              >
+                <Icon aria-hidden />
+                <span>
+                  {name}
+                  <small>{description}</small>
+                </span>
+              </button>
+            ))}
+          </div>
         ))}
       </div>
       <QueryBoundary query={capabilities}>

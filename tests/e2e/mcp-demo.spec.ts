@@ -53,7 +53,7 @@ test('MCP walkthrough uses only three WWI previews, shows evidence, revokes and 
   );
   await button(page, 'Review activity').click();
   await expect(page.getByRole('region', { name: 'Access activity' })).toBeFocused();
-  const tools = ['list_measures', 'trace_measure', 'report_usage'];
+  const tools = ['mg_resolve_metric', 'mg_trace_business_lineage', 'mg_assess_change_impact'];
   expect(requests).toEqual(
     tools.map((tool) => ({ modelId: 'wwi-finance', scopeId: 'scope-enterprise-demo', tool })),
   );
@@ -61,7 +61,7 @@ test('MCP walkthrough uses only three WWI previews, shows evidence, revokes and 
   for (const tool of tools)
     await expect(history(page).getByText(tool, { exact: true })).toBeVisible();
   await history(page).getByText('Matched 4 Power BI visuals.').click();
-  const raw = page.getByRole('region', { name: 'report_usage sample response' });
+  const raw = page.getByRole('region', { name: 'mg_assess_change_impact sample response' });
   await expect(raw).toContainText('Revenue by territory');
   await expect(raw).not.toContainText(/"expression"|"accessToken"|"secret"|"connectionString"/);
   await button(page, 'Revoke access').click();
@@ -96,11 +96,12 @@ test('revocation drops a pending response and cannot populate a new grant', asyn
   await page.goto(route);
   await grant(page);
   const pending = page.waitForRequest(
-    (r) => r.url().endsWith(preview) && r.postData()?.includes('trace_measure') === true,
+    (r) =>
+      r.url().endsWith(preview) && r.postData()?.includes('mg_trace_business_lineage') === true,
   );
   await button(page, 'Ask my AI').click();
   await pending;
-  await expect(history(page)).toContainText('list_measures');
+  await expect(history(page)).toContainText('mg_resolve_metric');
   await button(page, 'Revoke access').click();
   await expect(page.getByText(/1 successful read · 0 blocked/)).toBeVisible();
   await button(page, 'Reset demo').click();
@@ -191,15 +192,20 @@ test('typed comparisons require consent, keep slice and evidence across turns, a
   await expect(latest).toContainText('$167,537,735.10');
   await expect(latest).toContainText('$168,386,249.60');
   await expect(history(page)).toContainText('Comparison allowed');
-  await expect(history(page)).toContainText('Studio totals');
+  await expect(history(page)).toContainText('Microsoft Fabric IQ');
+  await expect(history(page).getByText('ExecuteQuery', { exact: true })).toHaveCount(2);
+  await expect(latest).toContainText('MetricGraph MCP');
+  await expect(latest).toContainText('Microsoft Fabric IQ MCP');
   expect(requests.slice(3)).toEqual([preview, preview, '/api/v1/demo/wwi']);
-  expect(bodies.slice(3)).toEqual(
-    ['wwi-finance', 'wwi-sales'].map((modelId) => ({
+  expect(bodies.slice(3)).toEqual([
+    {
       scopeId: 'scope-enterprise-demo',
-      modelId,
-      tool: 'trace_measure',
-    })),
-  );
+      modelId: 'wwi-finance',
+      comparisonModelId: 'wwi-sales',
+      tool: 'mg_explain_variance',
+    },
+    { scopeId: 'scope-enterprise-demo', modelId: 'wwi-finance', tool: 'mg_get_evidence_graph' },
+  ]);
   await ask(page, 'And May 2016?');
   await expect(latest).toContainText('$24,359.40');
   await ask(page, 'What about Southwest?');
@@ -268,7 +274,7 @@ test('a declined extension, unsupported question and credential warning disclose
   await grant(page);
   await ask(page, comparison);
   await button(page, 'Keep Finance only').click();
-  await expect(history(page)).toContainText('Comparison declined');
+  await expect(history(page)).toContainText('Access request declined');
   await ask(page, 'How many customers made a profit?');
   await expect(answer(page).last()).toContainText('I can trace Net Revenue');
   await ask(page, 'How big is the gap in London?');
@@ -290,7 +296,7 @@ test('a declined extension, unsupported question and credential warning disclose
   await expect(page.getByRole('log')).toHaveCount(0);
 });
 
-test('revocation discards a pending Studio comparison and the phone UI preserves keyboard access', async ({
+test('revocation discards a pending Fabric IQ comparison and the phone UI preserves keyboard access', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 375, height: 800 });
@@ -314,7 +320,7 @@ test('revocation discards a pending Studio comparison and the phone UI preserves
   release();
   await expect(answer(page)).toContainText('Access ended');
   await expect(answer(page)).not.toContainText('$848,514.50');
-  await expect(history(page)).not.toContainText('Studio totals');
+  await expect(history(page)).not.toContainText('ExecuteQuery');
   await expect(page.getByText(/2 successful reads · 0 blocked/)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
 });
@@ -335,7 +341,7 @@ test('Sales-only metadata questions never grant totals and a later comparison ke
   await expect(history(page)).toContainText('Sales metadata allowed');
   await page.clock.fastForward(10 * 60_000);
   await ask(page, comparison);
-  await expect(page.getByText('Include WWI sample totals?')).toBeVisible();
+  await expect(page.getByText('Allow Fabric IQ sample totals?')).toBeVisible();
   await button(page, 'Keep metadata only').click();
   expect(totals).toBe(0);
   await ask(page, 'How big is the gap between Finance and Sales?');
@@ -345,4 +351,94 @@ test('Sales-only metadata questions never grant totals and a later comparison ke
   await page.clock.fastForward(5 * 60_000 + 1000);
   await expect(history(page)).toContainText('Access expired');
   await expect(composer(page)).toHaveCount(0);
+});
+
+test('one AI can start with Microsoft, add MetricGraph, inspect governance and revoke either provider independently', async ({
+  page,
+}) => {
+  const calls: string[] = [];
+  const foreign: string[] = [];
+  page.on('request', (r) => {
+    const url = new URL(r.url());
+    if (url.origin !== 'http://127.0.0.1:4311' && url.origin !== 'http://127.0.0.1:4310')
+      foreign.push(url.origin);
+    if (url.pathname === preview) calls.push((r.postDataJSON() as { tool: string }).tool);
+    if (url.pathname === '/api/v1/demo/wwi') calls.push('summary');
+  });
+  await page.goto(route);
+  await page.getByRole('checkbox', { name: /Microsoft Fabric IQ MCP/ }).check();
+  await button(page, 'Grant demo access').click();
+  await button(page, 'Ask my AI').click();
+  const latest = answer(page).last();
+  await expect(latest).toContainText('WWI Finance Net Revenue was $4,831,199.99');
+  await expect(latest).not.toContainText('MetricGraph MCP');
+  expect(calls).toEqual(['summary']);
+  await ask(page, comparison);
+  await expect(button(page, 'Allow MetricGraph')).toBeVisible();
+  expect(calls).toEqual(['summary']);
+  await button(page, 'Allow MetricGraph').click();
+  await expect(latest).toContainText('Finance reports $24,359.40 less than Sales');
+  expect(calls.slice(1)).toEqual(['mg_explain_variance', 'mg_get_evidence_graph', 'summary']);
+  await button(page, 'Revoke Fabric IQ').click();
+  await expect(history(page)).toContainText('Fabric IQ revoked');
+  await ask(page, 'Is either definition approved for board reporting?');
+  await expect(latest).toContainText('I can’t verify approval for board reporting');
+  await expect(latest).toContainText('WWI Finance · In review');
+  await expect(latest).toContainText('WWI Sales · Approval unverified');
+  await ask(page, 'When did the definitions diverge?');
+  await expect(latest).toContainText('no earlier scan');
+  await ask(page, 'Compare the Finance and Sales definitions of Net Revenue');
+  await expect(latest).toContainText('Only Finance includes Rebates');
+  expect(calls.slice(4)).toEqual([
+    'mg_get_governance_evidence',
+    'mg_get_governance_evidence',
+    'mg_detect_definition_drift',
+    'mg_detect_definition_drift',
+    'mg_compare_definitions',
+  ]);
+  await ask(page, 'What was Sales Net Revenue in May 2016?');
+  await expect(button(page, 'Allow Fabric IQ totals')).toBeVisible();
+  expect(calls.filter((c) => c === 'summary')).toHaveLength(2);
+  await button(page, 'Allow Fabric IQ totals').click();
+  await expect(latest).toContainText('$4,855,559.39');
+  await button(page, 'Revoke MetricGraph').click();
+  await ask(page, 'Which Power BI visuals depend on Net Revenue?');
+  await expect(button(page, 'Allow MetricGraph')).toBeVisible();
+  expect(calls.at(-1)).toBe('summary');
+  await button(page, 'Keep current access').click();
+  await button(page, 'Revoke Fabric IQ').click();
+  await expect(composer(page)).toHaveCount(0);
+  expect(foreign).toEqual([]);
+});
+test('joint start keeps the two provider roles visible and does not query before Sales review', async ({
+  page,
+}) => {
+  const calls: string[] = [];
+  page.on('request', (r) => {
+    if (r.url().endsWith(preview) || r.url().endsWith('/api/v1/demo/wwi')) calls.push(r.url());
+  });
+  await page.goto(route);
+  await page.getByText('Explore 8 MetricGraph evidence tools').click();
+  await expect(page.locator('.cx-map .cx-detail code')).toHaveCount(8);
+  await consent(page).check();
+  await page.getByRole('checkbox', { name: /Microsoft Fabric IQ MCP/ }).check();
+  await button(page, 'Grant demo access').click();
+  await expect(composer(page)).toHaveAttribute('placeholder', comparison);
+  await button(page, 'Ask my AI').click();
+  await expect(button(page, 'Allow Sales metadata')).toBeFocused();
+  expect(calls).toEqual([]);
+  await button(page, 'Allow Sales metadata').click();
+  await expect(answer(page)).toContainText('$848,514.50');
+  await expect(history(page).getByText('GetSemanticModelSchema', { exact: true })).toHaveCount(2);
+  await expect(history(page).getByText('ExecuteQuery', { exact: true })).toHaveCount(2);
+  await history(page)
+    .getByText(/Net Revenue · Jan 2013/)
+    .first()
+    .click();
+  const sample = history(page)
+    .getByRole('region', { name: 'ExecuteQuery sample response' })
+    .first();
+  await expect(sample).toContainText('"simulated": true');
+  await expect(sample).toContainText('84851450');
+  await expect(sample).not.toContainText('wwi-sales');
 });

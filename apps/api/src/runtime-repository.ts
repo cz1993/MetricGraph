@@ -318,6 +318,25 @@ export class PostgresRuntimeRepository {
     return result.rows[0]?.data ?? null;
   }
 
+  // Restrict drift to the preceding published observation of this exact implementation.
+  // The same current-scope authorization as lineage() gates the historical lookup.
+  async previousLineage(actor: MetadataActor, model: ModelLineage) {
+    const result = await this.pool.query<{ data: ModelLineage }>(
+      `${lineageSnapshots} SELECT l.normalized_payload || jsonb_build_object('observedAt',l.retrieved_at) AS data
+       FROM snapshots s JOIN scan_jobs j ON j.scope_id=$3 AND j.status IN ('COMPLETED','COMPLETED_WITH_GAPS')
+       JOIN scan_snapshots l ON l.scan_job_id=j.id AND l.source_type='MODEL_LINEAGE_V1' AND l.source_id=s.source_id
+       WHERE s.source_id=$4 AND s.data->>'checksum'=$5 AND NOT (s.data->>'stale')::boolean
+         AND (s.data->>'observedAt')::timestamptz=$6::timestamptz AND l.retrieved_at<$6::timestamptz
+         AND l.normalized_payload->>'scopeId'=$3 AND l.normalized_payload->>'modelId'=$4
+         AND l.normalized_payload->>'workspaceId'=s.data->>'workspaceId'
+         AND l.normalized_payload->>'sourceId'=s.data->>'sourceId'
+         AND l.normalized_payload->>'synthetic'='false'
+       ORDER BY l.retrieved_at DESC,l.updated_at DESC LIMIT 1`,
+      [...accessValues(actor, model.scopeId), model.modelId, model.checksum, model.observedAt],
+    );
+    return result.rows[0]?.data ?? null;
+  }
+
   async overview(actor: MetadataActor, scopeId?: string) {
     const result = await this.pool.query<{
       workspaces: number;

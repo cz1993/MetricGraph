@@ -3,16 +3,27 @@ import {
   ArrowCounterclockwiseRegular,
   CheckmarkRegular,
   DatabaseRegular,
+  BranchRegular,
   LockClosedRegular,
   PlugConnectedRegular,
   ShieldCheckmarkRegular,
 } from '@fluentui/react-icons';
+import { mcpRequiresPair } from '@metricgraph/contracts';
 import { api } from '../api.js';
 import { StatusBadge } from '../components.js';
 import { demoScope, modelName, type RevenueSnapshot } from '../revenue/evidence.js';
 import { Conversation, lastAnswer, type Turn } from './McpConversation.js';
 import { askDemo, type DemoRead, type ToolPreview } from './mcp-simulation.js';
-import { interpret, requiredScope, question, type DemoScope } from './revenue-questions.js';
+import {
+  interpret,
+  requiredScope,
+  question,
+  totalQuestion,
+  compareQuestion,
+  scopeLabel,
+  noAccess,
+  type DemoScope,
+} from './revenue-questions.js';
 import './mcp-demo.css';
 
 type Props = {
@@ -37,14 +48,22 @@ const initial: Demo = {
   expiresAt: 0,
   events: [],
   busy: false,
-  scope: 'finance',
+  scope: noAccess,
   turns: [],
 };
 const localTime = (time: number) => new Date(time).toLocaleTimeString();
 const finish = (turns: Turn[], update: Partial<Turn>) =>
   turns.map((turn, i) => (i === turns.length - 1 ? { ...turn, ...update } : turn));
 
-function Activity({ demo, revoke }: { demo: Demo; revoke: () => void }) {
+function Activity({
+  demo,
+  revoke,
+  disconnect,
+}: {
+  demo: Demo;
+  revoke: () => void;
+  disconnect: (provider: keyof DemoScope) => void;
+}) {
   const active = demo.phase === 'active';
   const log = useRef<HTMLOListElement>(null);
   useEffect(() => {
@@ -66,12 +85,51 @@ function Activity({ demo, revoke }: { demo: Demo; revoke: () => void }) {
         </StatusBadge>
       </div>
       <p>
-        {demo.scope !== 'finance' ? 'WWI Finance + WWI Sales' : 'WWI Finance'} · {reads} successful{' '}
-        {reads === 1 ? 'read' : 'reads'} · {blocked} blocked
+        {reads} successful {reads === 1 ? 'read' : 'reads'} · {blocked} blocked
       </p>
+      {active && (
+        <div className="mcp-access" aria-label="Simulated access by provider">
+          {(['metricGraph', 'fabricIq'] as const).map((key) => {
+            const enabled =
+              key === 'metricGraph' ? demo.scope.metricGraph !== 'off' : demo.scope.fabricIq;
+            const label = key === 'metricGraph' ? 'MetricGraph' : 'Fabric IQ';
+            const access =
+              key === 'metricGraph'
+                ? demo.scope.metricGraph === 'both'
+                  ? 'Finance + Sales'
+                  : 'Finance'
+                : 'WWI totals';
+            return (
+              <div className="cx-between" key={key}>
+                <strong className={key === 'fabricIq' ? 'is-iq' : ''}>{label}</strong>
+                <small>{enabled ? access : 'Off'}</small>
+                {enabled && (
+                  <button
+                    className="text-link"
+                    type="button"
+                    aria-label={'Revoke ' + label}
+                    onClick={() => disconnect(key)}
+                  >
+                    Revoke
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
       <ol ref={log} aria-label="Demo access history">
         {demo.events.map((event, i) => (
-          <li key={i} className={event.blocked ? 'is-blocked' : ''}>
+          <li
+            key={i}
+            className={
+              event.blocked
+                ? 'is-blocked'
+                : event.read?.provider === 'Microsoft Fabric IQ'
+                  ? 'is-iq'
+                  : ''
+            }
+          >
             <span aria-hidden>
               {event.read ? (
                 <PlugConnectedRegular />
@@ -82,11 +140,11 @@ function Activity({ demo, revoke }: { demo: Demo; revoke: () => void }) {
               )}
             </span>
             <div>
-              {demo.scope !== 'finance' && event.read && (
+              {event.read && (
                 <small className="mcp-event-model">
-                  {event.read.model === 'both'
-                    ? 'Studio · WWI sample'
-                    : modelName(event.read.model)}
+                  {event.read.provider} ·{' '}
+                  {event.read.model === 'both' ? 'Finance + Sales' : modelName(event.read.model)} ·
+                  Simulated
                 </small>
               )}
               <div className="mcp-event">
@@ -133,6 +191,7 @@ export default function McpDemo({
 }: Props) {
   const [demo, setDemo] = useState<Demo>(initial);
   const [consent, setConsent] = useState(false);
+  const [totals, setTotals] = useState(false);
   const [reviewed, setReviewed] = useState(false);
   const prompt = useRef<HTMLButtonElement>(null);
   const consentControl = useRef<HTMLInputElement>(null);
@@ -186,34 +245,61 @@ export default function McpDemo({
     return () => window.clearTimeout(timer);
   }, [active, demo.expiresAt, stop]);
   function grant() {
-    if (!consent || !review || previewBusy) return;
+    if ((!consent && !totals) || !review || previewBusy) return;
     clearPreview();
+    const scope: DemoScope = { metricGraph: consent ? 'finance' : 'off', fabricIq: totals };
     const time = Date.now();
     setDemo({
       ...initial,
       phase: 'active',
+      scope,
       expiresAt: time + minutes * 60_000,
-      events: [
-        { time, title: 'Access granted', detail: 'Your AI · Read-only access to WWI Finance.' },
-      ],
+      events: [{ time, title: 'Access granted', detail: scopeLabel(scope) }],
     });
     setConsent(false);
+    setTotals(false);
+  }
+  function disconnect(key: keyof DemoScope) {
+    if (Date.now() >= demo.expiresAt) return stop('expired', demo.expiresAt);
+    if (
+      (key === 'metricGraph' && !demo.scope.fabricIq) ||
+      (key === 'fabricIq' && demo.scope.metricGraph === 'off')
+    )
+      return stop('revoked', Date.now());
+    request.current?.abort();
+    request.current = null;
+    const event = {
+      time: Date.now(),
+      title: (key === 'metricGraph' ? 'MetricGraph' : 'Fabric IQ') + ' revoked',
+      detail: 'This provider needs new approval for future reads.',
+    };
+    setDemo((s) => ({
+      ...s,
+      busy: false,
+      scope:
+        key === 'metricGraph'
+          ? { ...s.scope, metricGraph: 'off' }
+          : { ...s.scope, fabricIq: false },
+      events: [...s.events, event],
+      turns: s.turns.map((t) =>
+        t.answer || t.note
+          ? t
+          : { ...t, note: 'Access changed. Ask again to review the new permissions.' },
+      ),
+    }));
   }
   function decline() {
     if (Date.now() >= demo.expiresAt) return stop('expired', demo.expiresAt);
     const event = {
       time: Date.now(),
-      title: 'Comparison declined',
+      title: 'Access request declined',
       detail: 'Existing access is unchanged.',
     };
     setDemo((s) => ({
       ...s,
       events: [...s.events, event],
       turns: finish(s.turns, {
-        note:
-          demo.scope === 'finance'
-            ? 'I kept access to Finance only. You can still ask about its measures or visuals.'
-            : 'I kept metadata access for both models. No totals were read.',
+        note: 'Existing permissions are unchanged. I skipped this question.',
       }),
     }));
   }
@@ -274,11 +360,15 @@ export default function McpDemo({
             ...s.events,
             {
               time,
-              title: scope === 'comparison' ? 'Comparison allowed' : 'Sales metadata allowed',
-              detail:
-                scope === 'comparison'
-                  ? 'WWI Sales metadata and Studio sample totals. Original expiry retained.'
-                  : 'WWI Sales metadata only. Original expiry retained.',
+              title:
+                scope.fabricIq && !demo.scope.fabricIq
+                  ? intent.topic === 'total'
+                    ? 'Fabric IQ allowed'
+                    : 'Comparison allowed'
+                  : demo.scope.metricGraph === 'off'
+                    ? 'MetricGraph allowed'
+                    : 'Sales metadata allowed',
+              detail: scopeLabel(scope) + '. Original expiry retained.',
             },
           ]
         : s.events,
@@ -296,7 +386,12 @@ export default function McpDemo({
           preview: (modelId, tool) =>
             api<ToolPreview>('/api/v1/connections/mcp/preview', {
               method: 'POST',
-              body: JSON.stringify({ scopeId: demoScope, modelId, tool }),
+              body: JSON.stringify({
+                scopeId: demoScope,
+                modelId,
+                tool,
+                ...(mcpRequiresPair(tool) ? { comparisonModelId: 'wwi-sales' } : {}),
+              }),
               signal: controller.signal,
             }),
           summary: () => api<RevenueSnapshot>('/api/v1/demo/wwi', { signal: controller.signal }),
@@ -335,18 +430,20 @@ export default function McpDemo({
     setDemo(initial);
     setReviewed(false);
     setConsent(false);
+    setTotals(false);
   }
   return (
     <>
       <div className="cx-grid mcp-sim">
         <section className="panel cx-setup mcp-demo" aria-label="MCP walkthrough">
           <div className="cx-between">
-            <h2>Use your own AI</h2>
+            <h2>{review ? 'One conversation, two MCP servers' : 'Net Revenue · Your AI'}</h2>
             <StatusBadge tone="info">Browser simulation</StatusBadge>
           </div>
           <p>
-            Ask about Net Revenue in your own words. This MCP simulation matches questions locally.
-            No real grant, credentials or AI service.
+            {review
+              ? 'Choose what your AI can read from Wide World Importers. Questions stay in this tab. No live AI or Microsoft connection.'
+              : 'Local WWI sample · No credentials, live queries or external AI calls.'}
           </p>
           <ol className="mcp-steps" aria-label="Simulation steps">
             {['Grant', 'Ask AI', 'Review', 'Revoke'].map((label, i) => (
@@ -362,32 +459,53 @@ export default function McpDemo({
           </ol>
           {review ? (
             <div>
-              <div className="mcp-model">
-                <DatabaseRegular aria-hidden />
-                <div>
-                  <strong>Wide World Importers · WWI Finance</strong>
-                  <small>One model · Read-only · {minutes} minutes</small>
-                </div>
+              <div className="mcp-case">
+                <small>Try this with both providers</small>
+                <strong>{compareQuestion}</strong>
               </div>
-              <div className="mcp-prompt">
-                <small>Start here or type your own question</small>
-                <strong>{question}</strong>
+              <div className="mcp-permissions">
+                <label className="mcp-permission">
+                  <BranchRegular aria-hidden />
+                  <span>
+                    <strong>MetricGraph MCP</strong>
+                    <small>
+                      Allow my simulated AI to read WWI Finance definitions, governance and visual
+                      dependencies. Sales needs a separate review.
+                    </small>
+                    <em>{question}</em>
+                  </span>
+                  <input
+                    type="checkbox"
+                    ref={consentControl}
+                    checked={consent}
+                    onChange={(e) => setConsent(e.target.checked)}
+                  />
+                </label>
+                <label className="mcp-permission is-iq">
+                  <DatabaseRegular aria-hidden />
+                  <span>
+                    <strong>Microsoft Fabric IQ MCP</strong>
+                    <small>
+                      Allow simulated Power BI queries for Finance and Sales totals by month and
+                      territory, including Finance rebates.
+                    </small>
+                    <em>{totalQuestion}</em>
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={totals}
+                    onChange={(e) => setTotals(e.target.checked)}
+                  />
+                </label>
               </div>
-              <label className="cx-check">
-                <input
-                  type="checkbox"
-                  ref={consentControl}
-                  checked={consent}
-                  onChange={(e) => setConsent(e.target.checked)}
-                />
-                Allow my simulated AI client to read visible measures, relationships and report
-                usage in this model.
-              </label>
+              <p className="mcp-footnote">
+                Read-only · {minutes} minutes · Revoke either provider at any time
+              </p>
               <div className="mcp-consent-actions">
                 <button
                   type="button"
                   className="button-link primary"
-                  disabled={!consent || previewBusy}
+                  disabled={(!consent && !totals) || previewBusy}
                   onClick={grant}
                 >
                   <ShieldCheckmarkRegular />
@@ -453,12 +571,20 @@ export default function McpDemo({
                   ? 'Checking sample evidence…'
                   : answer
                     ? 'WWI snapshot · ' + new Date(answer.observedAt).toLocaleString()
-                    : 'Sales and sample totals require separate approval.'}
+                    : 'You can add permissions when a question needs them.'}
               </p>
             </>
           )}
         </section>
-        {review ? accessMap : <Activity demo={demo} revoke={() => stop('revoked', Date.now())} />}
+        {review ? (
+          accessMap
+        ) : (
+          <Activity
+            demo={demo}
+            disconnect={disconnect}
+            revoke={() => stop('revoked', Date.now())}
+          />
+        )}
       </div>
       <div className="cx-grid mcp-extra">
         <section className="panel cx-setup">{client}</section>

@@ -1,6 +1,6 @@
 import { demoLineage, wwiData } from '@metricgraph/test-fixtures';
 import { mcpResponseSchemas, type McpTool } from '@metricgraph/contracts';
-import { readMetadata } from '../../../../tools/mcp/read.js';
+import { readMetadata, previewArguments } from '../../../../tools/mcp/read.js';
 import {
   netId,
   reconcile,
@@ -31,7 +31,7 @@ const sample = { ...wwiData, observedAt };
 const access = () => ({
   expiresAt: Date.now() + 60000,
   signal: new AbortController().signal,
-  scope: 'comparison' as const,
+  scope: { metricGraph: 'both', fabricIq: true } as const,
 });
 function sources() {
   return {
@@ -41,7 +41,12 @@ function sources() {
         reviewId: null,
         tool,
         observedAt,
-        result: readMetadata(model, tool, tool === 'list_measures' ? {} : { measureId: netId(id) }),
+        result: readMetadata(
+          model,
+          tool,
+          previewArguments(model, tool, netId(id), demoLineage('wwi-sales')!),
+          { comparison: demoLineage('wwi-sales')! },
+        ),
       };
     }),
     summary: vi.fn(async () => sample),
@@ -146,13 +151,16 @@ it('uses both verified dependencies and the separately disclosed reconciliation 
     log = vi.fn<(event: DemoRead) => void>();
   const answer = await askDemo(comparison, access(), input, log);
   expect(input.preview.mock.calls).toEqual([
-    ['wwi-finance', 'trace_measure'],
-    ['wwi-sales', 'trace_measure'],
+    ['wwi-finance', 'mg_explain_variance'],
+    ['wwi-finance', 'mg_get_evidence_graph'],
   ]);
   expect(log.mock.calls.map(([r]) => r.tool)).toEqual([
-    'trace_measure',
-    'trace_measure',
-    'Studio totals',
+    'mg_explain_variance',
+    'mg_get_evidence_graph',
+    'GetSemanticModelSchema',
+    'ExecuteQuery',
+    'GetSemanticModelSchema',
+    'ExecuteQuery',
   ]);
   expect(log.mock.calls.at(-1)?.[0].payload).not.toHaveProperty('rows');
   expect(answer).toMatchObject({
@@ -195,10 +203,20 @@ it('cannot start cross-model reads before opt-in or carry a different snapshot i
   const input = sources(),
     log = vi.fn();
   await expect(
-    askDemo(comparison, { ...access(), scope: 'finance' }, input, log),
+    askDemo(
+      comparison,
+      { ...access(), scope: { metricGraph: 'finance', fabricIq: false } },
+      input,
+      log,
+    ),
   ).rejects.toThrow();
   await expect(
-    askDemo(intent('Which Sales visuals?', visuals), { ...access(), scope: 'finance' }, input, log),
+    askDemo(
+      intent('Which Sales visuals?', visuals),
+      { ...access(), scope: { metricGraph: 'finance', fabricIq: false } },
+      input,
+      log,
+    ),
   ).rejects.toThrow();
   expect(input.preview).not.toHaveBeenCalled();
   await expect(
@@ -210,10 +228,10 @@ it('cannot start cross-model reads before opt-in or carry a different snapshot i
 it('rejects a partial or changed definition and ignores an aggregate response after revocation', async () => {
   for (const problem of ['partial', 'missing rebate']) {
     const input = sources();
-    const finance = structuredClone(await input.preview('wwi-finance', 'trace_measure'));
-    const result = mcpResponseSchemas.trace_measure.parse(finance.result);
+    const finance = structuredClone(await input.preview('wwi-finance', 'mg_explain_variance'));
+    const result = mcpResponseSchemas.mg_explain_variance.parse(finance.result);
     if (problem === 'partial') result.coverage.state = 'PARTIAL';
-    else result.upstream.measures.pop();
+    else result.primaryOnlyInputs.pop();
     input.preview.mockResolvedValueOnce({ ...finance, result });
     await expect(askDemo(comparison, access(), input, vi.fn())).rejects.toThrow();
     expect(input.summary).not.toHaveBeenCalled();
@@ -255,4 +273,71 @@ it('keeps graph links scoped and rejects changed formulas, sample versions and i
   expect(() =>
     reconcile({ ...sample, rows: sample.rows.slice(1) }, may.filter, observedAt),
   ).toThrow();
+});
+
+it('routes total-only prompts to Fabric IQ and confines responses to the requested model', async () => {
+  const input = sources(),
+    log = vi.fn<(event: DemoRead) => void>();
+  const turn = intent('What was Finance Net Revenue in May 2016?');
+  const microsoft = { ...access(), scope: { metricGraph: 'off', fabricIq: true } as const };
+  const result = await askDemo(turn, microsoft, input, log);
+  expect(result).toMatchObject({
+    kind: 'total',
+    totals: [{ model: 'wwi-finance', cents: 483119999 }],
+  });
+  expect(input.preview).not.toHaveBeenCalled();
+  expect(log.mock.calls.map(([r]) => [r.provider, r.tool])).toEqual([
+    ['Microsoft Fabric IQ', 'GetSemanticModelSchema'],
+    ['Microsoft Fabric IQ', 'ExecuteQuery'],
+  ]);
+  expect(JSON.stringify(log.mock.calls)).not.toMatch(/Rebates|wwi-sales|rows/);
+  expect(intent('What about Sales?', turn)).toMatchObject({
+    topic: 'total',
+    model: 'wwi-sales',
+    filter: turn.filter,
+  });
+  await expect(askDemo(comparison, microsoft, input, log)).rejects.toThrow();
+  expect(input.summary).toHaveBeenCalledTimes(1);
+  expect(input.preview).not.toHaveBeenCalled();
+});
+it('keeps approval, definitions and drift in MetricGraph without querying data', async () => {
+  const input = sources(),
+    log = vi.fn<(event: DemoRead) => void>();
+  const metadata = { ...access(), scope: { metricGraph: 'both', fabricIq: false } as const };
+  const definitions = intent('Compare the Finance and Sales definitions of Net Revenue');
+  expect(await askDemo(definitions, metadata, input, log)).toMatchObject({
+    kind: 'definitions',
+    primaryOnlyInputs: ['Rebates'],
+  });
+  const approval = intent('Is either definition approved for board reporting?', definitions);
+  expect(await askDemo(approval, metadata, input, log)).toMatchObject({
+    kind: 'records',
+    records: [{ label: 'Approval unverified' }, { label: 'Approval unverified' }],
+  });
+  const drift = intent('When did the definitions diverge?', approval);
+  expect(await askDemo(drift, metadata, input, log)).toMatchObject({
+    kind: 'records',
+    records: [{ label: 'Baseline required' }, { label: 'Baseline required' }],
+  });
+  expect(
+    log.mock.calls.every(([r]) => r.provider === 'MetricGraph' && r.tool.startsWith('mg_')),
+  ).toBe(true);
+  expect(input.summary).not.toHaveBeenCalled();
+  await expect(askDemo(comparison, metadata, input, log)).rejects.toThrow();
+  expect(input.summary).not.toHaveBeenCalled();
+});
+
+it('separates impact, history and write prompts from query requests', () => {
+  expect(
+    intent('Which Power BI visuals would break if we changed Net Revenue?', comparison).topic,
+  ).toBe('visuals');
+  expect(intent('When did Net Revenue change?', comparison).topic).toBe('drift');
+  expect(intent('Has Net Revenue changed since the last scan?', comparison).topic).toBe('drift');
+  expect(intent('How is Net Revenue calculated in Finance and Sales?').topic).toBe('inputs');
+  for (const q of [
+    'Approve Net Revenue for board reporting',
+    'Change Net Revenue',
+    'Certify both definitions',
+  ])
+    expect(typeof interpret(q, comparison)).toBe('string');
 });

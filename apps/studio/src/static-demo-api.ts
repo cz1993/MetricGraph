@@ -27,6 +27,7 @@ type DemoFile =
   | 'wwi-graph.json'
   | 'mcp-wwi-finance.json'
   | 'mcp-wwi-sales.json'
+  | 'mcp-wwi-pair.json'
   | 'kpi-records.json'
   | 'measures.json'
   | 'reviews.json'
@@ -240,16 +241,24 @@ export async function staticDemoApi<T>(path: string, init?: RequestInit): Promis
     return { mode: 'demo', minutes: 15, grants: [] } as T;
   if (url.pathname === '/api/v1/connections/mcp/preview') {
     const {
-      tool = 'trace_measure',
+      tool = 'mg_trace_business_lineage',
       scopeId,
       modelId,
-    } = body<{ tool?: string; scopeId: string; modelId: string }>(init);
+      comparisonModelId,
+    } = body<{ tool?: string; scopeId: string; modelId: string; comparisonModelId?: string }>(init);
     if (
       scopeId !== 'scope-enterprise-demo' ||
       (modelId !== 'wwi-finance' && modelId !== 'wwi-sales')
     )
       throw new Error('This sample only includes WWI Finance and Sales tools.');
-    const previews = await loadFile<Record<string, T>>(`mcp-${modelId}.json`);
+    if (
+      comparisonModelId !== undefined &&
+      (modelId !== 'wwi-finance' || comparisonModelId !== 'wwi-sales')
+    )
+      throw new Error('Invalid WWI model pair.');
+    const previews = await loadFile<Record<string, T>>(
+      comparisonModelId ? 'mcp-wwi-pair.json' : `mcp-${modelId}.json`,
+    );
     if (!Object.hasOwn(previews, tool)) throw new Error('Unknown sample tool.');
     return previews[tool]!;
   }

@@ -244,6 +244,7 @@ it('traces an authorized scan from a source through nested measures to specific 
       { provenance: { coverageState: 'PARTIAL', confidence: 0.65 } },
     ]);
     const actor = { id: 'development-user', tenantId: 'synthetic-tenant' };
+    expect(await runtime.previousLineage(actor, model)).toBeNull();
     const graph = await runtime.graph({
       actor,
       scopeId: 'shared',
@@ -271,6 +272,9 @@ it('traces an authorized scan from a source through nested measures to specific 
     await new ScanWorker(store, providers, 'worker').runOnce();
     const replacement = (await read()).json<ModelLineage>();
     expect(replacement.checksum).not.toEqual(model.checksum);
+    expect((await runtime.previousLineage(actor, replacement))?.checksum).toBe(model.checksum);
+    expect(await runtime.previousLineage({ ...actor, tenantId: 'wrong' }, replacement)).toBeNull();
+    expect(await runtime.previousLineage(actor, model)).toBeNull();
     expect(replacement.tables.find((t) => t.name === 'Sales')!.sourceIds).toEqual([]);
     expect(await ingestion()).toEqual(initial);
     await database.exec(`INSERT INTO scan_jobs(id,scope_id,type,status,stage,started_by,created_at,updated_at)

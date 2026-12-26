@@ -1,14 +1,21 @@
-import { mcpResponseSchemas } from '@metricgraph/contracts';
+import { mcpResponseSchemas, type BindingReview } from '@metricgraph/contracts';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { wwiModels } from '@metricgraph/test-fixtures';
+import { wwiModels, wwiRegistry } from '@metricgraph/test-fixtures';
 import { vi } from 'vitest';
 import { readMode } from './index.js';
 import { createDemoReader, createLiveReader, createMetadataServer } from './server.js';
-import { metadataError, readMetadata, toolNames } from './read.js';
+import {
+  metadataError,
+  previewArguments,
+  readMetadata,
+  toolNames,
+  governanceEvidence,
+} from './read.js';
 
 const finance = wwiModels.find((m) => m.modelId === 'wwi-finance')!;
+const sales = wwiModels.find((m) => m.modelId === 'wwi-sales')!;
 const net = finance.measures.find((m) => m.name === 'Net Revenue')!;
 const environment = {
   METRICGRAPH_MCP_ORIGIN: 'https://metricgraph.example',
@@ -16,20 +23,20 @@ const environment = {
 };
 const json = (value: unknown, status = 200) =>
   new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } });
-const listResult = () => readMetadata(finance, 'list_measures', { search: 'Net Revenue' });
+const listResult = () => readMetadata(finance, 'mg_resolve_metric', { search: 'Net Revenue' });
 
 describe('read-only metadata allowlist', () => {
   it('reads visible names, dependency metadata and actual PBIR visual fields', () => {
-    const list = mcpResponseSchemas.list_measures.parse(listResult());
+    const list = mcpResponseSchemas.mg_resolve_metric.parse(listResult());
     expect(list.measures).toContainEqual({ id: net.id, name: 'Net Revenue', table: net.tableName });
     expect(list.dataTrust).toBe('UNTRUSTED_METADATA');
-    const trace = mcpResponseSchemas.trace_measure.parse(
-      readMetadata(finance, 'trace_measure', { measureId: net.id }),
+    const trace = mcpResponseSchemas.mg_trace_business_lineage.parse(
+      readMetadata(finance, 'mg_trace_business_lineage', { measureId: net.id }),
     );
     expect(trace.measure.id).toBe(net.id);
     expect(trace.upstream.measures.length + trace.upstream.columns.length).toBeGreaterThan(0);
-    const reports = mcpResponseSchemas.report_usage.parse(
-      readMetadata(finance, 'report_usage', { measureId: net.id }),
+    const reports = mcpResponseSchemas.mg_assess_change_impact.parse(
+      readMetadata(finance, 'mg_assess_change_impact', { measureId: net.id }),
     );
     expect(reports.reports.length).toBeGreaterThan(0);
     expect(reports.reports[0]!.visuals[0]!.fields.some((f) => f.role)).toBe(true);
@@ -68,9 +75,9 @@ describe('read-only metadata allowlist', () => {
       role: 'Data',
     });
     const outputs = JSON.stringify([
-      readMetadata(model, 'list_measures', {}),
-      readMetadata(model, 'trace_measure', { measureId: net.id }),
-      readMetadata(model, 'report_usage', { measureId: net.id }),
+      readMetadata(model, 'mg_resolve_metric', { search: 'Revenue' }),
+      readMetadata(model, 'mg_trace_business_lineage', { measureId: net.id }),
+      readMetadata(model, 'mg_assess_change_impact', { measureId: net.id }),
     ]);
     for (const secret of [
       'PRIVATE_SERVER',
@@ -94,23 +101,23 @@ describe('read-only metadata allowlist', () => {
       'actor',
     ])
       expect(outputs).not.toContain('"' + forbidden + '"');
-    expect(() => readMetadata(model, 'trace_measure', { measureId: 'hidden-measure' })).toThrow(
-      metadataError,
-    );
+    expect(() =>
+      readMetadata(model, 'mg_trace_business_lineage', { measureId: 'hidden-measure' }),
+    ).toThrow(metadataError);
   });
 
   it('denies stale evidence, unknown tools, oversized input and every scope override', () => {
-    expect(() => readMetadata({ ...finance, stale: true }, 'list_measures', {})).toThrow(
-      metadataError,
-    );
+    expect(() =>
+      readMetadata({ ...finance, stale: true }, 'mg_resolve_metric', { search: 'Revenue' }),
+    ).toThrow(metadataError);
     for (const [tool, args] of [
       ['execute_query', {}],
-      ['list_measures', { search: 'x'.repeat(101) }],
-      ['list_measures', { modelId: 'another' }],
-      ['trace_measure', {}],
-      ['trace_measure', { measureId: net.id, scopeId: 'another' }],
-      ['report_usage', { measureId: net.id, token: 'SECRET' }],
-      ['list_measures', null],
+      ['mg_resolve_metric', { search: 'x'.repeat(101) }],
+      ['mg_resolve_metric', { modelId: 'another' }],
+      ['mg_trace_business_lineage', {}],
+      ['mg_trace_business_lineage', { measureId: net.id, scopeId: 'another' }],
+      ['mg_assess_change_impact', { measureId: net.id, token: 'SECRET' }],
+      ['mg_resolve_metric', null],
     ] as [string, unknown][])
       expect(() => readMetadata(finance, tool, args)).toThrow(metadataError);
   });
@@ -119,7 +126,7 @@ describe('read-only metadata allowlist', () => {
 describe('live metadata transport', () => {
   it('posts only the grant and strict tool arguments to the fixed HTTPS origin', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(json({ result: listResult() }));
-    const result = await createLiveReader(environment, fetchMock)('list_measures', {
+    const result = await createLiveReader(environment, fetchMock)('mg_resolve_metric', {
       search: 'Net Revenue',
     });
     expect(result).toEqual(listResult());
@@ -136,12 +143,12 @@ describe('live metadata transport', () => {
         accept: 'application/json',
         'x-metricgraph-mcp-grant': environment.METRICGRAPH_MCP_GRANT,
       },
-      body: JSON.stringify({ tool: 'list_measures', arguments: { search: 'Net Revenue' } }),
+      body: JSON.stringify({ tool: 'mg_resolve_metric', arguments: { search: 'Net Revenue' } }),
     });
     expect(options?.signal).toBeInstanceOf(AbortSignal);
     expect(JSON.stringify(options)).not.toContain('Authorization');
     await expect(
-      createLiveReader(environment, fetchMock)('list_measures', { scopeId: 'override' }),
+      createLiveReader(environment, fetchMock)('mg_resolve_metric', { scopeId: 'override' }),
     ).rejects.toThrow(metadataError);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -178,26 +185,35 @@ describe('live metadata transport', () => {
     ];
     for (const response of responses) {
       const read = createLiveReader(environment, vi.fn<typeof fetch>().mockResolvedValue(response));
-      await expect(read('list_measures', {})).rejects.toThrow(metadataError);
+      await expect(read('mg_resolve_metric', { search: 'Revenue' })).rejects.toThrow(metadataError);
     }
     const read = createLiveReader(
       environment,
       vi.fn<typeof fetch>().mockRejectedValue(new Error('PRIVATE upstream credentials')),
     );
-    await expect(read('list_measures', {})).rejects.toThrow(metadataError);
+    await expect(read('mg_resolve_metric', { search: 'Revenue' })).rejects.toThrow(metadataError);
   });
 });
 
 describe('MCP SDK protocol', () => {
-  it('initializes, advertises exactly three read-only tools, reads metadata and denies overrides', async () => {
-    const server = createMetadataServer(createDemoReader(finance));
+  it('initializes, advertises exactly eight read-only tools, reads metadata and denies overrides', async () => {
+    const server = createMetadataServer(createDemoReader(finance, { comparison: sales }));
     const client = new Client({ name: 'offline-protocol-test', version: '1' });
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     await server.connect(serverTransport);
     await client.connect(clientTransport);
     try {
       const tools = await client.listTools();
-      expect(tools.tools.map((t) => t.name)).toEqual([...toolNames]);
+      expect(tools.tools.map((t) => t.name)).toEqual([
+        'mg_resolve_metric',
+        'mg_compare_definitions',
+        'mg_explain_variance',
+        'mg_trace_business_lineage',
+        'mg_assess_change_impact',
+        'mg_detect_definition_drift',
+        'mg_get_governance_evidence',
+        'mg_get_evidence_graph',
+      ]);
       expect(
         tools.tools.every(
           (t) => t.annotations?.readOnlyHint && t.inputSchema.additionalProperties === false,
@@ -206,7 +222,7 @@ describe('MCP SDK protocol', () => {
       for (const name of toolNames) {
         const result = await client.callTool({
           name,
-          arguments: name === 'list_measures' ? { search: 'Net Revenue' } : { measureId: net.id },
+          arguments: previewArguments(finance, name, net.id, sales),
         });
         expect(result.isError).not.toBe(true);
         expect(result.structuredContent).toMatchObject({
@@ -214,8 +230,14 @@ describe('MCP SDK protocol', () => {
           model: { id: finance.modelId },
         });
       }
+      const peer = await client.callTool({
+        name: 'mg_resolve_metric',
+        arguments: { search: 'Net Revenue', target: 'comparison' },
+      });
+      expect(peer.isError).not.toBe(true);
+      expect(peer.structuredContent).toMatchObject({ model: { id: sales.modelId } });
       const denied = await client.callTool({
-        name: 'trace_measure',
+        name: 'mg_trace_business_lineage',
         arguments: { measureId: net.id, scopeId: 'other' },
       });
       expect(denied.isError).toBe(true);
@@ -240,7 +262,10 @@ describe('MCP SDK protocol', () => {
     await server.connect(serverTransport);
     await client.connect(clientTransport);
     try {
-      const result = await client.callTool({ name: 'list_measures', arguments: {} });
+      const result = await client.callTool({
+        name: 'mg_resolve_metric',
+        arguments: { search: 'Revenue' },
+      });
       expect(result).toMatchObject({
         isError: true,
         content: [{ type: 'text', text: metadataError }],
@@ -267,7 +292,7 @@ describe('MCP SDK protocol', () => {
     await client.connect(transport);
     try {
       const result = await client.callTool({
-        name: 'list_measures',
+        name: 'mg_resolve_metric',
         arguments: { search: 'Net Revenue' },
       });
       expect(result.isError).not.toBe(true);
@@ -288,5 +313,273 @@ describe('MCP SDK protocol', () => {
       ['--demo', '--origin', 'https://other.example'],
     ])
       expect(() => readMode(args)).toThrow('exactly one mode');
+  });
+});
+
+describe('metric evidence capabilities', () => {
+  it('returns candidate ambiguity without granting authority and requires a meaningful search', () => {
+    const duplicate = structuredClone(finance);
+    duplicate.measures.push({ ...net, id: 'other-net', tableName: 'Other' });
+    expect(
+      mcpResponseSchemas.mg_resolve_metric.parse(
+        readMetadata(duplicate, 'mg_resolve_metric', { search: 'Net Revenue' }),
+      ),
+    ).toMatchObject({
+      resolution: 'AMBIGUOUS',
+      approval: 'NOT_ESTABLISHED',
+      measures: expect.arrayContaining([{ id: 'other-net', name: 'Net Revenue', table: 'Other' }]),
+    });
+    for (const search of ['', '   '])
+      expect(() => readMetadata(finance, 'mg_resolve_metric', { search })).toThrow();
+    expect(() => readMetadata(finance, 'list_measures', {})).toThrow();
+  });
+  it('discovers comparison candidate IDs only within a reviewed pair', () => {
+    const tool = 'mg_resolve_metric';
+    const input = { search: 'Net Revenue', target: 'comparison' };
+    expect(() => readMetadata(finance, tool, input)).toThrow();
+    expect(() =>
+      readMetadata(finance, tool, input, { comparison: { ...sales, scopeId: 'other' } }),
+    ).toThrow();
+    expect(() =>
+      readMetadata(finance, tool, input, { comparison: { ...sales, stale: true } }),
+    ).toThrow();
+    const result = mcpResponseSchemas[tool].parse(
+      readMetadata(finance, tool, input, { comparison: sales }),
+    );
+    expect(result.model.id).toBe('wwi-sales');
+    expect(result.measures).toContainEqual({
+      id: 'wwi-sales-net-revenue',
+      name: 'Net Revenue',
+      table: 'Sales',
+    });
+    const primary = mcpResponseSchemas[tool].parse(
+      readMetadata(finance, tool, { search: 'Net Revenue' }, { comparison: sales }),
+    );
+    expect(primary.model.id).toBe('wwi-finance');
+  });
+  it('compares only the reviewed model pair and identifies inputs without inventing amounts', () => {
+    const args = { measureId: net.id, comparisonMeasureId: 'wwi-sales-net-revenue' };
+    for (const tool of ['mg_compare_definitions', 'mg_explain_variance'] as const) {
+      const result = mcpResponseSchemas[tool].parse(
+        readMetadata(finance, tool, args, { comparison: sales }),
+      );
+      expect(result).toMatchObject({
+        definitionMatch: 'DIFFERENT',
+        primaryOnlyInputs: ['Rebates'],
+        comparisonOnlyInputs: [],
+        numericalVariance: 'NOT_EVALUATED',
+      });
+      expect(result.sharedInputs).toEqual(['Gross Sales', 'Returns', 'Discounts']);
+      expect(result.peer.model.id).toBe('wwi-sales');
+      expect(() => readMetadata(finance, tool, args)).toThrow();
+      expect(() =>
+        readMetadata(finance, tool, args, { comparison: { ...sales, scopeId: 'unreviewed' } }),
+      ).toThrow();
+      expect(() =>
+        readMetadata(finance, tool, args, { comparison: { ...sales, stale: true } }),
+      ).toThrow();
+      expect(() =>
+        readMetadata(
+          finance,
+          tool,
+          { ...args, comparisonMeasureId: net.id },
+          { comparison: sales },
+        ),
+      ).toThrow();
+    }
+    const partial = { ...finance, gaps: ['REDACTED GAP'] };
+    expect(
+      mcpResponseSchemas.mg_explain_variance.parse(
+        readMetadata(partial, 'mg_explain_variance', args, { comparison: sales }),
+      ).evidence.status,
+    ).toBe('PARTIAL');
+  });
+  it('traces redacted source coverage and separates direct from dependent visual use', () => {
+    const trace = mcpResponseSchemas.mg_trace_business_lineage.parse(
+      readMetadata(finance, 'mg_trace_business_lineage', { measureId: net.id }),
+    );
+    expect(trace.sources).toMatchObject({ labels: 'REDACTED', bookOfRecord: 'UNASSIGNED' });
+    expect(trace.sources.observedCount).toBeGreaterThan(0);
+    const { steps } = trace.sources;
+    expect(steps.map((s) => s.kind)).toEqual(
+      expect.arrayContaining(['Source', 'Transformation', 'Warehouse table']),
+    );
+    expect(steps.some((s) => s.feedsTables.length > 0)).toBe(true);
+    expect(
+      steps.flatMap((s) => s.upstream).every((ref) => steps.some((step) => step.ref === ref)),
+    ).toBe(true);
+    for (const asset of finance.assets) expect(JSON.stringify(steps)).not.toContain(asset.id);
+    const impact = mcpResponseSchemas.mg_assess_change_impact.parse(
+      readMetadata(finance, 'mg_assess_change_impact', { measureId: net.id }),
+    );
+    const visuals = impact.reports.flatMap((r) => r.visuals);
+    expect(visuals).toHaveLength(4);
+    expect(visuals.filter((v) => v.direct)).toHaveLength(2);
+    expect(visuals.find((v) => v.name === 'Cumulative revenue')).toMatchObject({
+      direct: false,
+      via: [{ name: 'Net Revenue YTD' }],
+    });
+    expect(impact.change).toBe('NOT_EXECUTED');
+  });
+  it('requires an earlier authorized baseline for history and suppresses newly hidden labels', () => {
+    const tool = 'mg_detect_definition_drift';
+    const input = { measureId: net.id };
+    expect(mcpResponseSchemas[tool].parse(readMetadata(finance, tool, input))).toMatchObject({
+      status: 'BASELINE_REQUIRED',
+      baseline: null,
+      evidence: { status: 'UNAVAILABLE' },
+    });
+    expect(() => readMetadata(finance, tool, input, { baseline: sales })).toThrow();
+    const old = structuredClone(finance);
+    old.observedAt = '2016-06-01T00:00:00Z';
+    old.checksum = 'baseline-snapshot';
+    old.measures[0]!.expression = '[Gross Sales] - [Returns] - [Discounts]';
+    old.measures[0]!.dependencies = old.measures[0]!.dependencies.filter(
+      (id) => !id.endsWith('-rebates'),
+    );
+    expect(
+      mcpResponseSchemas[tool].parse(readMetadata(finance, tool, input, { baseline: old })),
+    ).toMatchObject({ status: 'CHANGED', addedInputs: ['Rebates'], removedInputs: [] });
+    const missing = { ...old, measures: old.measures.filter((m) => m.id !== net.id) };
+    expect(readMetadata(finance, tool, input, { baseline: missing })).toMatchObject({
+      status: 'BASELINE_REQUIRED',
+    });
+    expect(() =>
+      readMetadata(finance, tool, input, { baseline: { ...old, sourceId: 'other' } }),
+    ).toThrow();
+    const hidden = structuredClone(finance);
+    hidden.measures.find((m) => m.name === 'Discounts')!.hidden = true;
+    hidden.measures.find((m) => m.name === 'Discounts')!.name = 'PRIVATE_DISCOUNT';
+    const output = JSON.stringify(readMetadata(hidden, tool, input, { baseline: old }));
+    expect(output).not.toContain('PRIVATE_DISCOUNT');
+    expect(output).not.toContain('Discounts');
+  });
+  it('returns real in-review contract references and refuses stale or mismatched approvals', () => {
+    const registry = { ...wwiRegistry, bindingReviews: [] };
+    expect(governanceEvidence(finance, net.id, registry)).toMatchObject({
+      status: 'IN_REVIEW',
+      approvalIds: [],
+      validation: 'UNKNOWN',
+    });
+    const governance = governanceEvidence(finance, net.id, registry);
+    const result = mcpResponseSchemas.mg_get_governance_evidence.parse(
+      readMetadata(finance, 'mg_get_governance_evidence', { measureId: net.id }, { governance }),
+    );
+    expect(result.governance.contractIds).toHaveLength(1);
+    expect(() =>
+      readMetadata(
+        finance,
+        'mg_get_governance_evidence',
+        { measureId: net.id },
+        { governance: { ...governance, measureId: 'other' } },
+      ),
+    ).toThrow();
+    expect(() =>
+      readMetadata(
+        finance,
+        'mg_get_governance_evidence',
+        { measureId: net.id },
+        { governance: { ...governance, status: 'APPROVED', validation: 'PASSED' } },
+      ),
+    ).toThrow();
+    const unknown = mcpResponseSchemas.mg_get_governance_evidence.parse(
+      readMetadata(finance, 'mg_get_governance_evidence', { measureId: net.id }),
+    );
+    expect(unknown).toMatchObject({
+      governance: { status: 'UNKNOWN' },
+      evidence: { status: 'UNAVAILABLE' },
+    });
+  });
+  it('accepts approval only when the current contract, implementation and review agree', () => {
+    const registry = structuredClone({
+      ...wwiRegistry,
+      bindingReviews: [] as BindingReview[],
+    });
+    const contract = registry.contractVersions.find((c) =>
+      registry.implementationBindings.some(
+        (b) => b.contractVersionId === c.id && b.measureId === net.id,
+      ),
+    )!;
+    const binding = registry.implementationBindings.find((b) => b.measureId === net.id)!;
+    contract.lifecycle = 'APPROVED';
+    contract.immutable = true;
+    binding.conformance = 'EXACT';
+    binding.validationState = 'PASSED';
+    registry.bindingReviews.push({
+      decisionId: 'review-decision',
+      bindingId: binding.id,
+      semanticModelId: finance.modelId,
+      sourceId: finance.sourceId,
+      sourceChecksum: 'm'.repeat(64),
+      validFrom: '2013-01-01',
+      validTo: null,
+      decidedAt: finance.observedAt,
+      measureId: net.id,
+      expressionHash: net.expressionHash,
+      contractVersionId: contract.id,
+      variantId: null,
+      projectionId: null,
+      grain: contract.grain,
+      timeBasis: contract.timeBasis,
+      unit: contract.unit,
+      format: contract.format,
+      conformance: 'EXACT',
+    });
+    expect(governanceEvidence(finance, net.id, registry, 'm'.repeat(64))).toMatchObject({
+      status: 'APPROVED',
+      approvalIds: ['review-decision'],
+    });
+    expect(governanceEvidence(finance, net.id, registry)).toMatchObject({
+      status: 'UNKNOWN',
+      approvalIds: [],
+    });
+    registry.bindingReviews[0]!.expressionHash = 'stale';
+    expect(governanceEvidence(finance, net.id, registry, 'm'.repeat(64))).toMatchObject({
+      status: 'UNKNOWN',
+      approvalIds: [],
+    });
+  });
+  it('returns a bounded graph with endpoint integrity and encoded scoped navigation', () => {
+    const result = mcpResponseSchemas.mg_get_evidence_graph.parse(
+      readMetadata(finance, 'mg_get_evidence_graph', { measureId: net.id }),
+    );
+    const ids = new Set(result.nodes.map((n) => n.id));
+    expect(result.nodes.some((n) => n.kind === 'VISUAL' && n.name === 'Net revenue KPI')).toBe(
+      true,
+    );
+    expect(result.edges.every((e) => ids.has(e.from) && ids.has(e.to))).toBe(true);
+    expect(result.nodes.length).toBeLessThanOrEqual(120);
+    const path = new URL(result.evidence.graphPath, 'https://example.invalid');
+    expect(Object.fromEntries(path.searchParams)).toMatchObject({
+      scopeId: finance.scopeId,
+      modelId: finance.modelId,
+      measureId: net.id,
+    });
+    expect(path.origin).toBe('https://example.invalid');
+  });
+  it('never exposes source labels, formulas or fact values through any of the eight tools', () => {
+    const model = structuredClone(finance);
+    model.sources = [{ id: 'PRIVATE_SOURCE', name: 'PRIVATE_SOURCE' }];
+    model.assets.forEach((a) => {
+      a.name = 'PRIVATE_SERVER';
+      a.connector = 'PRIVATE_CONNECTION';
+    });
+    model.measures[0]!.expression = 'PRIVATE_DAX';
+    const outputs = toolNames.map((tool) =>
+      readMetadata(model, tool, previewArguments(model, tool, net.id, sales), {
+        comparison: sales,
+      }),
+    );
+    const json = JSON.stringify(outputs);
+    for (const secret of [
+      'PRIVATE_SOURCE',
+      'PRIVATE_SERVER',
+      'PRIVATE_CONNECTION',
+      'PRIVATE_DAX',
+      'sampleAmounts',
+      'expression',
+      'actor',
+    ])
+      expect(json).not.toContain(secret);
   });
 });
