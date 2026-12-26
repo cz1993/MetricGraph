@@ -243,7 +243,23 @@ test('2D fits a narrow screen and a drag on a field pans without changing select
   await expect(graph.getByRole('button', { name: /Revenue register/ })).toBeInViewport();
   await graph.press('Escape');
   await expect(page.getByRole('button', { name: 'Reset view' })).toBeVisible();
+  for (let i = 0; i < 10; i++) await graph.press('+');
+  await expect(page.locator('.zoom-value')).toHaveText('800%');
   await page.getByRole('button', { name: 'Collapse upstream' }).click();
+  await expect(page.locator('.zoom-value')).toHaveText('800%');
+  await expect
+    .poll(() =>
+      center.evaluate((el) => {
+        const card = el.getBoundingClientRect();
+        const box = el.closest('.flow-viewport')!.getBoundingClientRect();
+        return Math.hypot(
+          card.left + card.width / 2 - (box.left + box.width / 2),
+          card.top + card.height / 2 - (box.top + box.height / 2),
+        );
+      }),
+    )
+    .toBeLessThan(1);
+  await graph.press('Home');
   await expect(center).toBeInViewport({ ratio: 1 });
   await page
     .getByLabel('Find node', { exact: true })

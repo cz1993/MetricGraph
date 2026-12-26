@@ -93,11 +93,12 @@ export function attachControls(canvas: HTMLElement, scene: Scene, input: Input, 
   // Follow the same card across layouts, or return to the measure if it is hidden.
   function restoreCard() {
     if (!focusedCard) return;
-    const index = scene.index.get(focusedCard);
-    if (index === undefined) {
-      focusedCard = undefined;
-      view = { ...home, zoom: view.zoom };
-    } else view = { ...view, pivot: positions[index]! };
+    if (!scene.index.has(focusedCard)) {
+      focusedCard = scene.center;
+      view = { ...view, dx: 0, dy: 0 };
+    }
+    // The ontology band shifts the measure above the middle of the sheet.
+    if (focusedCard) view = { ...view, pivot: positions[scene.index.get(focusedCard)!]! };
   }
   function focus(index: number) {
     const point = positions[index];
