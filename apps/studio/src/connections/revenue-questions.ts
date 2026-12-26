@@ -26,6 +26,8 @@ export const isAmount = (intent: Intent) =>
 
 const unsupported =
   'I can trace Net Revenue to measures and Power BI visuals, or compare Finance and Sales. Which would you like to explore?';
+const measureHelp =
+  'I can trace visuals and measures for Net Revenue only. Ask which visuals depend on Net Revenue, or ask how rebates explain the gap.';
 const dateHelp =
   'Choose a single year or month from January 2013 through May 2016. For example, try “What about May 2016?”';
 const regionHelp =
@@ -49,6 +51,29 @@ export function interpret(text: string, previous?: Intent): Intent | string {
     )
   )
     return unsupported;
+  const binding =
+    /\b(visuals?|reports?|charts?|dashboards?|cards?|pages?|measures?|dependencies|depends? on|downstream|used|usage|affected|impacted)\b/.test(
+      q,
+    );
+  const otherMetric =
+    /\b(gross sales|booked sales|returns?|discounts?|average invoice|rebate exposure|revenue after rebates|revenue py|revenue yoy|revenue per|total sales)\b/.test(
+      q,
+    );
+  if (
+    (otherMetric && (binding || !q.includes('net revenue'))) ||
+    (binding && /\brebates?\b/.test(q) && !/\b(gap|difference|variance|net revenue)\b/.test(q))
+  )
+    return measureHelp;
+  // An explicit object of a usage question must be Net Revenue or a reference
+  // to the current metric. Unknown names cannot select Net Revenue by default.
+  const target = q.match(
+    /\b(?:visuals?|reports?|charts?|measures?|pages?) (?:directly |indirectly )?(?:use|uses|show|depend on|reference|rely on) (?:the )?(.+)/,
+  )?.[1];
+  if (
+    target &&
+    !/^(?:(?:wwi )?(?:finance|sales)s? )?(?:net revenue|it|this|that|them)\b/.test(target)
+  )
+    return measureHelp;
   const all = /\b(full sample|entire sample|overall|reset filters|all data)\b/.test(q);
   const allDates = all || /\b(all (dates|months|years|time)|whole period)\b/.test(q);
   const allRegions = all || /\b(all (regions|territories)|every territory)\b/.test(q);
@@ -94,20 +119,21 @@ export function interpret(text: string, previous?: Intent): Intent | string {
   const filtered = Boolean(
     named.length || dates.length || regions.length || allDates || allRegions,
   );
-  if (filtered) {
-    // An unrecognised filter must not silently return an all-territory total.
-    const location = q.match(/\b(?:in|for|from|within)\s+(?:the )?([a-z]+)/g) ?? [];
-    for (const place of location) {
-      const first = place.split(' ').at(-1)!;
-      if (
-        !months.some((m) => m.toLowerCase().startsWith(first)) &&
-        !territories.some((t) => t.toLowerCase().startsWith(first)) &&
-        !/^(sales|finance|wwi|all|both|net|this|that|each|rebates|revenue|the|my|our|power|graph|full)$/.test(
-          first,
-        )
+  // A place can be the only filter. Reject unrecognized locations even
+  // when there is no explicit date or previously selected territory.
+  for (const match of q.matchAll(/\b(?:in|for|from|within|across)\s+(?:the )?([a-z]+)/g)) {
+    const first = match[1]!;
+    if (
+      months.some((m) => [m.toLowerCase(), m.slice(0, 3).toLowerCase()].includes(first)) ||
+      regions.some((t) => t.toLowerCase().split(' ')[0] === first)
+    )
+      continue;
+    if (
+      !/^(sales|finance|wwi|all|both|net|this|that|each|rebates?|revenue|the|my|our|power|graph|full|how|these|those|which|their|calculations?|calculating|models?|measures?|reports?|visuals?|it|them|terms|two|any|differences?|either|one|different|another|what|comparison|usd|place|dax)$/.test(
+        first,
       )
-        return regionHelp;
-    }
+    )
+      return regionHelp;
   }
   const sales = /\bsales\b/.test(q.replace(/gross sales/g, ''));
   const finance = /\bfinance\b/.test(q);
@@ -144,7 +170,8 @@ export function interpret(text: string, previous?: Intent): Intent | string {
     /\b(what if|would|align\w*|corrected|fix)\b/.test(q) &&
     (rebate || (previous && isAmount(previous)))
   ) {
-    if (/\b(removed?|excluded?|omit\w*|without|ignore\w*)\b/.test(q)) return unsupported;
+    if (/\b(removed?|excluded?|omit\w*|without|ignore\w*|didnt|doesnt|not|never)\b/.test(q))
+      return unsupported;
     return result('alignment');
   }
   if (
@@ -160,25 +187,28 @@ export function interpret(text: string, previous?: Intent): Intent | string {
     !visuals
   )
     return result('dependents');
+  if (
+    previous &&
+    !filtered &&
+    !sales &&
+    !finance &&
+    !rebate &&
+    !visuals &&
+    /\b(evidence|graph|verify|prove|proof|show me how|back that up)\b/.test(q)
+  )
+    return { ...previous, evidenceOnly: true };
   if (visuals || usage !== 'all' || /\b(downstream|where is|what depends on)\b/.test(q))
     return result('visuals');
   if (finance && sales) return result('comparison');
   if (rebate) return result('rebates');
   if (
-    /\b(upstream|calculated?|calculations?|formula|inputs?|derived|definition|define\w*|deduct\w*|subtract\w*|components?|depends? on|made up|lineage|sources?|comes? from|book of record)\b/.test(
+    /\b(upstream|feeds?|calculated?|calculations?|dax|formulas?|inputs?|derived|definition|define\w*|deduct\w*|subtract\w*|components?|depends? on|made up|lineage|sources?|comes? from|book of record)\b/.test(
       q,
     )
   )
     return result('inputs');
   if (filtered && (previous || /\b(net revenue|finance|sales|rebates?)\b/.test(q)))
     return result(previous && isAmount(previous) ? previous.topic : 'comparison');
-  if (
-    /\b(evidence|graph|verify|prove|proof|show me how|back that up)\b/.test(q) &&
-    previous &&
-    !sales &&
-    !finance
-  )
-    return { ...previous, evidenceOnly: true };
   if ((sales || finance) && (previous || /\b(net revenue|rebates?)\b/.test(q))) {
     if (previous?.topic === 'visuals' && !/\bwhy\b/.test(q))
       return { ...result('visuals'), usage: previous.usage };

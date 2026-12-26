@@ -113,9 +113,33 @@ it.each([
   'Compare Southwest vs External',
   '2016-99',
   'May 2016 in London',
+  'How big is the gap in London?',
+  'Why is Net Revenue different between Finance and Sales in California?',
+  'Which visuals use Rebates?',
+  'Which visuals rely on Booked Sales?',
+  'What measures depend on discounts?',
+  'Which visuals use Order Volume?',
+  'How are returns calculated?',
   '2027',
 ])('asks for clarification instead of silently generalizing %s', (text) => {
   expect(typeof interpret(text, comparison)).toBe('string');
+});
+it('keeps valid territories and pronouns distinct from unsupported names, even after filtering', () => {
+  expect(interpret('How big is the gap in London?', southwest)).toMatch(/Choose one WWI territory/);
+  expect(interpret('Which visuals use Rebates?', southwest)).toMatch(/Net Revenue only/);
+  expect(intent('Which visuals use it?', southwest)).toMatchObject({
+    topic: 'visuals',
+    model: 'both',
+  });
+  expect(intent('Which visuals use the Sales Net Revenue measure?')).toMatchObject({
+    topic: 'visuals',
+    model: 'wwi-sales',
+  });
+  expect(
+    intent('Why is Net Revenue different in Finance and Sales in Great Lakes?').filter.territory,
+  ).toBe('Great Lakes');
+  expect(intent('How can I see the DAX?', comparison).topic).toBe('inputs');
+  expect(intent('Where is the evidence?', comparison).evidenceOnly).toBe(true);
 });
 it('uses both verified dependencies and the separately disclosed reconciliation in cents', async () => {
   const input = sources(),

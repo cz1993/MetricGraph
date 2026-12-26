@@ -271,6 +271,11 @@ test('a declined extension, unsupported question and credential warning disclose
   await expect(history(page)).toContainText('Comparison declined');
   await ask(page, 'How many customers made a profit?');
   await expect(answer(page).last()).toContainText('I can trace Net Revenue');
+  await ask(page, 'How big is the gap in London?');
+  await expect(answer(page).last()).toContainText('Choose one WWI territory');
+  await ask(page, 'Which visuals use Rebates?');
+  await expect(answer(page).last()).toContainText('Net Revenue only');
+  await expect(answer(page).last().getByRole('link')).toHaveCount(0);
   await composer(page).fill('password=example');
   await expect(page.getByRole('alert')).toContainText('Remove credentials');
   await expect(button(page, 'Ask my AI')).toBeDisabled();
