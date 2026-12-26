@@ -45,6 +45,20 @@ it('fits distinct records inside their lanes and keeps the center on the same ax
     }
   }
 });
+it('keeps the WWI register paths inside the fitted graph', () => {
+  const finance = demoLineage('wwi-finance')!;
+  const full = measureNetwork(finance, 'wwi-finance-net-revenue', startReview(finance));
+  const layout = flowLayout(full, 'combined');
+  const view = networkView(full, { layer: 'combined', upstream: true, downstream: true });
+  const scene = buildScene(view, new Map(), true, layout);
+  const cards = scene.nodes.map((node) => layout.cards.get(node.id)!);
+  const paths = scene.links
+    .filter((edge) => edge.type === 'PROPOSED_AUTHORITY')
+    .map((edge) => flowPath(cards[edge.from]!, cards[edge.to]!, edge, layout));
+  expect(paths.length).toBeGreaterThan(0);
+  for (const path of paths) expect(path).not.toMatch(/H-/);
+});
+
 it('keeps an odd number of dependent measures below the header and clear of a direct binding', () => {
   const first = net.nodes.find((n) => n.kind === 'ObservedMeasure' && n.layout.x > 0)!;
   const nodes = [...net.nodes, { ...first, id: 'third-consumer' }];

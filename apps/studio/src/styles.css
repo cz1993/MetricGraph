@@ -23,21 +23,44 @@
 }
 
 .static-demo-banner {
-  min-height: 34px;
+  min-height: var(--demo-banner-height);
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: var(--space-sm);
-  padding: var(--space-xs) 20px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2xs) var(--space-md);
+  padding: var(--space-2xs) var(--space-lg);
   background: var(--tint);
   color: var(--text);
   border-bottom: 1px solid var(--border);
   font-size: 12px;
 }
 
+.static-demo-banner nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2xs) var(--space-md);
+}
 .static-demo-banner a {
   color: var(--accent-hover);
   font-weight: 700;
+  line-height: 24px;
+  text-underline-offset: 3px;
+}
+@media (max-width: 780px) {
+  .app-provider.static-demo {
+    --demo-banner-height: 56px;
+  }
+  .static-demo-banner {
+    justify-content: center;
+    text-align: center;
+    padding-inline: var(--space-xs);
+  }
+  .static-demo-banner nav {
+    width: 100%;
+    column-gap: var(--space-sm);
+  }
 }
 
 .app-provider.app-provider {
@@ -2946,11 +2969,6 @@ main :where(p, small, h1, h2, h3, h4, dd, li, pre, strong) {
   }
   .coverage-panel {
     padding: 20px var(--space-md);
-  }
-  .static-demo-banner {
-    flex-wrap: wrap;
-    gap: var(--space-2xs);
-    text-align: center;
   }
   .overview-governance-score {
     grid-template-columns: 1fr;

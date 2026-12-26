@@ -127,7 +127,8 @@ export function flowLayout(
   let sourceBottom = cy + sourceHeight / 2;
   for (const n of [...books, ...sources]) {
     const h = n.kind === 'BookOfRecord' ? 80 : 64;
-    put(n, 10, sourceBottom - h - 4, 144, h);
+    // Leave room for the 12px return path between nonadjacent sources.
+    put(n, 16, sourceBottom - h - 4, 144, h);
     sourceBottom -= h + 8;
   }
   let y = cy - modelHeight / 2;

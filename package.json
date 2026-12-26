@@ -19,6 +19,7 @@
     "db:verify": "vitest run tools/migrations.test.ts",
     "demo:build": "npm run demo:generate && VITE_METRICGRAPH_STATIC_DEMO=true VITE_METRICGRAPH_BASE=/MetricGraph/ npm run build -w @metricgraph/studio",
     "demo:generate": "tsx tools/generate-demo-data.ts",
+    "demo:verify": "tsx tools/check-pages.ts",
     "docs:check": "tsx tools/check-doc-links.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

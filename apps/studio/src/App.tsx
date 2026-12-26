@@ -331,7 +331,13 @@ function Sidebar() {
       <div className="environment">
         <DataAreaRegular aria-hidden />
         <span>
-          {demo ? 'Synthetic data' : session.data ? 'Metadata access' : 'Session status'}
+          {staticDemo
+            ? 'Public demo'
+            : demo
+              ? 'Synthetic data'
+              : session.data
+                ? 'Metadata access'
+                : 'Session status'}
           <small>
             {staticDemo
               ? 'Browser session only'
@@ -379,13 +385,16 @@ export default function App() {
           Skip to main content
         </a>
         {staticDemo ? (
-          <div className="static-demo-banner" role="status">
-            <strong>GitHub Pages demo</strong>
+          <div className="static-demo-banner">
             <span>
-              Representative synthetic metadata. Session-local interactions. No tenant access or
-              production writes.
+              <strong>Public demo</strong> · Sample and synthetic data · No tenant access
             </span>
-            <a href="https://github.com/cz1993/MetricGraph">View source</a>
+            <nav aria-label="Demo tour">
+              <Link to="/revenue">Net Revenue</Link>
+              <Link to="/graph">Trace lineage</Link>
+              <Link to="/connections?method=mcp">Ask with MCP</Link>
+              <a href="https://github.com/cz1993/MetricGraph">GitHub ↗</a>
+            </nav>
           </div>
         ) : null}
         <div className="app-shell">

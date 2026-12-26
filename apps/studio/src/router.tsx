@@ -22,7 +22,7 @@ function browserLocation() {
   if (!staticDemo) {
     return { pathname: window.location.pathname, search: window.location.search };
   }
-  const hash = window.location.hash.replace(/^#/, '') || '/overview';
+  const hash = window.location.hash.replace(/^#/, '') || '/revenue';
   const next = new URL(hash, window.location.origin);
   return { pathname: next.pathname, search: next.search };
 }

@@ -188,6 +188,10 @@ for (const key of ['wwi-finance', 'wwi-sales', 'wwi-pair']) {
 
 await Promise.all([
   writeJson('lineage.json', lineage),
+  copyFile(
+    resolve('docs/assets/portfolio/metricgraph.png'),
+    resolve(outputDirectory, 'metricgraph.png'),
+  ),
   copyFile(resolve('tools/wwi/LICENSE-WWI.txt'), resolve(outputDirectory, 'LICENSE-WWI.txt')),
   writeJson('wwi.json', wwi),
   writeJson('wwi-graph.json', { nodes: wwiNodes, edges: wwiEdges }),
