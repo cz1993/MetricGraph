@@ -5,7 +5,6 @@ import type {
   ModelLineage,
   LineageMeasure,
 } from '@metricgraph/contracts';
-import { reachableNodeIds } from './graph.js';
 import { traceMeasure } from './lineage.js';
 
 // Drafts affect the review overlay only. They supply no scan evidence.
@@ -15,8 +14,9 @@ export interface NetworkReview {
   metrics: { id: string; description: string }[];
 }
 export interface NetworkBranches {
-  upstream: boolean;
-  downstream: boolean;
+  upstream?: boolean;
+  downstream?: boolean;
+  expanded?: ReadonlySet<string>;
   layer: 'combined' | 'lineage' | 'ontology';
 }
 export const ontologyEdges = new Set([
@@ -384,27 +384,97 @@ function entityLinks(graph: GraphViewModel) {
   });
 }
 
-// Plan geometry once against the complete, bounded network. Folding a branch
-// changes visibility only, keeping the other branches and camera in place.
-export function networkView(graph: GraphViewModel, show: NetworkBranches): GraphViewModel {
-  const entitiesOnly = show.layer === 'ontology';
-  const visible = graph.nodes.filter((n) => {
-    if (n.id === graph.focusNodeId) return true;
-    if (n.kind === 'OntologyEntity') return show.layer !== 'lineage';
-    if (entitiesOnly) return false;
-    const level = n.layout.x;
-    return Math.abs(level) === 1 || (level < 0 ? show.upstream : show.downstream);
+// Display arrows stay in evidence order. Drill away from the measure instead:
+// towards inputs on the left and uses on the right. Never follow an entity
+// back into an unrelated visual or an input back into a sibling calculation.
+function childrenOf(graph: GraphViewModel, links: GraphEdge[]) {
+  const byId = new Map(graph.nodes.map((n) => [n.id, n]));
+  const children = new Map<string, Set<string>>();
+  const root = graph.focusNodeId;
+  for (const { sourceNodeId: from, targetNodeId: to, type } of links) {
+    const a = byId.get(from)!;
+    const b = byId.get(to)!;
+    const relation = type === 'RELATES_TO' || type === 'INACTIVE_RELATIONSHIP';
+    const reverse = relation
+      ? a.properties.role !== 'Calculation input'
+      : type === 'GROUPS_VISUAL' || to === root || (from !== root && b.layout.x < 0);
+    const parent = reverse ? to : from;
+    const child = reverse ? from : to;
+    const next = children.get(parent) ?? new Set();
+    next.add(child);
+    children.set(parent, next);
+  }
+  // A cross-link or a circular dependency between immediate neighbors
+  // is evidence, but it cannot open a branch that is already at the root.
+  for (const [id, branch] of children) {
+    if (id === root) continue;
+    for (const child of branch) if (children.get(root)?.has(child)) branch.delete(child);
+    if (!branch.size) children.delete(id);
+  }
+  return children;
+}
+
+function walk(root: string, children: Map<string, Set<string>>, expanded: ReadonlySet<string>) {
+  const visible = new Set([root]);
+  for (const id of visible) {
+    if (!expanded.has(id)) continue;
+    for (const child of children.get(id) ?? []) visible.add(child);
+  }
+  return visible;
+}
+
+// Compute reachability again after every fold. This retains a shared input
+// while another open branch reaches it and prunes only orphaned expansions.
+export function networkView(graph: GraphViewModel, show: NetworkBranches) {
+  const root = graph.focusNodeId;
+  const all = childrenOf(graph, graph.edges);
+  const requested = new Set(show.expanded ?? [root]);
+  const upstream = new Set<string>();
+  const downstream = new Set<string>();
+  for (const n of graph.nodes) {
+    if (n.id === root || !all.has(n.id)) continue;
+    const side = n.layout.x > 0 ? 'downstream' : 'upstream';
+    (side === 'upstream' ? upstream : downstream).add(n.id);
+    if (show[side]) requested.add(n.id);
+  }
+  const reached = walk(root, all, requested);
+  const expanded = new Set([...requested].filter((id) => all.has(id) && reached.has(id)));
+
+  // Only ontology mode projects visual roles onto the center. Switching
+  // layers must not change which technical paths the user has opened.
+  const byId = new Map(graph.nodes.map((n) => [n.id, n]));
+  const permitted = (id: string) =>
+    show.layer === 'combined' ||
+    id === root ||
+    (byId.get(id)?.kind === 'OntologyEntity') === (show.layer === 'ontology');
+  const links = show.layer === 'ontology' ? entityLinks(graph) : graph.edges;
+  const children =
+    show.layer === 'combined'
+      ? all
+      : childrenOf(
+          graph,
+          links.filter((e) => permitted(e.sourceNodeId) && permitted(e.targetNodeId)),
+        );
+  if (show.layer !== 'combined') {
+    for (const side of [upstream, downstream]) {
+      for (const id of side) if (!children.has(id)) side.delete(id);
+    }
+  }
+  const visible = show.layer === 'combined' ? reached : walk(root, children, expanded);
+  const nodes = graph.nodes.filter((n) => visible.has(n.id));
+  const edges = links.filter(({ sourceNodeId: a, targetNodeId: b }) => {
+    if (!visible.has(a) || !visible.has(b)) return false;
+    // A shared node can survive a fold. Hide just the closed path's edge.
+    // Links between immediate neighbors have no separate drill control.
+    const forward = children.get(a)?.has(b);
+    const reverse = children.get(b)?.has(a);
+    return (!forward && !reverse) || (forward && expanded.has(a)) || (reverse && expanded.has(b));
   });
-  // A context link summarizes a field on a particular bound visual. Keep the
-  // evidence with it so it cannot be mistaken for a join or a formula input.
-  const links = entitiesOnly ? entityLinks(graph) : graph.edges;
-  const connected = reachableNodeIds({ nodes: visible, edges: links }, graph.focusNodeId, 'BOTH');
-  const nodes = visible.filter((n) => connected.has(n.id));
-  const edges = links.filter((e) => connected.has(e.sourceNodeId) && connected.has(e.targetNodeId));
   return {
     ...graph,
     nodes,
     edges,
+    drill: { expanded, children, upstream, downstream },
     coverage: { ...graph.coverage, nodeCount: nodes.length, edgeCount: edges.length },
   };
 }

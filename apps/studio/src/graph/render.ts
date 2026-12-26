@@ -107,6 +107,9 @@ export function networkRenderer(canvas: HTMLCanvasElement, scene: Scene) {
   const g = canvas.getContext('2d')!;
   let ink = inkFor(canvas);
   const styles = scene.nodes.map(symbolFor);
+  const toggles = new Map<number, HTMLElement>();
+  for (const button of canvas.parentElement?.querySelectorAll<HTMLElement>('[data-drill]') ?? [])
+    toggles.set(Number(button.dataset.drill), button);
   const center = scene.center ? scene.index.get(scene.center) : undefined;
   const network = center !== undefined;
   if (center !== undefined) styles[center] = { mark: 'facet', tone: 'blue' };
@@ -126,7 +129,14 @@ export function networkRenderer(canvas: HTMLCanvasElement, scene: Scene) {
   }
   function caption(box: Caption, reading: boolean) {
     boxes.push(box);
-    const { x, y, width, height, name } = box;
+    const { x, y, height, name } = box;
+    const button = toggles.get(box.index);
+    const width = box.width - (button ? 27 : 0);
+    if (button) {
+      button.style.left = x + width + 13 + 'px';
+      button.style.top = y + height / 2 + 'px';
+      button.style.visibility = 'visible';
+    }
     g.fillStyle = reading ? ink.focus : ink.paper;
     g.beginPath();
     g.roundRect(x, y, width, height, 5);
@@ -300,6 +310,7 @@ export function networkRenderer(canvas: HTMLCanvasElement, scene: Scene) {
     previousView = view;
     previousSize = size;
     boxes = [];
+    for (const button of toggles.values()) button.style.visibility = 'hidden';
     for (const i of priority) {
       if (boxes.length >= limit) break;
       if (held && held.index === i) {
@@ -347,8 +358,10 @@ export function networkRenderer(canvas: HTMLCanvasElement, scene: Scene) {
               measure(name),
               subtitle ? Math.min(maxWidth - 12, measure(subtitle) * 0.87) : 0,
             ),
-          ) + 12,
-        h = subtitle ? 37 : compact ? 19 : 22;
+          ) +
+          12 +
+          (toggles.has(i) ? 27 : 0),
+        h = subtitle ? 37 : toggles.has(i) ? 26 : compact ? 19 : 22;
       const offset = p.r + (reading ? 9 : 5);
       const candidates = [
         ...(network && item.kind === 'BookOfRecord'

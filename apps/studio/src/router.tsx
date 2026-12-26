@@ -12,7 +12,7 @@ import {
 interface RouterState {
   pathname: string;
   search: string;
-  navigate: (target: string, options?: { replace?: boolean }) => void;
+  navigate: (target: string, options?: { replace?: boolean; preserveScroll?: boolean }) => void;
 }
 
 const RouterContext = createContext<RouterState | null>(null);
@@ -54,7 +54,7 @@ export function RouterProvider({ children }: { children: ReactNode }) {
         } else if (options?.replace) window.history.replaceState(null, '', next);
         else window.history.pushState(null, '', next);
         setLocation({ pathname: next.pathname, search: next.search });
-        window.scrollTo({ top: 0, behavior: 'instant' });
+        if (!options?.preserveScroll) window.scrollTo({ top: 0, behavior: 'instant' });
       },
     }),
     [location],
@@ -142,14 +142,17 @@ export function useParams(): { id?: string } {
   return match?.[1] ? { id: decodeURIComponent(match[1]) } : {};
 }
 
-export function useSearchParams(): [URLSearchParams, (next: Record<string, string>) => void] {
+export function useSearchParams(): [
+  URLSearchParams,
+  (next: Record<string, string>, options?: { preserveScroll?: boolean }) => void,
+] {
   const { pathname, search, navigate } = useRouter();
   const params = useMemo(() => new URLSearchParams(search), [search]);
   return [
     params,
-    (next) => {
+    (next, options) => {
       const query = new URLSearchParams(next).toString();
-      navigate(`${pathname}${query ? `?${query}` : ''}`);
+      navigate(`${pathname}${query ? `?${query}` : ''}`, options);
     },
   ];
 }

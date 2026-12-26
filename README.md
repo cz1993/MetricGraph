@@ -57,9 +57,13 @@ Select **Review ontology** to explore related entities, propose keys and books o
 
 ## Explore the graph
 
-Graph Explorer starts in **2D**. [Open the combined Net Revenue demo](http://127.0.0.1:4311/graph?lens=LINEAGE&scopeId=scope-enterprise-demo&modelId=model-finance&measureId=measure-net-revenue). Follow the arrows from the proposed **Revenue register** through **Sales ledger**, the **Prepare sales** Fabric dataflow and the Sales fields to **Net Revenue**. The three Power BI visuals show one direct use and two uses through dependent measures. The bottom band shows how the business entities relate to the calculation and the visuals.
+Graph Explorer starts in **2D**. [Open the combined Net Revenue demo](http://127.0.0.1:4311/graph?lens=LINEAGE&scopeId=scope-enterprise-demo&modelId=model-finance&measureId=measure-net-revenue). The graph starts with the measure and its seven direct connections. Select **+** beside a node to reveal the next connections. Select **−** to fold that branch. Records shared by other open paths stay visible.
 
-In **Lineage & ontology**, choose **Combined**, **Lineage** or **Ontology**. Fold either branch with **Upstream** or **Downstream**. Select a card or field row to inspect the evidence. **Details** takes you to the inspector below the diagram. Use **Find node** to center a record. Choose **Business** for the estate view.
+- For the proposed book of record, expand **Gross Sales**, **Sales table**, **Prepare sales**, then **Sales ledger**. Select **Revenue register** to inspect the proposal.
+- **Primary KPI** uses Net Revenue directly. Expand **Net Revenue YTD** for **Performance trend** or **Net Revenue MTD** for **Dimensional detail**. Expand a visual to see its grouping dimension.
+- Expand **Sales** in the ontology band to see its relationships to **Date** and **Region**.
+
+Use **Upstream** or **Downstream** to open an entire direction. Choose **Combined**, **Lineage** or **Ontology** to change the evidence shown. Select a card to inspect it, then use **Details** to jump to the inspector. **Find node** centers a visible record. Choose **Business** for the estate view.
 
 Drag or use arrow keys to pan in **2D**. Choose **3D** to orbit by dragging or using arrow keys. Hold Shift to pan in 3D. Switching views keeps your selection, branches and each view’s camera. In both views, scroll at the pointer or pinch to zoom. With the graph focused, use + or − to zoom, F to fit, Enter to focus and Home to reset. On narrow screens, **Fit graph** shows the entire diagram. **Reset view** restores readable labels.
 

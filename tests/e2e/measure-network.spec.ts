@@ -8,8 +8,8 @@ test('Graph Explorer expands each direction around Net Revenue without resetting
 }) => {
   await page.goto('/graph?view=3d');
   await page.getByRole('tab', { name: 'Lineage & ontology' }).click();
-  await page.getByRole('button', { name: 'Collapse upstream' }).click();
-  await page.getByRole('button', { name: 'Collapse downstream' }).click();
+  await expect(page.getByRole('button', { name: 'Expand upstream' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Expand downstream' })).toBeVisible();
   const inspector = page.getByRole('complementary', { name: 'Node inspector' });
   const finder = page.getByLabel('Find node', { exact: true });
   const canvas = page.locator('canvas');
@@ -64,6 +64,7 @@ test('ontology edits follow the selected scope and model into the graph and back
   await page.getByRole('main').getByRole('link', { name: 'Graph Explorer', exact: true }).click();
   const finder = page.getByLabel('Find node', { exact: true });
   await expect(finder).toContainText('Transactions · Ontology Entity');
+  await page.getByRole('button', { name: 'Expand upstream' }).click();
   await expect(
     page.getByRole('button', { name: 'Example journal · Book of record' }),
   ).toBeAttached();
@@ -90,6 +91,8 @@ test('dark mobile network is keyboard accessible and recovers from unavailable s
   await page
     .getByRole('combobox', { name: 'Semantic model', exact: true })
     .selectOption({ index: 1 });
+  await page.getByRole('button', { name: 'Expand upstream' }).press('Enter');
+  await page.getByRole('button', { name: 'Expand downstream' }).press('Enter');
   await page.getByRole('button', { name: 'Collapse upstream' }).press('Enter');
   await page.getByRole('button', { name: 'Collapse downstream' }).press('Enter');
   await page.getByRole('button', { name: 'Expand downstream' }).press('Enter');
@@ -114,7 +117,9 @@ test('switching lenses follows the inspected measure and retains the correct sca
   await expect(page).toHaveURL(/focus=measure-net-revenue-ytd.*scopeId=scope-enterprise-demo/);
   await page.goBack();
   await expect(page.getByLabel('Center measure')).toHaveValue('measure-net-revenue-ytd');
-  await expect(page.getByRole('button', { name: 'Collapse upstream' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Expand upstream' })).toBeVisible();
+  await expect(page.getByLabel('Find node')).not.toContainText('Sales ledger');
+  await page.getByRole('button', { name: 'Expand upstream' }).click();
   await expect(page.getByLabel('Find node')).toContainText('Sales ledger');
 });
 
@@ -140,7 +145,10 @@ test('2D defaults to a combined, clickable measure map and keeps both cameras in
   });
   const card = (name: string) => diagram.getByRole('button', { name, exact: true });
   const panel = page.getByRole('complementary', { name: 'Node inspector' });
-  await expect(diagram.getByRole('button')).toHaveCount(20);
+  await expect(diagram.locator('.flow-card')).toHaveCount(8);
+  await page.getByRole('button', { name: 'Expand upstream' }).click();
+  await page.getByRole('button', { name: 'Expand downstream' }).click();
+  await expect(diagram.locator('.flow-card')).toHaveCount(20);
   await expect(diagram).toContainText('Power BI visuals');
   await expect(diagram).toContainText('Proposed book of record');
   await expect(diagram.locator('svg.flow-links>path.dashed')).toHaveCount(7);
@@ -192,7 +200,7 @@ test('2D defaults to a combined, clickable measure map and keeps both cameras in
   await page.getByRole('button', { name: 'Expand upstream' }).click();
   await expect(book).toBeVisible();
   await page.getByRole('button', { name: 'Ontology', exact: true }).click();
-  await expect(diagram.getByRole('button')).toHaveCount(5);
+  await expect(diagram.locator('.flow-card')).toHaveCount(5);
   await expect(visual).toHaveCount(0);
   await card('Product · Ontology Entity').click();
   await expect(panel).toContainText('Close Control · Summary · Dimensional detail');
@@ -200,7 +208,7 @@ test('2D defaults to a combined, clickable measure map and keeps both cameras in
   await expect(diagram).not.toContainText('Draft entities');
   await expect(visual).toBeVisible();
   await page.getByRole('button', { name: 'Combined', exact: true }).click();
-  await expect(diagram.getByRole('button')).toHaveCount(20);
+  await expect(diagram.locator('.flow-card')).toHaveCount(20);
 });
 
 test('2D fits a narrow screen and a drag on a field pans without changing selection', async ({
@@ -208,7 +216,7 @@ test('2D fits a narrow screen and a drag on a field pans without changing select
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto(path);
+  await page.goto(path + '&up=1&down=1');
   const graph = page.locator('.flow-viewport');
   const transform = () =>
     graph.locator('.flow-sheet').evaluate((e) => (e as HTMLElement).style.transform);
@@ -270,4 +278,122 @@ test('2D fits a narrow screen and a drag on a field pans without changing select
   });
   await page.getByRole('button', { name: 'Lineage', exact: true }).click();
   await expect(center).toBeInViewport({ ratio: 1 });
+});
+
+test('drills both ways on the cards, keeps shared inputs, and restores paths with history', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/graph');
+  const graph = page.locator('.flow-viewport');
+  const toggle = (label: string) =>
+    graph.getByRole('button', { name: new RegExp('^' + label + ' ·') });
+  const finder = page.getByLabel('Find node', { exact: true });
+  const center = graph.locator('.flow-card.center');
+  await expect(center).toHaveAttribute('aria-pressed', 'true');
+  await expect(graph.locator('.flow-card')).toHaveCount(8);
+  const position = await center.boundingBox();
+  await expect(finder).toContainText('Primary KPI');
+  await expect(finder).not.toContainText('Sales table');
+  await expect(finder).not.toContainText('Region');
+  await expect(finder).not.toContainText('Performance trend');
+  await toggle('Expand Gross Sales').press('Enter');
+  await expect(toggle('Collapse Gross Sales')).toBeFocused();
+  await expect(finder).not.toContainText('Prepare sales');
+  await toggle('Expand Sales table').click();
+  await expect(finder).not.toContainText('Sales ledger');
+  await toggle('Expand Prepare sales').click();
+  await expect(finder).not.toContainText('Revenue register');
+  await toggle('Expand Sales ledger').click();
+  await expect(finder).toContainText('Revenue register');
+  await expect(graph.getByRole('button', { name: /Expand Revenue register/ })).toHaveCount(0);
+  await expect(center).toHaveAttribute('aria-pressed', 'true');
+  await toggle('Expand Net Revenue YTD').click();
+  await expect(finder).toContainText('Performance trend');
+  await expect(finder).not.toContainText('Dimensional detail');
+  await expect(finder).not.toContainText('Region');
+  await toggle('Expand Performance trend').click();
+  await expect(finder).toContainText('Region');
+  await toggle('Expand Returns').click();
+  await toggle('Expand Returns').click();
+  await toggle('Collapse Gross Sales').click();
+  await expect(finder).toContainText('Revenue register');
+  await graph.getByRole('button', { name: 'Collapse Returns · Observed Measure' }).click();
+  await expect(finder).not.toContainText('Sales table');
+  await expect(finder).toContainText('Performance trend');
+  await expect(finder).toContainText('Region');
+  expect(await center.boundingBox()).toEqual(position);
+  await page.goBack();
+  await expect(finder).toContainText('Revenue register');
+  await page.goForward();
+  await expect(finder).not.toContainText('Revenue register');
+  await page.reload();
+  await expect(finder).toContainText('Performance trend');
+  await toggle('Expand Gross Sales').click();
+  await expect(finder).not.toContainText('Prepare sales');
+  await toggle('Collapse Net Revenue YTD').click();
+  await expect(finder).not.toContainText('Region');
+  await expect(finder).toContainText('Sales table');
+  await toggle('Collapse Net Revenue').click();
+  await expect(graph.locator('.flow-card')).toHaveCount(1);
+  await toggle('Expand Net Revenue').click();
+  await expect(graph.locator('.flow-card')).toHaveCount(8);
+});
+
+test('3D and 2D drill the same nodes and changing the center resets the path', async ({ page }) => {
+  await page.goto(path);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const finder = page.getByLabel('Find node', { exact: true });
+  await button('Expand Net Revenue MTD · Observed Measure').click();
+  await expect(finder).toContainText('Dimensional detail');
+  await button('3D').click();
+  await button('Expand Net Revenue YTD · Observed Measure').click();
+  await expect(finder).toContainText('Performance trend');
+  await button('Collapse Net Revenue MTD · Observed Measure').click();
+  await expect(finder).not.toContainText('Dimensional detail');
+  await button('2D').click();
+  await expect(button('Collapse Net Revenue YTD · Observed Measure')).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
+  await button('Expand Sales · Ontology Entity').click();
+  await expect(finder).toContainText('Region');
+  await button('Lineage').click();
+  await expect(finder).not.toContainText('Region');
+  await expect(finder).toContainText('Performance trend');
+  await button('Combined').click();
+  await expect(finder).toContainText('Region');
+  await page.getByLabel('Center measure').selectOption('measure-returns');
+  await expect(page).not.toHaveURL(/open=/);
+  await expect(finder).not.toContainText('Performance trend');
+  await page.getByLabel('Center measure').selectOption('measure-net-revenue');
+  await expect(page.locator('.flow-card')).toHaveCount(8);
+});
+
+test('a narrow screen reveals a new card without moving the page or zooming', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 875 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(path);
+  const graph = page.locator('.flow-viewport');
+  await page
+    .getByLabel('Find node', { exact: true })
+    .selectOption({ label: 'Returns · Observed Measure' });
+  await graph.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  const y = await page.evaluate(() => scrollY);
+  for (const next of [
+    'Returns · Observed Measure',
+    'Returns · Model Column',
+    'Sales table · Model Table',
+    'Prepare sales · Source Asset',
+    'Sales ledger · erp.example · Source Asset',
+  ]) {
+    const expand = graph.getByRole('button', { name: 'Expand ' + next, exact: true });
+    await expect(expand).toBeInViewport({ ratio: 0.98 });
+    await expand.click();
+  }
+  await expect(
+    graph.getByRole('button', { name: 'Revenue register · Book of record' }),
+  ).toBeInViewport({ ratio: 0.98 });
+  expect(await page.evaluate(() => scrollY)).toBe(y);
+  await expect(page.locator('.zoom-value')).toHaveText('100%');
 });

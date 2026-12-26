@@ -290,6 +290,7 @@ function GraphView({
         <GraphCanvas
           scene={scene}
           selected={selected}
+          drill={metric?.graph ? { ...metric.graph.drill, toggle: metric.toggle } : undefined}
           onSelect={select}
           controls={controls}
           showDetails={() => {
@@ -434,9 +435,11 @@ function GraphView({
                   })
                 ) : (
                   <p className="map-description">
-                    {metric
-                      ? 'No connections were observed in these branches. Check the coverage limits.'
-                      : 'No connections in this view. Try another lens or increase the depth.'}
+                    {metric?.graph?.drill.children.has(node.id)
+                      ? 'Expand this node to see its connections.'
+                      : metric
+                        ? 'No connections were observed in these branches. Check the coverage limits.'
+                        : 'No connections in this view. Try another lens or increase the depth.'}
                   </p>
                 )}
               </div>

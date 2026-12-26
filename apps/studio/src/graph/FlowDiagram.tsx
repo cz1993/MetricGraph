@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { Fragment, useId } from 'react';
 import {
   BookOpenRegular,
   BranchRegular,
@@ -12,6 +12,7 @@ import {
 } from '@fluentui/react-icons';
 import { ontologyEdges } from '@metricgraph/graph';
 import type { DiagramNode, Scene } from './scene.js';
+import { NodeToggle, type Drill } from './NodeToggle.js';
 import { kindLabel } from './marks.js';
 import { flowPath } from './flow-layout.js';
 
@@ -71,6 +72,7 @@ function caption(n: DiagramNode, scene: Scene, index: number) {
 
 interface FlowProps {
   scene: Scene;
+  drill: Drill;
   selected: number;
   hover: number;
   select: (i: number) => void;
@@ -78,15 +80,32 @@ interface FlowProps {
 }
 const tones = ['blue', 'violet', 'cyan', 'amber', 'slate'];
 
-export function FlowDiagram({ scene, selected, hover, select, focus }: FlowProps) {
+export function FlowDiagram({ scene, selected, hover, select, focus, drill }: FlowProps) {
   const id = useId();
   const flow = scene.flow!;
   const cards = scene.nodes.map((n) => flow.cards.get(n.id)!);
   const active = hover >= 0 ? hover : selected;
   const highlight = hover >= 0 || (active >= 0 && scene.nodes[active]?.id !== scene.center);
   const has = (kind: string) => cards.some((c) => c.kind === kind);
+  const grouped = new Set(scene.links.filter((e) => e.type === 'CONTAINS_FIELD').map((e) => e.to));
+  const folded = !drill.expanded.has(scene.center!);
   return (
-    <div className="flow-sheet" style={{ width: flow.width, height: flow.height }}>
+    <div
+      className="flow-sheet"
+      style={{ width: flow.width, height: flow.height }}
+      onFocus={(e) => {
+        if (!e.target.matches(':focus-visible')) return;
+        const target = e.target.getBoundingClientRect();
+        const box = e.currentTarget.closest('.map-plane')!.getBoundingClientRect();
+        if (
+          target.left < box.left ||
+          target.right > box.right ||
+          target.top < box.top ||
+          target.bottom > box.bottom
+        )
+          focus(Number(e.target.dataset.node ?? e.target.dataset.drill));
+      }}
+    >
       {flow.lanes.map(({ label, tone, ...box }) => (
         <div
           key={label}
@@ -98,17 +117,19 @@ export function FlowDiagram({ scene, selected, hover, select, focus }: FlowProps
             {label}
           </span>
           {box.y > 0 && <small>Draft entities</small>}
-          {label === 'Sources' && !has('SourceAsset') && (
+          {label === 'Sources' && !folded && !has('SourceAsset') && (
             <small>
               {[...flow.cards.values()].some((c) => c.kind === 'SourceAsset')
-                ? 'Expand upstream'
+                ? has('ModelTable')
+                  ? 'Expand a table to see its source'
+                  : 'Expand a field to trace its source'
                 : 'No mapped source'}
             </small>
           )}
-          {label === 'Power BI visuals' && !has('ReportVisual') && (
+          {label === 'Power BI visuals' && !folded && !has('ReportVisual') && (
             <small>
               {[...flow.cards.values()].some((c) => c.kind === 'ReportVisual')
-                ? 'Expand downstream'
+                ? 'Expand a measure to see its visuals'
                 : 'No bound visuals'}
             </small>
           )}
@@ -172,49 +193,41 @@ export function FlowDiagram({ scene, selected, hover, select, focus }: FlowProps
         const center = node.id === scene.center;
         const label = node.label + ' · ' + kindLabel(node.kind);
         return (
-          <button
-            type="button"
-            key={node.id}
-            data-node={i}
-            data-kind={node.kind}
-            aria-label={label}
-            title={[label, note].filter(Boolean).join(' · ')}
-            aria-pressed={selectedNode}
-            onClick={(e) => {
-              if (e.detail === 0) select(i);
-            }}
-            onFocus={(e) => {
-              if (!e.currentTarget.matches(':focus-visible')) return;
-              const target = e.currentTarget.getBoundingClientRect();
-              const box = e.currentTarget.closest('.map-plane')!.getBoundingClientRect();
-              if (
-                target.left < box.left ||
-                target.right > box.right ||
-                target.top < box.top ||
-                target.bottom > box.bottom
-              )
-                focus(i);
-            }}
-            className={
-              'flow-card tone-' +
-              tone +
-              (center ? ' center' : '') +
-              (highlight && scene.neighbors[active]?.has(i) ? ' related' : '')
-            }
-            style={{ left: x, top: y, width, height }}
-          >
-            {center && (
-              <span className="flow-center-key">
-                <FlashRegular />
-                {note}
+          <Fragment key={node.id}>
+            <button
+              type="button"
+              data-node={i}
+              data-kind={node.kind}
+              aria-label={label}
+              title={[label, note].filter(Boolean).join(' · ')}
+              aria-pressed={selectedNode}
+              onClick={(e) => {
+                if (e.detail === 0) select(i);
+              }}
+              className={
+                'flow-card tone-' +
+                tone +
+                (center ? ' center' : '') +
+                (node.kind === 'ModelColumn' && !grouped.has(i) ? ' ungrouped' : '') +
+                (drill.children.has(node.id) && node.record!.layout.x < 0 ? ' has-inputs' : '') +
+                (highlight && scene.neighbors[active]?.has(i) ? ' related' : '')
+              }
+              style={{ left: x, top: y, width, height }}
+            >
+              {center && (
+                <span className="flow-center-key">
+                  <FlashRegular />
+                  {note}
+                </span>
+              )}
+              <span className="flow-title">
+                {Icon && !center ? <Icon /> : null}
+                <strong>{name}</strong>
               </span>
-            )}
-            <span className="flow-title">
-              {Icon && !center ? <Icon /> : null}
-              <strong>{name}</strong>
-            </span>
-            {!center && note && <small>{note}</small>}
-          </button>
+              {!center && note && <small>{note}</small>}
+            </button>
+            <NodeToggle node={node} index={i} drill={drill} card={cards[i]!} />
+          </Fragment>
         );
       })}
     </div>

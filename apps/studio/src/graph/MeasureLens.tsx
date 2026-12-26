@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { AddRegular, SubtractRegular, ArrowUpRightRegular } from '@fluentui/react-icons';
 import { metricLayout } from './metric-layout.js';
 import { networkView, measureNetwork, type NetworkBranches } from '@metricgraph/graph';
-import type { GraphNode, LineageIndexItem } from '@metricgraph/contracts';
+import type { GraphNode, GraphViewModel, LineageIndexItem } from '@metricgraph/contracts';
 import { Link, useSearchParams } from '../router.js';
 import { metricPath, selection, useLineageIndex, useModelReview } from '../lineage/model.js';
 import { EmptyState, ErrorState, LoadingState } from '../components.js';
@@ -19,6 +19,39 @@ export function networkTarget(record?: GraphNode): Record<string, string> {
       }
     : { lens: 'LINEAGE' };
 }
+// Node IDs can contain source names. Keep only snapshot-scoped positions in
+// the URL, excluding steward proposals which can appear or disappear locally.
+function pathNodes(full: GraphViewModel) {
+  return full.nodes.filter((n) => n.kind !== 'BookOfRecord');
+}
+
+function readBranches(
+  full: GraphViewModel,
+  params: URLSearchParams,
+  layer: NetworkBranches['layer'],
+) {
+  const [version, ...indices] = params.get('open')?.split('.') ?? [];
+  const expanded = new Set<string>();
+  if (params.get('root') !== '0') expanded.add(full.focusNodeId);
+  if (version && version === full.nodes[0]!.sourceRecordVersion) {
+    const nodes = pathNodes(full);
+    for (const key of indices) {
+      const node = nodes[Number(key)];
+      if (node) expanded.add(node.id);
+    }
+  }
+  return networkView(full, {
+    layer,
+    expanded,
+    upstream: params.get('up') === '1',
+    downstream: params.get('down') === '1',
+  });
+}
+
+function allOpen(side: Set<string>, expanded: Set<string>) {
+  return side.size > 0 && [...side].every((id) => expanded.has(id));
+}
+
 export function useMeasureLens(enabled: boolean) {
   const [params, navigate] = useSearchParams();
   const index = useLineageIndex(enabled);
@@ -33,8 +66,6 @@ export function useMeasureLens(enabled: boolean) {
   const { model, draft, snapshot, key } = useModelReview(selected);
   const measureId = params.get('measureId') ?? model?.measures[0]?.id ?? '';
   const measure = model?.measures.find((m) => m.id === measureId);
-  const upstream = params.get('up') !== '0',
-    downstream = params.get('down') !== '0';
   const layer: NetworkBranches['layer'] =
     params.get('layer') === 'ontology'
       ? 'ontology'
@@ -50,20 +81,56 @@ export function useMeasureLens(enabled: boolean) {
     [full],
   );
   const graph = useMemo(
-    () => (full ? networkView(full, { upstream, downstream, layer }) : undefined),
-    [full, upstream, downstream, layer],
+    () => (full ? readBranches(full, params, layer) : undefined),
+    [full, params, layer],
   );
-  function change(m: LineageIndexItem, metric: string, overrides: Partial<NetworkBranches> = {}) {
-    const next = { upstream, downstream, layer, ...overrides };
-    navigate({
+  const drill = graph?.drill;
+  const upstream = !!drill && allOpen(drill.upstream, drill.expanded);
+  const downstream = !!drill && allOpen(drill.downstream, drill.expanded);
+  function change(m: LineageIndexItem, metric: string, nextLayer = layer, expanded?: Set<string>) {
+    const next: Record<string, string> = {
       lens: 'LINEAGE',
       ...selection(m),
       ...(metric ? { measureId: metric } : {}),
       ...(params.get('view') === '3d' ? { view: '3d' } : {}),
-      ...(!next.upstream ? { up: '0' } : {}),
-      ...(!next.downstream ? { down: '0' } : {}),
-      ...(next.layer !== 'combined' ? { layer: next.layer } : {}),
-    });
+      ...(nextLayer !== 'combined' ? { layer: nextLayer } : {}),
+    };
+    if (full && drill && expanded) {
+      const combined = networkView(full, { layer: 'combined', expanded }).drill;
+      const open = combined.expanded;
+      if (!open.has(full.focusNodeId)) next.root = '0';
+      open.delete(full.focusNodeId);
+      for (const [side, flag] of [
+        ['upstream', 'up'],
+        ['downstream', 'down'],
+      ] as const) {
+        if (!allOpen(combined[side], open)) continue;
+        next[flag] = '1';
+        for (const id of combined[side]) open.delete(id);
+      }
+      if (open.size) {
+        const indices = pathNodes(full).flatMap((node, i) => (open.has(node.id) ? [i] : []));
+        next.open = [full.nodes[0]!.sourceRecordVersion, ...indices].join('.');
+      }
+    }
+    navigate(next, { preserveScroll: !!expanded });
+  }
+  function toggle(id: string) {
+    if (!model || !measure || !drill?.children.has(id)) return;
+    const open = new Set(drill.expanded);
+    if (!open.delete(id)) open.add(id);
+    change(model, measure.id, layer, open);
+  }
+  function toggleSide(side: 'upstream' | 'downstream') {
+    if (!model || !measure || !drill || !full) return;
+    const open = new Set(drill.expanded);
+    const close = allOpen(drill[side], open);
+    open.add(full.focusNodeId);
+    for (const id of drill[side]) {
+      if (close) open.delete(id);
+      else open.add(id);
+    }
+    change(model, measure.id, layer, open);
   }
   return {
     index,
@@ -78,6 +145,8 @@ export function useMeasureLens(enabled: boolean) {
     positions,
     full,
     change,
+    toggle,
+    toggleSide,
     upstream,
     downstream,
     layer,
@@ -168,14 +237,10 @@ export function MeasureToolbar({ lens }: { lens: MeasureLens }) {
                           ? 'Show or hide field mappings, sources and proposed books of record'
                           : 'Show or hide Power BI visuals reached through other measures'
                       }
-                      disabled={
-                        !lens.full?.nodes.some((n) =>
-                          side === 'upstream' ? n.layout.x < -1 : n.layout.x > 1,
-                        )
-                      }
+                      disabled={!lens.graph?.drill[side].size}
                       aria-expanded={open}
                       aria-label={(open ? 'Collapse ' : 'Expand ') + side}
-                      onClick={() => change(model, measure.id, { [side]: !open })}
+                      onClick={() => lens.toggleSide(side)}
                     >
                       {open ? <SubtractRegular /> : <AddRegular />}
                       {side === 'upstream' ? 'Upstream' : 'Downstream'}
@@ -190,7 +255,7 @@ export function MeasureToolbar({ lens }: { lens: MeasureLens }) {
                   type="button"
                   key={item}
                   aria-pressed={layer === item}
-                  onClick={() => change(model, measure.id, { layer: item })}
+                  onClick={() => change(model, measure.id, item, lens.graph?.drill.expanded)}
                 >
                   {item[0]!.toUpperCase() + item.slice(1)}
                 </button>
@@ -213,7 +278,9 @@ export function MeasureToolbar({ lens }: { lens: MeasureLens }) {
             ? 'This measure is unavailable. Choose another measure.'
             : 'No measures were observed in this model.'}
         </p>
-      ) : layer === 'ontology' && lens.graph?.nodes.length === 1 ? (
+      ) : layer === 'ontology' &&
+        lens.graph &&
+        !lens.graph.drill.children.has(lens.graph.focusNodeId) ? (
         <p role="status">
           No related entities were found. Check the coverage limits or choose another measure.
         </p>
@@ -279,6 +346,16 @@ export function NetworkDetails({ record, lens }: { record: GraphNode; lens: Meas
         )}
       </div>
       <div className="network-actions">
+        {graph.drill.children.has(record.id) && (
+          <button
+            type="button"
+            className="button-link"
+            aria-expanded={graph.drill.expanded.has(record.id)}
+            onClick={() => lens.toggle(record.id)}
+          >
+            {graph.drill.expanded.has(record.id) ? 'Collapse node' : 'Expand node'}
+          </button>
+        )}
         <Link className="text-link" to={metricPath(model, focusMeasure, 'lineage')}>
           Trace lineage <ArrowUpRightRegular />
         </Link>

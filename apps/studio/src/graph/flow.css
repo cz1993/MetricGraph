@@ -480,3 +480,62 @@
     min-width: 27px;
   }
 }
+
+.flow-card.has-inputs {
+  padding-left: 35px;
+  padding-right: 4px;
+}
+.flow-card.has-inputs[data-kind='ModelColumn'] .flow-title::before,
+.flow-card.has-inputs .flow-title svg {
+  display: none;
+}
+.flow-card[data-kind='ModelColumn'].ungrouped {
+  border: 1px solid var(--map-slate);
+  border-radius: 6px;
+}
+.flow-lane:not(.entity-lane) > small {
+  padding: 0 13px;
+  font-size: 13px;
+  line-height: 1.4;
+  text-wrap: balance;
+}
+.app-provider .map-plane .node-toggle {
+  position: absolute;
+  z-index: 3;
+  display: inline-grid;
+  place-items: center;
+  transform: translate(-50%, -50%);
+  padding: 0;
+  width: 27px;
+  height: 27px;
+  min-width: 0;
+  min-height: 0;
+  font-size: 19px;
+  border: 1.5px solid var(--accent);
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: 0 0 0 1px var(--map-paper);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.node-toggle svg {
+  stroke: currentColor;
+  stroke-width: 0.6;
+  pointer-events: none;
+}
+.app-provider .map-plane .node-toggle[aria-expanded='true'] {
+  background: var(--surface);
+  color: var(--accent);
+}
+.app-provider .map-plane .node-toggle:is(:hover, :focus-visible) {
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--surface);
+}
+.app-provider .map-plane .node-toggle.orbit-toggle {
+  visibility: hidden;
+  width: 24px;
+  height: 24px;
+  font-size: 17px;
+}

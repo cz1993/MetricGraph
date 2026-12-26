@@ -8,7 +8,7 @@ import {
   type Camera,
   type ScreenPoint,
 } from './camera.js';
-import { flowScale, flowTransform } from './flow-camera.js';
+import { flowScale, flowTransform, revealCards } from './flow-camera.js';
 import { networkRenderer } from './render.js';
 import type { Scene } from './scene.js';
 
@@ -154,6 +154,7 @@ export function attachControls(canvas: HTMLElement, scene: Scene, input: Input, 
   }
   function down(e: PointerEvent) {
     if (pointers.size >= 2 || e.button > 2) return;
+    if (e.target instanceof Element && e.target.closest('[data-drill]')) return;
     e.preventDefault();
     interrupt();
     canvas.focus({ preventScroll: true });
@@ -288,7 +289,8 @@ export function attachControls(canvas: HTMLElement, scene: Scene, input: Input, 
     renderer?.refresh();
     invalidate();
   }
-  function leave() {
+  function leave(e: PointerEvent) {
+    if (e.relatedTarget instanceof Element && e.relatedTarget.closest('[data-drill]')) return;
     preview(-1);
   }
   function prevent(e: Event) {
@@ -319,6 +321,11 @@ export function attachControls(canvas: HTMLElement, scene: Scene, input: Input, 
     fit,
     reset,
     zoom,
+    reveal(ids: string[]) {
+      if (!scene.flow || !ids.length) return;
+      const next = revealCards(scene.flow, size, view, ids);
+      if (next !== view) go(next);
+    },
     replaceScene(next: Scene) {
       if (next === scene) return;
       cancel();

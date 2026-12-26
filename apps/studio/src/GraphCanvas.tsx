@@ -22,6 +22,7 @@ import {
   type RefObject,
   type CSSProperties,
 } from 'react';
+import { NodeToggle, type Drill } from './graph/NodeToggle.js';
 import { FlowDiagram } from './graph/FlowDiagram.js';
 import { attachControls, type Tool, type Controls, type SavedView } from './graph/controls.js';
 import { minZoom, maxZoom } from './graph/camera.js';
@@ -31,13 +32,21 @@ import type { Scene } from './graph/scene.js';
 
 interface GraphProps {
   scene: Scene;
+  drill?: Drill | undefined;
   selected: number;
   showDetails?: () => void;
   onSelect: (index: number) => void;
   controls: RefObject<Controls | null>;
 }
 
-export function GraphCanvas({ scene, selected, onSelect, controls, showDetails }: GraphProps) {
+export function GraphCanvas({
+  scene,
+  selected,
+  onSelect,
+  controls,
+  showDetails,
+  drill,
+}: GraphProps) {
   const canvas = useRef<HTMLCanvasElement | HTMLDivElement | null>(null);
   const flat = !!scene.flat;
   const mode = flat ? '2d' : '3d';
@@ -48,6 +57,16 @@ export function GraphCanvas({ scene, selected, onSelect, controls, showDetails }
   const help = useRef<HTMLDialogElement>(null);
   const onSelectRef = useRef(onSelect);
   const initial = useRef(scene);
+  const pending = useRef<string[]>([]);
+  function toggle(id: string) {
+    if (!drill) return;
+    if (id !== scene.center && !drill.expanded.has(id)) {
+      pending.current = [...(drill.children.get(id) ?? [])].filter(
+        (child) => !scene.index.has(child),
+      );
+    }
+    drill.toggle(id);
+  }
   const [zoom, setZoom] = useState(100);
   const [hover, setHover] = useState(-1);
   const [tool, setTool] = useState<Tool>('orbit');
@@ -79,6 +98,10 @@ export function GraphCanvas({ scene, selected, onSelect, controls, showDetails }
   useEffect(() => {
     controls.current?.replaceScene(scene);
     controls.current?.update(selected, flat ? 'pan' : tool);
+    if (pending.current.length) {
+      controls.current?.reveal(pending.current.filter((id) => scene.index.has(id)));
+      pending.current = [];
+    }
   }, [scene, selected, tool, controls, flat]);
   useEffect(() => {
     if (!expanded || !stage.current) return;
@@ -285,7 +308,7 @@ export function GraphCanvas({ scene, selected, onSelect, controls, showDetails }
         </button>
       </div>
       <div className="map-plane">
-        {flow ? (
+        {flow && drill ? (
           <div
             className="flow-viewport"
             role="group"
@@ -298,6 +321,7 @@ export function GraphCanvas({ scene, selected, onSelect, controls, showDetails }
           >
             <FlowDiagram
               scene={scene}
+              drill={{ ...drill, toggle }}
               selected={selected}
               hover={hover}
               focus={(i) => controls.current?.focus(i)}
@@ -315,12 +339,18 @@ export function GraphCanvas({ scene, selected, onSelect, controls, showDetails }
             aria-describedby={hint}
           />
         )}
+        {!flow &&
+          drill &&
+          scene.nodes.map((node, index) => (
+            <NodeToggle key={node.id} node={node} index={index} drill={drill} />
+          ))}
         <span id={hint} className="map-sr">
           {flat
             ? 'Drag or use arrow keys to pan.'
             : 'Drag or use arrow keys to orbit. Hold Shift to pan.'}{' '}
           Scroll or press plus and minus to zoom. F fits the graph. Home resets the view. Use Find
-          node to inspect a node.
+          node to inspect a node.{' '}
+          {drill && 'Use a node’s plus or minus button to show or hide its next connections.'}
         </span>
       </div>
       {!flow && cameraBar}
@@ -354,6 +384,13 @@ export function GraphCanvas({ scene, selected, onSelect, controls, showDetails }
           </button>
         </form>
         <h2>Explore the network</h2>
+        {drill && (
+          <p>
+            Use + on a node to reveal its next connections. Use − to fold that path. Shared records
+            stay visible when another path is open. Use the controls above the graph to open an
+            entire direction.
+          </p>
+        )}
         {flat ? (
           <>
             <p>
