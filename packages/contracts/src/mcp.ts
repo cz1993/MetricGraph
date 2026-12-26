@@ -69,6 +69,7 @@ const comparison = {
   peer: z.strictObject({ model: modelLabel, measure, coverage, evidence }),
   definitionMatch: z.enum(['IDENTICAL', 'DIFFERENT', 'UNRESOLVED']),
   sharedInputs: z.array(label).max(1000),
+  changedInputs: z.array(label).max(1000),
   primaryOnlyInputs: z.array(label).max(1000),
   comparisonOnlyInputs: z.array(label).max(1000),
   primaryColumns: z.array(column).max(1000),
@@ -98,7 +99,7 @@ export const mcpToolInfo: Record<McpTool, { title: string; description: string }
   mg_compare_definitions: {
     title: 'Compare metric definitions',
     description:
-      'Compare two explicitly reviewed implementations using definition identity and observed dependencies. No DAX expressions or values are returned.',
+      'Compare two explicitly reviewed implementations using the root expression and reachable input definitions. No DAX expressions or values are returned.',
   },
   mg_explain_variance: {
     title: 'Explain a metric discrepancy',
@@ -118,7 +119,7 @@ export const mcpToolInfo: Record<McpTool, { title: string; description: string }
   mg_detect_definition_drift: {
     title: 'Check definition drift',
     description:
-      'Compare a metric with an identified authorized historical snapshot of the same implementation. Reports when a baseline is unavailable.',
+      'Compare a metric and its reachable inputs with an authorized historical snapshot of the same implementation. Reports when a baseline is unavailable.',
   },
   mg_get_governance_evidence: {
     title: 'Review governance evidence',
@@ -220,6 +221,7 @@ export const mcpResponseSchemas = {
       .nullable(),
     addedInputs: z.array(label).max(1000),
     removedInputs: z.array(label).max(1000),
+    changedInputs: z.array(label).max(1000),
   }),
   mg_get_governance_evidence: z.strictObject({
     ...envelope,

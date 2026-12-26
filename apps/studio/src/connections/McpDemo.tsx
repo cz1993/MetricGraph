@@ -67,7 +67,11 @@ function Activity({
   const active = demo.phase === 'active';
   const log = useRef<HTMLOListElement>(null);
   useEffect(() => {
-    if (log.current) log.current.scrollTop = log.current.scrollHeight;
+    // Several tools may finish in one render. Scroll after the rows settle.
+    const frame = requestAnimationFrame(() => {
+      if (log.current) log.current.scrollTop = log.current.scrollHeight;
+    });
+    return () => cancelAnimationFrame(frame);
   }, [demo.events]);
   const reads = demo.events.filter((e) => e.read).length;
   const blocked = demo.events.filter((e) => e.blocked).length;

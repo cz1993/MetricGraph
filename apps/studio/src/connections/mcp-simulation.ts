@@ -216,6 +216,7 @@ export async function askDemo(
         comparison.coverage.state === 'COMPLETE' &&
         comparison.evidence.status === 'OBSERVED' &&
         comparison.definitionMatch === 'DIFFERENT' &&
+        comparison.changedInputs.length === 0 &&
         sharedInputs.length === 3 &&
         ['Gross Sales', 'Returns', 'Discounts'].every((n) => sharedInputs.includes(n)) &&
         primaryOnlyInputs.length === 1 &&

@@ -394,6 +394,50 @@ describe('metric evidence capabilities', () => {
       ).evidence.status,
     ).toBe('PARTIAL');
   });
+  it('detects an upstream-only definition change, and withholds conclusions for hidden or unresolved dependencies', () => {
+    const current = structuredClone(finance);
+    const input = current.measures.find((m) => m.name === 'Gross Sales')!;
+    const baseline = { ...finance, observedAt: '2016-06-01T00:00:00Z' };
+    const comparison = { ...finance, modelId: 'reviewed-peer' };
+    const explain = () =>
+      readMetadata(
+        current,
+        'mg_explain_variance',
+        { measureId: net.id, comparisonMeasureId: net.id },
+        { comparison },
+      );
+    const drift = () =>
+      readMetadata(current, 'mg_detect_definition_drift', { measureId: net.id }, { baseline });
+    expect(explain()).toMatchObject({ definitionMatch: 'IDENTICAL', changedInputs: [] });
+    expect(drift()).toMatchObject({ status: 'UNCHANGED', changedInputs: [] });
+    input.expression = '(' + input.expression + ') * 2';
+    expect(explain()).toMatchObject({
+      definitionMatch: 'DIFFERENT',
+      explanation: 'DEFINITION_DIFFERENCE',
+      changedInputs: ['Gross Sales'],
+    });
+    expect(drift()).toMatchObject({
+      status: 'CHANGED',
+      changedInputs: ['Gross Sales'],
+      addedInputs: [],
+      removedInputs: [],
+    });
+    expect(JSON.stringify([explain(), drift()])).not.toContain(input.expression);
+    input.unresolved = 1;
+    expect(explain()).toMatchObject({
+      definitionMatch: 'UNRESOLVED',
+      explanation: 'INSUFFICIENT_EVIDENCE',
+      evidence: { status: 'PARTIAL' },
+    });
+    input.unresolved = 0;
+    input.hidden = true;
+    expect(drift()).toMatchObject({
+      status: 'UNRESOLVED',
+      changedInputs: [],
+      evidence: { status: 'PARTIAL' },
+    });
+    expect(JSON.stringify(drift())).not.toContain('Gross Sales');
+  });
   it('traces redacted source coverage and separates direct from dependent visual use', () => {
     const trace = mcpResponseSchemas.mg_trace_business_lineage.parse(
       readMetadata(finance, 'mg_trace_business_lineage', { measureId: net.id }),

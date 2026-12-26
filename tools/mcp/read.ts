@@ -89,9 +89,60 @@ const selectedMeasure = (model: ModelLineage, id: unknown) => {
   if (!measure) throw new Error(metadataError);
   return measure;
 };
-const visibleInputs = (model: ModelLineage, id: string) =>
-  traceMeasure(model, id).measures.filter((m) => !m.hidden);
 const unique = (values: string[]) => [...new Set(values)];
+type Measure = ModelLineage['measures'][number];
+type Trace = ReturnType<typeof traceMeasure>;
+
+// Match model-local references by qualified field, never by an ID from the other
+// snapshot. The signatures are private and must not enter the tool response.
+function definition(root: Measure, trace: Trace) {
+  const measures = [root, ...trace.measures];
+  if (
+    trace.cycle ||
+    measures.some((m) => m.hidden || m.unresolved || !m.expression.trim()) ||
+    trace.dimensions.some((d) => d.hidden)
+  )
+    return null;
+  const keys = new Map<string, string>();
+  for (const m of trace.measures) keys.set(m.id, JSON.stringify(['measure', m.tableName, m.name]));
+  for (const d of trace.dimensions)
+    keys.set(d.id, JSON.stringify(['column', d.tableName, d.columnName, d.dataType]));
+  if (
+    new Set(keys.values()).size !== keys.size ||
+    measures.some((m) => m.dependencies.some((id) => !keys.has(id)))
+  )
+    return null;
+  const signature = (m: Measure) =>
+    JSON.stringify([
+      m.expression,
+      m.dependencies.map((id) => keys.get(id)).sort(),
+      m.tableDependencies.toSorted(),
+    ]);
+  return {
+    root: signature(root),
+    inputs: new Map(
+      trace.measures.map((m) => [keys.get(m.id)!, { name: m.name, signature: signature(m) }]),
+    ),
+  };
+}
+function compareDefinitions(primary: Measure, trace: Trace, peer: Measure, peerTrace: Trace) {
+  const left = definition(primary, trace);
+  const right = definition(peer, peerTrace);
+  if (!left || !right) return { match: 'UNRESOLVED' as const, changedInputs: [] };
+  const changedInputs: string[] = [];
+  let identical = left.root === right.root && left.inputs.size === right.inputs.size;
+  for (const [key, input] of left.inputs) {
+    const other = right.inputs.get(key);
+    if (!other || other.signature !== input.signature) {
+      identical = false;
+      if (other) changedInputs.push(input.name);
+    }
+  }
+  return {
+    match: identical ? ('IDENTICAL' as const) : ('DIFFERENT' as const),
+    changedInputs: unique(changedInputs),
+  };
+}
 
 // Registry evidence is derived by the API after scope authorization. No model
 // annotation, endorsement, matching name or browser draft can establish approval.
@@ -346,13 +397,8 @@ export function readMetadata(
       const peerTrace = traceMeasure(peer, peerMeasure.id);
       const left = unique(upstream.map((m) => m.name));
       const right = unique(peerTrace.measures.filter((m) => !m.hidden).map((m) => m.name));
-      const unresolved =
-        !!selected.unresolved || !!peerMeasure.unresolved || trace.cycle || peerTrace.cycle;
-      const match = unresolved
-        ? 'UNRESOLVED'
-        : selected.expression === peerMeasure.expression
-          ? 'IDENTICAL'
-          : 'DIFFERENT';
+      const { match, changedInputs } = compareDefinitions(selected, trace, peerMeasure, peerTrace);
+      const unresolved = match === 'UNRESOLVED';
       if (coverage(peer).state === 'PARTIAL' || unresolved) {
         common.coverage.state = 'PARTIAL';
         common.evidence.status = 'PARTIAL';
@@ -371,6 +417,7 @@ export function readMetadata(
           coverage: coverage(peer),
         },
         definitionMatch: match,
+        changedInputs,
         sharedInputs: left.filter((n) => right.includes(n)),
         primaryOnlyInputs: left.filter((n) => !right.includes(n)),
         comparisonOnlyInputs: right.filter((n) => !left.includes(n)),
@@ -418,19 +465,19 @@ export function readMetadata(
           baseline: null,
           addedInputs: [],
           removedInputs: [],
+          changedInputs: [],
         };
       else {
+        const earlier = traceMeasure(baseline, before.id);
         const old = unique(
-          visibleInputs(baseline, before.id)
+          earlier.measures
+            .filter((m) => !m.hidden)
             .filter((m) => visible.some((now) => now.id === m.id && now.name === m.name))
             .map((m) => m.name),
         );
         const now = unique(upstream.map((m) => m.name));
-        const unresolved =
-          !!before.unresolved ||
-          !!selected.unresolved ||
-          trace.cycle ||
-          traceMeasure(baseline, before.id).cycle;
+        const { match, changedInputs } = compareDefinitions(selected, trace, before, earlier);
+        const unresolved = match === 'UNRESOLVED';
         if (unresolved || coverage(baseline).state === 'PARTIAL') {
           common.evidence.status = 'PARTIAL';
           common.coverage.state = 'PARTIAL';
@@ -441,11 +488,8 @@ export function readMetadata(
         output = {
           ...common,
           measure: measureLabel(selected),
-          status: unresolved
-            ? 'UNRESOLVED'
-            : before.expression === selected.expression
-              ? 'UNCHANGED'
-              : 'CHANGED',
+          status: unresolved ? 'UNRESOLVED' : match === 'IDENTICAL' ? 'UNCHANGED' : 'CHANGED',
+          changedInputs,
           baseline: { snapshotId: baseline.checksum, observedAt: baseline.observedAt },
           addedInputs: now.filter((n) => !old.includes(n)),
           removedInputs: old.filter((n) => !now.includes(n)),

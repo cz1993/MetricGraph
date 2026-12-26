@@ -312,8 +312,9 @@ function Answer({ answer, intent }: { answer: DemoAnswer; intent: Intent }) {
               ) : (
                 inputs && (
                   <p>
-                    {origins} source inputs · {transformations} transformations. Inspect the source
-                    columns and proposed book of record in Graph Explorer.
+                    {origins} source input{origins === 1 ? '' : 's'} · {transformations}{' '}
+                    transformation{transformations === 1 ? '' : 's'}. Inspect the source columns and
+                    proposed book of record in Graph Explorer.
                   </p>
                 )
               )}

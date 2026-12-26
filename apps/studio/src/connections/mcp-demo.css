@@ -210,14 +210,11 @@
   gap: 10px;
   align-items: start;
 }
-.mcp-activity li:not(:last-child) {
-  padding-bottom: 13px;
-}
 .mcp-activity li:not(:last-child)::before {
   content: '';
   position: absolute;
   top: 27px;
-  bottom: 0;
+  bottom: -13px;
   left: 13px;
   width: 1px;
   background: var(--border-soft);
@@ -471,6 +468,10 @@
   border-color: var(--accent);
 }
 .mcp-sim .mcp-activity ol {
+  display: grid;
+  grid-auto-rows: max-content;
+  gap: 13px;
+  overflow-anchor: none;
   max-height: clamp(300px, 47dvh, 540px);
   padding-right: 8px;
   overflow: auto;

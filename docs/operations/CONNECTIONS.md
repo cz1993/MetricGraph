@@ -85,11 +85,11 @@ Use the [Power BI management module](https://learn.microsoft.com/en-us/powershel
 | Tool | Returned information |
 | --- | --- |
 | `mg_resolve_metric` | Search by a nonempty name. Use `target: "comparison"` for the second model. Returns up to 100 candidates with ambiguity and truncation flags. |
-| `mg_compare_definitions` | Supply `measureId` and `comparisonMeasureId` from the approved pair to compare expressions and visible input names. |
+| `mg_compare_definitions` | Supply `measureId` and `comparisonMeasureId` from the approved pair to compare the root expression and reachable input definitions. Changed shared inputs are listed by name. |
 | `mg_explain_variance` | Use the same pair to identify a possible definition difference. Numerical variance is always `NOT_EVALUATED`. |
 | `mg_trace_business_lineage` | Visible inputs, dependent measures, columns and relationships. Source steps use response-local aliases. Names and connection details stay redacted. A dependency does not certify a book of record. |
 | `mg_assess_change_impact` | Direct and indirect visual bindings grouped by report and page, with visible fields and dependent measures. |
-| `mg_detect_definition_drift` | Changes since the previous authorized scan of the same implementation, or a missing baseline. |
+| `mg_detect_definition_drift` | Changes to the selected measure or upstream definitions since the previous authorized scan. Hidden or unresolved dependencies prevent a definitive comparison. |
 | `mg_get_governance_evidence` | Contract, binding and verified decision references. Unavailable evidence never implies approval. |
 | `mg_get_evidence_graph` | Bounded measure and visual nodes, edges, truncation status and a relative Graph Explorer link. |
 

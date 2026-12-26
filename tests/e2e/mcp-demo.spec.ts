@@ -431,6 +431,11 @@ test('joint start keeps the two provider roles visible and does not query before
   await expect(answer(page)).toContainText('$848,514.50');
   await expect(history(page).getByText('GetSemanticModelSchema', { exact: true })).toHaveCount(2);
   await expect(history(page).getByText('ExecuteQuery', { exact: true })).toHaveCount(2);
+  await expect
+    .poll(() =>
+      history(page).evaluate((list) => list.scrollHeight - list.clientHeight - list.scrollTop),
+    )
+    .toBeLessThan(2);
   await history(page)
     .getByText(/Net Revenue · Jan 2013/)
     .first()
