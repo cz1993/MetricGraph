@@ -1,8 +1,10 @@
 import { copyFile, mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { toolNames } from './mcp/read.js';
 
 process.env.LOG_LEVEL = 'fatal';
 process.env.METRICGRAPH_DEMO_MODE = 'true';
+process.env.METRICGRAPH_FABRIC_PROVIDER = 'synthetic';
 process.env.METRICGRAPH_AUTH_MODE = 'development';
 process.env.METRICGRAPH_AI_ENABLED = 'false';
 process.env.METRICGRAPH_AI_PROVIDER = 'DISABLED';
@@ -62,6 +64,38 @@ const preflight = await request({
   url: '/api/v1/connections/fabric/preflight',
   payload: { workspaceIds: syntheticEstate.workspaces.map(({ workspaceId }) => workspaceId) },
 });
+const countsById = Object.fromEntries(
+  await Promise.all(
+    syntheticEstate.workspaces.map(
+      async (w) =>
+        [
+          w.workspaceId,
+          (
+            await request<{ counts: unknown }>({
+              method: 'POST',
+              url: '/api/v1/connections/fabric/preflight',
+              payload: { workspaceIds: [w.workspaceId] },
+            })
+          ).counts,
+        ] as const,
+    ),
+  ),
+);
+const mcpPreviews = Object.fromEntries(
+  await Promise.all(
+    toolNames.map(
+      async (tool) =>
+        [
+          tool,
+          await request({
+            method: 'POST',
+            url: '/api/v1/connections/mcp/preview',
+            payload: { scopeId: 'scope-enterprise-demo', modelId: 'wwi-finance', tool },
+          }),
+        ] as const,
+    ),
+  ),
+);
 const scan = await request({
   method: 'POST',
   url: `/api/v1/scopes/${scopes.items[0]!.id}/scans`,
@@ -154,6 +188,8 @@ await Promise.all([
     matrix,
     resolutionExamples,
     preflight,
+    countsById,
+    mcpPreviews,
     scope: scopes.items[0],
     scan,
   }),

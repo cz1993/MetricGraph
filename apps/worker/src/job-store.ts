@@ -61,6 +61,7 @@ interface ScannerDataset extends SourceDataset {
 
 interface ScannerTable {
   name: string;
+  isHidden?: boolean;
   measures?: ScannerMeasure[];
   columns?: ScannerColumn[];
 }
@@ -1361,7 +1362,7 @@ export class PostgresScanJobStore {
                   normalizedExpression(expression),
                   measure.formatString ?? null,
                   measure.displayFolder ?? null,
-                  measure.isHidden ?? false,
+                  table.isHidden || measure.isHidden || false,
                   createHash('sha256').update(normalizedExpression(expression)).digest('hex'),
                   JSON.stringify({ ...provenance, sourceId }),
                   publishedAt,
@@ -1386,7 +1387,7 @@ export class PostgresScanJobStore {
                   table.name,
                   column.name,
                   column.dataType ?? 'UNKNOWN',
-                  column.isHidden ?? false,
+                  table.isHidden || column.isHidden || false,
                   JSON.stringify({ ...provenance, sourceId }),
                   publishedAt,
                 ],

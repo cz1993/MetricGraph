@@ -22,6 +22,7 @@ import type {
   WorkspaceScope,
   ResolvedWorkspace,
 } from '@metricgraph/contracts';
+import { accessToken, clearLogin } from './connections/session.js';
 import { staticDemoApi } from './static-demo-api.js';
 
 export class ApiError extends Error {
@@ -37,11 +38,18 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   if (import.meta.env.VITE_METRICGRAPH_STATIC_DEMO === 'true') {
     return staticDemoApi<T>(path, init);
   }
-  const contentHeaders = init?.body ? { 'content-type': 'application/json' } : {};
-  const response = await fetch(path, {
-    ...init,
-    headers: { ...contentHeaders, ...init?.headers },
-  });
+  const headers = new Headers(init?.headers);
+  if (init?.body) headers.set('content-type', 'application/json');
+  const token = accessToken();
+  if (token) {
+    const target = new URL(path, window.location.origin);
+    if (target.origin !== window.location.origin || !target.pathname.startsWith('/api/v1/'))
+      throw new ApiError('Invalid API destination.', 400);
+    headers.set('authorization', 'Bearer ' + token);
+  }
+  const response = await fetch(path, { ...init, headers, redirect: 'error', cache: 'no-store' });
+  if (response.status === 401 && token && token === accessToken()) clearLogin();
+  if (response.status === 204) return undefined as T;
   const payload = (await response.json()) as T & { message?: string };
   if (!response.ok)
     throw new ApiError(payload.message ?? `Request failed (${response.status}).`, response.status);
@@ -285,9 +293,16 @@ export type ResolutionView = ResolvedWorkspace;
 
 export const queries = {
   session: () =>
-    api<{ actor: { id: string; roles: string[]; tenantId?: string; mode?: string } }>(
-      '/api/v1/session',
-    ),
+    api<{
+      actor: {
+        id: string;
+        name?: string;
+        roles: string[];
+        tenantId?: string;
+        mode?: string;
+        accessExpiresAt?: number;
+      };
+    }>('/api/v1/session'),
   overview: () => api<OverviewData>('/api/v1/overview'),
   kpis: () => api<{ items: KPIConcept[] }>('/api/v1/kpis'),
   kpi: (id: string, options: Record<string, string> = {}) =>
@@ -332,6 +347,7 @@ export const queries = {
   capabilities: () =>
     api<{
       provider: string;
+      scannerIdentity: string;
       workflowMode: 'inline-demo' | 'worker';
       capabilities: CapabilityView[];
       identityPolicies: IdentityPolicyView[];

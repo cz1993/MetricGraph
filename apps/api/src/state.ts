@@ -293,7 +293,7 @@ export class ApplicationState {
       updatedAt: timestamp,
     };
     const entries: WorkspaceScopeEntry[] = input.workspaceIds.map((workspaceId, index) => {
-      const workspace = syntheticEstate.workspaces.find(
+      const workspace = this.estate.workspaces.find(
         (candidate) => candidate.workspaceId === workspaceId,
       );
       const inputName = input.inputNames[index] ?? workspace?.displayName ?? workspaceId;

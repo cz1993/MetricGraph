@@ -807,6 +807,48 @@ describe('MetricGraph API', () => {
     ).toBe(409);
   });
 
+  it('requires an administrator and distinct accessible workspace IDs before saving a scope', async () => {
+    const id = syntheticEstate.workspaces[0]!.workspaceId;
+    const preflight = '/api/v1/connections/fabric/preflight';
+    for (const workspaceIds of [[], [id, id], ['not-an-id']]) {
+      const result = await app.inject({
+        method: 'POST',
+        url: preflight,
+        payload: { workspaceIds },
+      });
+      expect(result.statusCode).toBe(400);
+    }
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: preflight,
+          headers: { 'x-metricgraph-role': 'Viewer' },
+          payload: { workspaceIds: [id] },
+        })
+      ).statusCode,
+    ).toBe(403);
+    const scope = { name: 'Unverified', tenantId: 'another', inputNames: ['Corporate Finance'] };
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/api/v1/scopes',
+          payload: { ...scope, workspaceIds: ['11111111-2222-4111-8111-111111111111'] },
+        })
+      ).statusCode,
+    ).toBe(403);
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/api/v1/scopes',
+          payload: { ...scope, workspaceIds: [id, id] },
+        })
+      ).statusCode,
+    ).toBe(400);
+    expect((await app.inject('/api/v1/session')).headers['cache-control']).toContain('no-store');
+  });
   it('returns bounded lens-specific graphs and rejects invalid queries', async () => {
     const graph = json(
       await app.inject({

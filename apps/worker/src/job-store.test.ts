@@ -97,6 +97,7 @@ describe('Postgres scan job persistence', () => {
                 tables: [
                   {
                     name: 'Measures',
+                    isHidden: true,
                     source: [{ expression: 'Sql.Database("server","ledger")' }],
                     measures: [
                       {
@@ -210,6 +211,10 @@ describe('Postgres scan job persistence', () => {
         snapshots: 2,
         coverage: 1,
       });
+      const hidden = await database.query(
+        'SELECT hidden FROM observed_measures UNION ALL SELECT hidden FROM observed_dimensions',
+      );
+      expect(hidden.rows).toEqual([{ hidden: true }, { hidden: true }]);
       const snapshots = await database.query('SELECT normalized_payload FROM scan_snapshots');
       expect(JSON.stringify(snapshots.rows)).not.toContain('Shared finance model');
       await expect(

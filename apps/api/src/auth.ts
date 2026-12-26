@@ -1,5 +1,6 @@
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { deviceConfiguration, registerDeviceLogin } from './device-login.js';
 
 export type ApplicationRole =
   'Viewer' | 'Steward' | 'BusinessOwner' | 'TechnicalReviewer' | 'Approver' | 'Administrator';
@@ -11,6 +12,7 @@ export interface Actor {
   mode: 'development' | 'entra';
   tenantId: string;
   subjectType: 'USER';
+  accessExpiresAt?: number;
 }
 
 declare module 'fastify' {
@@ -19,7 +21,7 @@ declare module 'fastify' {
   }
 }
 
-const allDevelopmentRoles: ApplicationRole[] = [
+const applicationRoles: ApplicationRole[] = [
   'Viewer',
   'Steward',
   'BusinessOwner',
@@ -27,14 +29,16 @@ const allDevelopmentRoles: ApplicationRole[] = [
   'Approver',
   'Administrator',
 ];
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const configuredId = (value: string | undefined) =>
+  value && uuid.test(value) ? value.toLowerCase() : null;
 
 function developmentActor(request: FastifyRequest): Actor {
   const requestedRole = request.headers['x-metricgraph-role'];
   const roles =
-    typeof requestedRole === 'string' &&
-    allDevelopmentRoles.includes(requestedRole as ApplicationRole)
+    typeof requestedRole === 'string' && applicationRoles.includes(requestedRole as ApplicationRole)
       ? [requestedRole as ApplicationRole]
-      : allDevelopmentRoles;
+      : applicationRoles;
   return {
     id: 'development-user',
     name: 'MetricGraph Local Administrator',
@@ -45,53 +49,111 @@ function developmentActor(request: FastifyRequest): Actor {
   };
 }
 
-async function entraActor(request: FastifyRequest): Promise<Actor> {
-  const authorization = request.headers.authorization;
-  if (!authorization?.startsWith('Bearer ')) throw new Error('A bearer token is required.');
-  const tenantId = process.env.AZURE_TENANT_ID;
-  const clientId = process.env.METRICGRAPH_ENTRA_API_CLIENT_ID ?? process.env.AZURE_CLIENT_ID;
-  if (!tenantId || !clientId) throw new Error('Entra authentication is not configured.');
-  const jwks = createRemoteJWKSet(
-    new URL(
-      `https://login.microsoftonline.com/${encodeURIComponent(tenantId)}/discovery/v2.0/keys`,
-    ),
+export async function registerAuthentication(app: FastifyInstance, isDemo = false): Promise<void> {
+  const configuredMode =
+    process.env.METRICGRAPH_AUTH_MODE ??
+    (process.env.NODE_ENV === 'production' ? 'entra' : 'development');
+  if (!['development', 'entra'].includes(configuredMode)) {
+    throw new Error('Unsupported MetricGraph authentication mode.');
+  }
+  if (configuredMode === 'development' && process.env.NODE_ENV === 'production') {
+    throw new Error('Development authentication cannot run in production.');
+  }
+  const mode = configuredMode as 'development' | 'entra';
+  const tenantId = configuredId(process.env.AZURE_TENANT_ID);
+  const apiClientId = configuredId(
+    process.env.METRICGRAPH_ENTRA_API_CLIENT_ID ?? process.env.AZURE_CLIENT_ID,
   );
-  const result = await jwtVerify(authorization.slice('Bearer '.length), jwks, {
-    issuer: `https://login.microsoftonline.com/${tenantId}/v2.0`,
-    audience: clientId,
-  });
-  const subject = result.payload.oid ?? result.payload.sub;
-  if (typeof subject !== 'string') throw new Error('Token is missing a stable subject identifier.');
-  if (result.payload.tid !== tenantId)
-    throw new Error('Token tenant does not match configuration.');
-  const rawRoles = Array.isArray(result.payload.roles) ? result.payload.roles : [];
-  const roles = rawRoles.filter(
-    (role): role is ApplicationRole =>
-      typeof role === 'string' && allDevelopmentRoles.includes(role as ApplicationRole),
-  );
-  return {
-    id: subject,
-    name: typeof result.payload.name === 'string' ? result.payload.name : 'Microsoft Entra user',
-    roles,
-    mode: 'entra',
-    tenantId,
-    subjectType: 'USER',
-  };
-}
+  const clientId = configuredId(process.env.METRICGRAPH_ENTRA_STUDIO_CLIENT_ID);
+  const scope = apiClientId ? `api://${apiClientId}/access_as_user` : null;
+  const issuer = tenantId ? `https://login.microsoftonline.com/${tenantId}/v2.0` : null;
+  const jwks = tenantId
+    ? createRemoteJWKSet(
+        new URL(`https://login.microsoftonline.com/${tenantId}/discovery/v2.0/keys`),
+      )
+    : null;
 
-export async function registerAuthentication(app: FastifyInstance): Promise<void> {
+  async function verifyAccessToken(token: string): Promise<Actor> {
+    if (!issuer || !apiClientId || !tenantId || !jwks || token.length > 32_768) {
+      throw new Error('Authentication failed.');
+    }
+    const { payload } = await jwtVerify(token, jwks, {
+      issuer,
+      audience: apiClientId,
+      algorithms: ['RS256'],
+      requiredClaims: ['exp', 'oid', 'tid', 'scp'],
+    });
+    if (
+      payload.tid !== tenantId ||
+      typeof payload.oid !== 'string' ||
+      !uuid.test(payload.oid) ||
+      payload.ver !== '2.0' ||
+      payload.idtyp === 'app' ||
+      typeof payload.exp !== 'number' ||
+      !Number.isFinite(payload.exp) ||
+      payload.exp * 1000 <= Date.now() ||
+      typeof payload.scp !== 'string' ||
+      !payload.scp.split(/\s+/).includes('access_as_user')
+    ) {
+      throw new Error('Authentication failed.');
+    }
+    const rawRoles = Array.isArray(payload.roles) ? payload.roles : [];
+    return {
+      id: payload.oid,
+      name: typeof payload.name === 'string' ? payload.name : 'Microsoft Entra user',
+      roles: rawRoles.filter(
+        (role): role is ApplicationRole =>
+          typeof role === 'string' && applicationRoles.includes(role as ApplicationRole),
+      ),
+      mode: 'entra',
+      tenantId,
+      subjectType: 'USER',
+      accessExpiresAt: payload.exp * 1000,
+    };
+  }
+
+  const device = deviceConfiguration({ mode, isDemo, tenantId, scope });
   app.decorateRequest('actor');
   app.addHook('onRequest', async (request, reply) => {
-    if (request.url === '/healthz' || request.url.startsWith('/documentation')) return;
+    const route = request.routeOptions.url;
+    if (route?.startsWith('/api/v1/')) reply.header('Cache-Control', 'private, no-store');
+    const publicGet =
+      request.method === 'GET' &&
+      (route === '/healthz' ||
+        route === '/api/v1/auth/options' ||
+        route === '/documentation' ||
+        route?.startsWith('/documentation/'));
+    const publicPost =
+      request.method === 'POST' &&
+      (route === '/api/v1/mcp/read' ||
+        route === '/api/v1/auth/device/start' ||
+        route === '/api/v1/auth/device/poll' ||
+        route === '/api/v1/auth/device/cancel');
+    if (publicGet || publicPost) return;
     try {
-      request.actor =
-        (process.env.METRICGRAPH_AUTH_MODE ?? 'development') === 'development'
-          ? developmentActor(request)
-          : await entraActor(request);
+      if (mode === 'development') {
+        request.actor = developmentActor(request);
+      } else {
+        const authorization = request.headers.authorization;
+        if (!authorization?.startsWith('Bearer ')) throw new Error('Authentication failed.');
+        request.actor = await verifyAccessToken(authorization.slice(7));
+      }
     } catch {
       await reply.code(401).send({ error: 'UNAUTHENTICATED', message: 'Authentication failed.' });
     }
   });
+  app.get('/api/v1/auth/options', async (_request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    const interactive = mode === 'entra' && !isDemo;
+    return {
+      mode,
+      tenantId: interactive ? tenantId : null,
+      clientId: interactive ? clientId : null,
+      scope: interactive ? scope : null,
+      deviceLogin: device !== null,
+    };
+  });
+  registerDeviceLogin(app, device, { verifyAccessToken });
 }
 
 export function requireRole(...permitted: ApplicationRole[]) {

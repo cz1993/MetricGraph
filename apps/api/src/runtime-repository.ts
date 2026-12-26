@@ -292,6 +292,14 @@ const graphLensEdges: Record<string, string[]> = {
 export class PostgresRuntimeRepository {
   constructor(private readonly pool: Pool) {}
 
+  async grantedScopeIds(actor: MetadataActor) {
+    const r = await this.pool.query<{ scope_id: string }>(
+      "SELECT g.scope_id FROM metadata_scope_grants g JOIN workspace_scopes s ON s.id=g.scope_id AND s.tenant_id=g.tenant_id WHERE g.tenant_id=$1 AND g.actor_id=$2 AND s.status='ACTIVE'",
+      [actor.tenantId, actor.id],
+    );
+    return new Set(r.rows.map((row) => row.scope_id));
+  }
+
   async lineageModels(actor: MetadataActor, scopeId?: string) {
     const result = await this.pool.query<{ item: LineageIndexItem }>(
       `${lineageSnapshots}

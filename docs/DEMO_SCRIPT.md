@@ -7,6 +7,12 @@
 3. Return to Revenue demo. Show the invoice checks in Reconciliation and the separate synthetic register under Data pipeline.
 4. Open Graph Explorer and follow [the invoice and report paths](integrations/wide-world-importers.md#follow-the-evidence). Open the ontology review to discuss which sources a steward should approve.
 
+## Review access before connecting
+
+1. In [Connections](http://127.0.0.1:4311/connections), compare Microsoft SSO and device login. Show the identity policy and the separate scanner. The demo issues no Microsoft code.
+2. Choose **Fabric CLI** or **Power BI** and select **Use sample JSON**. Select only Corporate Finance. Check its stable ID and run the preflight. Change the selection to show that the previous review clears.
+3. Open [Your AI · MCP](http://127.0.0.1:4311/connections?method=mcp). Preview Net Revenue, select **report_usage** and show the Power BI visuals. Explain that the client can forward results to its own provider. No AI call or grant is needed for the preview.
+
 ## Enterprise governance
 
 1. Run `npm run dev:demo` and open Overview. Point out separate estate, work, evidence-coverage, and governance-health signals. Trace one governance score to its numerator, denominator, and priority action.

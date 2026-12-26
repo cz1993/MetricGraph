@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
@@ -11,5 +12,13 @@ export default defineConfig({
   },
   build: {
     sourcemap: true,
+    rollupOptions: {
+      input: {
+        main: resolve(import.meta.dirname, 'index.html'),
+        ...(process.env.VITE_METRICGRAPH_STATIC_DEMO === 'true'
+          ? {}
+          : { redirect: resolve(import.meta.dirname, 'redirect.html') }),
+      },
+    },
   },
 });

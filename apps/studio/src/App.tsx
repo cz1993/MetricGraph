@@ -46,6 +46,8 @@ import {
   SettingsPage,
 } from './Pages.js';
 
+import { SignInGate } from './connections/SignIn.js';
+import { clearLogin, signedInWith } from './connections/session.js';
 const RevenuePage = lazy(() => import('./revenue/RevenuePage.js'));
 const LineagePage = lazy(() => import('./lineage/LineagePage.js'));
 const groups = [
@@ -282,6 +284,11 @@ function AppHeader({
             >
               Manage connections
             </Link>
+            {signedInWith() && (
+              <button className="button-link" onClick={clearLogin}>
+                Sign out of MetricGraph
+              </button>
+            )}
           </div>
         </div>
         <dialog ref={help} aria-labelledby="help-heading" className="floating-panel">
@@ -360,37 +367,39 @@ export default function App() {
       theme={studioThemes[theme]}
       className={`app-provider${staticDemo ? ' static-demo' : ''}`}
     >
-      <a
-        className="skip-link"
-        href="#main-content"
-        onClick={(event) => {
-          event.preventDefault();
-          document.getElementById('main-content')?.focus();
-        }}
-      >
-        Skip to main content
-      </a>
-      {staticDemo ? (
-        <div className="static-demo-banner" role="status">
-          <strong>GitHub Pages demo</strong>
-          <span>
-            Representative synthetic metadata. Session-local interactions. No tenant access or
-            production writes.
-          </span>
-          <a href="https://github.com/cz1993/MetricGraph">View source</a>
+      <SignInGate>
+        <a
+          className="skip-link"
+          href="#main-content"
+          onClick={(event) => {
+            event.preventDefault();
+            document.getElementById('main-content')?.focus();
+          }}
+        >
+          Skip to main content
+        </a>
+        {staticDemo ? (
+          <div className="static-demo-banner" role="status">
+            <strong>GitHub Pages demo</strong>
+            <span>
+              Representative synthetic metadata. Session-local interactions. No tenant access or
+              production writes.
+            </span>
+            <a href="https://github.com/cz1993/MetricGraph">View source</a>
+          </div>
+        ) : null}
+        <div className="app-shell">
+          <Sidebar />
+          <div className="workspace">
+            <AppHeader theme={theme} setTheme={changeTheme} />
+            <main id="main-content" tabIndex={-1}>
+              <ReviewProvider>
+                <RouteContent />
+              </ReviewProvider>
+            </main>
+          </div>
         </div>
-      ) : null}
-      <div className="app-shell">
-        <Sidebar />
-        <div className="workspace">
-          <AppHeader theme={theme} setTheme={changeTheme} />
-          <main id="main-content" tabIndex={-1}>
-            <ReviewProvider>
-              <RouteContent />
-            </ReviewProvider>
-          </main>
-        </div>
-      </div>
+      </SignInGate>
     </FluentProvider>
   );
 }

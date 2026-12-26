@@ -34,6 +34,12 @@ METRICGRAPH_DEMO_MODE=false npm run dev
 
 Demo mode intentionally uses the in-memory registry. With demo mode disabled and `DATABASE_URL` set, the API and worker share the PostgreSQL registry; the worker leases resumable 100-workspace batches and idempotently persists snapshots, workspace/model/report/measure/dimension inventory, dependency evidence, optional report visual-field usage, classifications, review cases, coverage, and the rebuildable graph projection. Docker was not available in the implementation environment, so the Compose runtime itself remains operator-verification pending. The same SQL migrations, upgrade path, worker writes, and runtime reads are exercised with PGlite in automated integration tests. See [Enterprise validation remediation](docs/implementation/ENTERPRISE_VALIDATION_REMEDIATION.md) for the post-deployment corrections and verification boundary.
 
+## Connect a workspace or your own AI
+
+Open [Connections](http://127.0.0.1:4311/connections) to inspect Microsoft SSO and device login, review a Fabric CLI or Power BI PowerShell export, and verify workspace IDs. In the [MCP preview](http://127.0.0.1:4311/connections?method=mcp), inspect WWI Net Revenue dependencies and report visuals. The demo requires no credentials or AI calls.
+
+For live deployments, follow [Enterprise connections](docs/operations/CONNECTIONS.md). The Studio sign-in, scanner identity, metadata grants, MCP client and optional AI drafting provider have separate controls.
+
 ## What is implemented
 
 - Stable workspace-name resolution with duplicate disambiguation, access/capability preflight, audited stable-ID scope creation, and asynchronous scan progress.
@@ -110,7 +116,7 @@ The external evidence handoff and Report Designer safety boundary are documented
 Copy `.env.example` to `.env` and fill values through an approved secret mechanism. Never commit the populated file.
 
 - `METRICGRAPH_FABRIC_PROVIDER=synthetic` is the local default.
-- Set `METRICGRAPH_FABRIC_PROVIDER=fabric` plus either Entra client credentials or managed identity variables to activate Microsoft providers.
+- Live Fabric requires the PostgreSQL worker profile, `METRICGRAPH_AUTH_MODE=entra`, `METRICGRAPH_FABRIC_PROVIDER=fabric` and a configured scanner identity.
 - `METRICGRAPH_AUTH_MODE=development` grants the explicit local actor every role. Use enterprise mode only with configured Entra issuer/audience values.
 - `METRICGRAPH_ENTRA_API_CLIENT_ID` is the audience for incoming MetricGraph API tokens. `METRICGRAPH_QUERY_OBO_CLIENT_ID` and `METRICGRAPH_QUERY_OBO_CLIENT_SECRET` configure the confidential middle tier for downstream delegated Power BI tokens; inject the secret through an approved server-side secret mechanism.
 - Optional definition providers remain feature-flagged because current Fabric definition APIs require item read/write permission and can be blocked by sensitivity labels.

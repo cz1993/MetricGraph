@@ -37,6 +37,9 @@ it('limits review decisions and draft evidence to eligible classifications in th
                ('scan-b','both','INITIAL','RUNNING','INVENTORYING_ITEMS','scanner',now(),now());
       INSERT INTO kpi_concepts VALUES
         ('unbound','Invoiced','[]','Private question','Restricted domain','owner','steward','APPROVED','HIGH',now(),now())`);
+    expect((await app.inject('/api/v1/scopes')).json()).toMatchObject({
+      items: [{ id: 'shared' }],
+    });
     const job = (await store.claim('worker')) as ScanJob;
     const source = {
       id: workspace,
@@ -406,6 +409,7 @@ it('serves only granted registry evidence and rechecks a changed scan on worker 
       decision: { state: 'WITHHOLD', reason: 'STALE_REVIEW' },
     });
     await db.exec('DELETE FROM metadata_scope_grants');
+    expect((await app.inject('/api/v1/scopes')).json()).toEqual({ items: [] });
     expect((await request('report/preview', payload)).statusCode).toBe(404);
     expect((await request('report/pbir', exportInput)).statusCode).toBe(404);
     expect((await app.inject({ url: '/api/v1/kpis' })).json()).toEqual({ items: [] });

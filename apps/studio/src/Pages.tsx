@@ -32,7 +32,7 @@ import type {
   ScanJob,
 } from '@metricgraph/contracts';
 import { DiagramSymbol } from './DiagramSymbol.js';
-import { queries, type MeasureView, type ResolutionView, type ReviewCaseView } from './api.js';
+import { queries, type MeasureView, type ReviewCaseView } from './api.js';
 import {
   CoverageBadge,
   EmptyState,
@@ -46,6 +46,8 @@ import {
   SectionTitle,
   StatusBadge,
 } from './components.js';
+import { ConnectionSetup } from './connections/ConnectionSetup.js';
+import { methods } from './connections/AccessMap.js';
 const Explorer = lazy(() => import('./graph/Explorer.js'));
 
 function QueryBoundary<T>({
@@ -2935,48 +2937,9 @@ export function ConnectionsPage() {
     queryKey: ['agent-configuration'],
     queryFn: queries.agentConfiguration,
   });
-  const [workspaceText, setWorkspaceText] = useState(
-    'Corporate Finance\nExecutive Analytics\nRegional Sales',
-  );
-  const [resolved, setResolved] = useState<ResolutionView[]>([]);
-  const [chosen, setChosen] = useState<Record<string, string>>({});
-  const [preflight, setPreflight] = useState<Awaited<ReturnType<typeof queries.preflight>> | null>(
-    null,
-  );
+  const [params, update] = useSearchParams();
+  const method = methods.find(([id]) => id === params.get('method'))?.[0] ?? 'sso';
   const [scanJob, setScanJob] = useState<ScanJob | null>(null);
-  const resolveMutation = useMutation({
-    mutationFn: queries.resolve,
-    onSuccess: ({ items }) => {
-      setResolved(items);
-      setPreflight(null);
-      setChosen(
-        Object.fromEntries(
-          items
-            .filter((item) => item.workspaceId)
-            .map((item) => [item.inputName, item.workspaceId!]),
-        ),
-      );
-    },
-  });
-  const selectedIds = resolved
-    .map((item) => chosen[item.inputName] ?? item.workspaceId)
-    .filter((id): id is string => Boolean(id));
-  const preflightMutation = useMutation({ mutationFn: queries.preflight, onSuccess: setPreflight });
-  const createMutation = useMutation({
-    mutationFn: async () => {
-      const created = await queries.createScope({
-        name: 'Enterprise KPI scope',
-        tenantId: 'synthetic-tenant',
-        workspaceIds: selectedIds,
-        inputNames: resolved
-          .filter((item) => selectedIds.includes(chosen[item.inputName] ?? item.workspaceId ?? ''))
-          .map((item) => item.inputName),
-        externalDependencyPolicy: 'PROMPT_TO_EXPAND',
-      });
-      return queries.startScan(created.item.id);
-    },
-    onSuccess: ({ item }) => setScanJob(item),
-  });
   const scan = useQuery({
     queryKey: ['scan', scanJob?.id],
     queryFn: () => queries.scan(scanJob!.id),
@@ -2993,274 +2956,43 @@ export function ConnectionsPage() {
   });
   const currentScan = scan.data?.item ?? scanJob;
   return (
-    <div className="page">
-      <PageHeader
-        drawing="trace"
-        title="Connections"
-        description="Check Fabric metadata access, semantic queries and optional AI connections."
-      />
-      <section className="connection-section-heading">
-        <h2>Microsoft Fabric</h2>
-        <span className="detail-label">Data estate</span>
-        <p>Resolve the governed workspace scope and inspect read-only capability coverage.</p>
-      </section>
+    <div className="page cx">
+      <div className="cx-between cx-heading">
+        <div>
+          <h1>Connections</h1>
+          <p>Choose a connection and review what it can access before you continue.</p>
+        </div>
+        {capabilities.data && (
+          <StatusBadge tone="info">
+            {capabilities.data.provider === 'synthetic'
+              ? 'Sample data · no live scan'
+              : 'Fabric · metadata only'}
+          </StatusBadge>
+        )}
+      </div>
+      <div className="cx-methods" role="group" aria-label="Connection methods">
+        {methods.map(([id, name, Icon, description]) => (
+          <button
+            key={id}
+            type="button"
+            aria-label={name}
+            aria-pressed={method === id}
+            onClick={() => update({ method: id }, { preserveScroll: true })}
+          >
+            <Icon aria-hidden />
+            <span>
+              {name}
+              <small>{description}</small>
+            </span>
+          </button>
+        ))}
+      </div>
       <QueryBoundary query={capabilities}>
         {(data) => (
-          <div className="connection-layout">
-            <section className="panel setup-panel">
-              <div className="step-heading">
-                <div>
-                  <h2>Choose Fabric workspaces</h2>
-                  <p>
-                    Enter one workspace display name per line. Stable IDs become the durable
-                    boundary after resolution.
-                  </p>
-                </div>
-                <span className="step-number" aria-hidden="true">
-                  1
-                </span>
-              </div>
-              <label className="field">
-                <span>Workspace names</span>
-                <Textarea
-                  rows={6}
-                  value={workspaceText}
-                  onChange={(_, value) => setWorkspaceText(value.value)}
-                />
-              </label>
-              <div className="scope-note">
-                <LockClosedRegular />
-                <span>
-                  <strong>Read-only by design.</strong> MetricGraph inventories metadata, evidence,
-                  and lineage. It does not copy report data or write to semantic models.
-                </span>
-              </div>
-              <Button
-                appearance="primary"
-                className="primary"
-                icon={<DatabaseSearchRegular />}
-                disabled={resolveMutation.isPending}
-                onClick={() =>
-                  resolveMutation.mutate(
-                    workspaceText
-                      .split('\n')
-                      .map((name) => name.trim())
-                      .filter(Boolean),
-                  )
-                }
-              >
-                {resolveMutation.isPending ? 'Resolving…' : 'Resolve and check access'}
-              </Button>
-              {resolveMutation.error ? <ErrorState error={resolveMutation.error} /> : null}
-            </section>
-            <aside className="panel capability-panel" aria-label="Microsoft Fabric capabilities">
-              <div className="provider-heading">
-                <span className="provider-mark">F</span>
-                <div>
-                  <strong>Microsoft Fabric</strong>
-                  <small>{data.provider} provider · current runtime</small>
-                </div>
-                <CoverageBadge state={data.liveTenantValidated ? 'COMPLETE' : 'PARTIAL'} />
-              </div>
-              <div className="capability-list">
-                {data.capabilities.slice(0, 5).map((capability) => (
-                  <div key={capability.capability}>
-                    <span
-                      className={
-                        capability.state === 'AVAILABLE' ? 'cap-icon ready' : 'cap-icon partial'
-                      }
-                    >
-                      {capability.state === 'AVAILABLE' ? (
-                        <CheckmarkCircleRegular />
-                      ) : (
-                        <WarningRegular />
-                      )}
-                    </span>
-                    <span>
-                      <strong>{capability.capability.replaceAll('_', ' ')}</strong>
-                      <small>
-                        {capability.identityClass.replaceAll('_', ' ').toLowerCase()} ·{' '}
-                        {capability.limitation ?? 'Available in the active provider.'}
-                      </small>
-                    </span>
-                  </div>
-                ))}
-              </div>
-              <div
-                className="trust-plane-list"
-                role="group"
-                aria-label="Operation identity boundaries"
-              >
-                <strong>Operation identities</strong>
-                {data.identityPolicies.map((policy) => (
-                  <div key={policy.trustPlane}>
-                    <span>{policy.trustPlane.replaceAll('_', ' ')}</span>
-                    <small>
-                      {policy.allowedIdentityClasses
-                        .map((identity) => identity.replaceAll('_', ' ').toLowerCase())
-                        .join(', ')}
-                      {policy.interactiveUserRequired ? ' · delegated user required' : ''}
-                      {!policy.enabled ? ' · disabled' : ''}
-                    </small>
-                  </div>
-                ))}
-              </div>
-              <p className="coverage-note">
-                <InfoRegular /> Synthetic provider proves the complete workflow locally. Live tenant
-                validation is pending credentials and tenant consent.
-              </p>
-            </aside>
-          </div>
+          <ConnectionSetup key={method} method={method} data={data} onStarted={setScanJob} />
         )}
       </QueryBoundary>
-      {resolved.length ? (
-        <section className="panel resolution-panel">
-          <div className="step-heading">
-            <div>
-              <h2>Confirm resolved workspace IDs</h2>
-              <p>
-                Ambiguous names require an explicit choice. Renames will not silently change this
-                scope.
-              </p>
-            </div>
-            <span className="step-number" aria-hidden="true">
-              2
-            </span>
-          </div>
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Input name</th>
-                  <th>Resolution</th>
-                  <th>Stable workspace ID</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {resolved.map((item) => (
-                  <tr key={item.inputName}>
-                    <td>
-                      <strong>{item.inputName}</strong>
-                    </td>
-                    <td>
-                      {item.status === 'AMBIGUOUS' ? (
-                        <select
-                          aria-label={`Select ${item.inputName} workspace`}
-                          value={chosen[item.inputName] ?? ''}
-                          onChange={(event) =>
-                            setChosen((value) => ({
-                              ...value,
-                              [item.inputName]: event.target.value,
-                            }))
-                          }
-                        >
-                          <option value="">Choose exact workspace…</option>
-                          {item.candidates.map((candidate) => (
-                            <option key={candidate.workspaceId} value={candidate.workspaceId}>
-                              {candidate.displayName} · …{candidate.workspaceId.slice(-4)}
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
-                        item.displayName
-                      )}
-                    </td>
-                    <td>
-                      <code>{chosen[item.inputName] ?? item.workspaceId ?? 'Not resolved'}</code>
-                    </td>
-                    <td>
-                      <StatusBadge
-                        tone={
-                          item.status === 'MATCHED'
-                            ? 'success'
-                            : item.status === 'AMBIGUOUS'
-                              ? 'warning'
-                              : 'danger'
-                        }
-                      >
-                        {item.status}
-                      </StatusBadge>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="resolution-actions">
-            <span>
-              {selectedIds.length} of {resolved.length} selected
-            </span>
-            <Button
-              appearance="primary"
-              className="primary"
-              disabled={selectedIds.length !== resolved.length || preflightMutation.isPending}
-              onClick={() => preflightMutation.mutate(selectedIds)}
-            >
-              {preflightMutation.isPending ? 'Checking…' : 'Run capability preflight'}
-            </Button>
-          </div>
-        </section>
-      ) : null}
-      {preflight ? (
-        <section className="panel preflight-panel">
-          <div className="step-heading">
-            <div>
-              <h2>Review expected scan coverage</h2>
-              <p>
-                The scan follows source connections, upstream items and model fields through to
-                report visuals. Access limits appear in Data lineage.
-              </p>
-            </div>
-            <span className="step-number" aria-hidden="true">
-              3
-            </span>
-          </div>
-          <section className="metric-grid compact">
-            <MetricCard
-              label="Workspaces"
-              value={preflight.counts.workspaces}
-              meta="Resolved root scope"
-            />
-            <MetricCard
-              label="Semantic models"
-              value={preflight.counts.semanticModels}
-              meta="Metadata inventory"
-              tone="blue"
-            />
-            <MetricCard
-              label="Reports"
-              value={preflight.counts.reports}
-              meta={`${preflight.counts.visualUsageReports} with visual usage`}
-              tone="amber"
-            />
-          </section>
-          <div className="preflight-actions">
-            <div>
-              <CoverageBadge
-                state={
-                  preflight.counts.accessibleReports === preflight.counts.reports
-                    ? 'COMPLETE'
-                    : 'PARTIAL'
-                }
-              />
-              <span>
-                {preflight.counts.accessibleReports} of {preflight.counts.reports} reports
-                accessible
-              </span>
-            </div>
-            <Button
-              appearance="primary"
-              className="primary"
-              icon={<PlayRegular />}
-              disabled={createMutation.isPending}
-              onClick={() => createMutation.mutate()}
-            >
-              {createMutation.isPending ? 'Creating scope…' : 'Start initial scan'}
-            </Button>
-          </div>
-        </section>
-      ) : null}
+      {scan.error && <ErrorState error={scan.error} retry={() => void scan.refetch()} />}
       {currentScan ? (
         <section className="panel scan-panel" aria-live="polite">
           <div className="scan-header">
@@ -3272,8 +3004,14 @@ export function ConnectionsPage() {
               <span className="detail-label">Asynchronous scan · safe to leave</span>
               <p>
                 {currentScan.status === 'COMPLETED_WITH_GAPS'
-                  ? 'Discovery completed with explicit coverage limitations.'
-                  : 'MetricGraph is projecting evidence into the registry and graph.'}
+                  ? 'Discovery finished with coverage limitations.'
+                  : currentScan.status === 'COMPLETED'
+                    ? 'Discovery finished.'
+                    : currentScan.status === 'FAILED'
+                      ? 'Discovery failed. Check permissions and retry the preflight.'
+                      : currentScan.status === 'CANCELLED'
+                        ? 'The scan was cancelled.'
+                        : 'MetricGraph is projecting evidence into the registry and graph.'}
               </p>
             </div>
             <strong>{currentScan.progress}%</strong>

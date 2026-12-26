@@ -42,6 +42,8 @@ interface CoreData {
   matrix: unknown;
   resolutionExamples: { items: Array<Record<string, unknown> & { inputName: string }> };
   preflight: ScopePreflight;
+  countsById: Record<string, ScopePreflight['counts']>;
+  mcpPreviews: Record<string, unknown>;
   scope: WorkspaceScope;
   scan: { item: ScanJob };
 }
@@ -233,6 +235,22 @@ export async function staticDemoApi<T>(path: string, init?: RequestInit): Promis
   if (url.pathname === '/api/v1/demo/wwi') return loadFile<T>('wwi.json');
   const core = await loadFile<CoreData>('core.json');
 
+  if (url.pathname === '/api/v1/connections/mcp')
+    return { mode: 'demo', minutes: 15, grants: [] } as T;
+  if (url.pathname === '/api/v1/connections/mcp/preview') {
+    const {
+      tool = 'trace_measure',
+      scopeId,
+      modelId,
+    } = body<{ tool?: string; scopeId: string; modelId: string }>(init);
+    if (
+      scopeId !== 'scope-enterprise-demo' ||
+      modelId !== 'wwi-finance' ||
+      !Object.hasOwn(core.mcpPreviews, tool)
+    )
+      throw new Error('This sample only includes the WWI Finance tools.');
+    return core.mcpPreviews[tool] as T;
+  }
   if (url.pathname === '/api/v1/session') return core.session as T;
   if (url.pathname === '/api/v1/overview') return core.overview as T;
   if (url.pathname === '/api/v1/kpis') return core.kpis as T;
@@ -349,9 +367,10 @@ export async function staticDemoApi<T>(path: string, init?: RequestInit): Promis
         return (
           example ?? {
             inputName,
-            state: 'NOT_FOUND',
+            status: 'NOT_FOUND',
             workspaceId: null,
-            displayName: null,
+            displayName: inputName,
+            message: 'This workspace is not in the sample.',
             candidates: [],
           }
         );
@@ -359,7 +378,28 @@ export async function staticDemoApi<T>(path: string, init?: RequestInit): Promis
     } as T;
   }
 
-  if (url.pathname === '/api/v1/connections/fabric/preflight') return core.preflight as T;
+  if (url.pathname === '/api/v1/connections/fabric/preflight') {
+    const { workspaceIds } = body<{ workspaceIds: string[] }>(init);
+    const counts = {
+      workspaces: 0,
+      semanticModels: 0,
+      reports: 0,
+      accessibleReports: 0,
+      visualUsageReports: 0,
+    };
+    for (const id of new Set(workspaceIds)) {
+      const entry = core.countsById[id];
+      if (!entry) throw new Error('Workspace not found in the sample.');
+      for (const key of Object.keys(counts) as (keyof typeof counts)[]) counts[key] += entry[key];
+    }
+    return {
+      ...core.preflight,
+      counts,
+      workspaces: core.preflight.workspaces.filter((w) =>
+        w.candidates.some((c) => workspaceIds.includes(c.workspaceId)),
+      ),
+    } as T;
+  }
   if (url.pathname === '/api/v1/scopes' && init?.method === 'POST') {
     return {
       item: {

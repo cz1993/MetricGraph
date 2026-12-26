@@ -29,6 +29,8 @@ import {
 } from '@metricgraph/domain';
 import { isTrivialExpression } from '@metricgraph/reconciliation';
 import { Pool } from 'pg';
+import { registerMcp } from './mcp.js';
+import { z } from 'zod';
 import { registerAuthentication, requireRole } from './auth.js';
 import { registerLineage } from './lineage.js';
 import { registerAgentRoutes } from './agent-routes.js';
@@ -68,13 +70,27 @@ export async function createApp(providedState?: ApplicationState) {
       databasePool ? 'worker' : 'inline-demo',
       databasePool ? new PostgresRuntimeRepository(databasePool) : null,
     );
+  if (
+    state.fabric.mode === 'fabric' &&
+    (!state.runtime || process.env.METRICGRAPH_AUTH_MODE !== 'entra')
+  ) {
+    throw new Error('Fabric connections require the Entra-authenticated worker profile.');
+  }
   const app = Fastify({
+    trustProxy: process.env.METRICGRAPH_TRUST_LOCAL_PROXY === 'true' ? ['127.0.0.1', '::1'] : false,
     logger: {
       level: process.env.LOG_LEVEL ?? 'info',
+      // Keep raw URLs, query text, credential headers and request bodies out of HTTP logs.
+      serializers: { req: (req) => ({ method: req.method, route: req.routeOptions?.url }) },
       redact: {
         paths: [
           'req.headers.authorization',
           'req.headers.cookie',
+          'req.headers["x-metricgraph-mcp-grant"]',
+          '*.secret',
+          '*.handle',
+          '*.userCode',
+          '*.deviceCode',
           '*.accessToken',
           '*.clientSecret',
           '*.oboClientSecret',
@@ -91,8 +107,8 @@ export async function createApp(providedState?: ApplicationState) {
   }
   await state.seed();
   await app.register(cors, {
-    origin: process.env.METRICGRAPH_STUDIO_ORIGIN ?? 'http://localhost:4311',
-    credentials: false,
+    origin: process.env.METRICGRAPH_STUDIO_ORIGIN ?? 'http://127.0.0.1:4311',
+    credentials: true,
   });
   await app.register(swagger, {
     openapi: {
@@ -110,7 +126,8 @@ export async function createApp(providedState?: ApplicationState) {
     },
   });
   await app.register(swaggerUi, { routePrefix: '/documentation' });
-  await registerAuthentication(app);
+  await registerAuthentication(app, state.workflowMode === 'inline-demo');
+  registerMcp(app, state);
   await registerAgentRoutes(app, state);
   registerLineage(app, state);
 
@@ -119,7 +136,7 @@ export async function createApp(providedState?: ApplicationState) {
     const candidate = apiError as Error & { statusCode?: number; code?: string };
     const statusCode = typeof candidate.statusCode === 'number' ? candidate.statusCode : 500;
     request.log.error(
-      { error: { name: apiError.name, message: apiError.message } },
+      { error: { name: apiError.name, statusCode }, route: request.routeOptions.url },
       'request failed',
     );
     await reply.code(statusCode).send({
@@ -959,6 +976,14 @@ export async function createApp(providedState?: ApplicationState) {
 
   app.get('/api/v1/connections/capabilities', async () => ({
     provider: state.fabric.mode,
+    scannerIdentity:
+      state.fabric.mode === 'synthetic'
+        ? 'Sample scanner'
+        : process.env.AZURE_CLIENT_SECRET &&
+            process.env.AZURE_CLIENT_ID &&
+            process.env.AZURE_TENANT_ID
+          ? 'Service principal'
+          : 'Managed identity',
     workflowMode: state.workflowMode,
     capabilities: state.fabric.capabilities.list(),
     identityPolicies: state.identityPolicies,
@@ -988,7 +1013,9 @@ export async function createApp(providedState?: ApplicationState) {
       if (!parsed.success) {
         return reply.code(400).send({ error: 'INVALID_INPUT', details: parsed.error.issues });
       }
-      const activeScopes = await state.repository.listScopes();
+      const activeScopes = (await state.repository.listScopes()).filter(
+        (s) => s.status === 'ACTIVE' && s.tenantId === request.actor.tenantId,
+      );
       const scopeRecords = await Promise.all(
         activeScopes.map(({ id }) => state.repository.getScope(id)),
       );
@@ -1042,19 +1069,26 @@ export async function createApp(providedState?: ApplicationState) {
     '/api/v1/connections/fabric/preflight',
     { preHandler: requireRole('Administrator') },
     async (request, reply) => {
-      if (
-        !Array.isArray(request.body?.workspaceIds) ||
-        !request.body.workspaceIds.every((id) => typeof id === 'string')
-      ) {
-        return reply
-          .code(400)
-          .send({ error: 'INVALID_INPUT', message: 'workspaceIds must be a string array.' });
+      const ids = z.array(z.uuid()).min(1).max(1000).safeParse(request.body?.workspaceIds);
+      if (!ids.success || new Set(ids.data).size !== ids.data.length) {
+        return reply.code(400).send({
+          error: 'INVALID_INPUT',
+          message: 'Choose between 1 and 1,000 distinct workspace IDs.',
+        });
       }
-      return state.fabric.workspaceDirectory.preflight(request.body.workspaceIds);
+      return state.fabric.workspaceDirectory.preflight(ids.data);
     },
   );
 
-  app.get('/api/v1/scopes', async () => ({ items: await state.repository.listScopes() }));
+  app.get('/api/v1/scopes', async (request, reply) => {
+    reply.header('Cache-Control', 'private, no-store');
+    const owned = (await state.repository.listScopes()).filter(
+      (s) => s.tenantId === request.actor.tenantId,
+    );
+    if (!state.runtime) return { items: owned };
+    const granted = await state.runtime.grantedScopeIds(request.actor);
+    return { items: owned.filter((s) => granted.has(s.id)) };
+  });
 
   app.post<{ Body: unknown }>(
     '/api/v1/scopes',
@@ -1063,9 +1097,22 @@ export async function createApp(providedState?: ApplicationState) {
       const parsed = createScopeSchema.safeParse(request.body);
       if (!parsed.success)
         return reply.code(400).send({ error: 'INVALID_INPUT', details: parsed.error.issues });
-      const input = createScopeSchema.parse(request.body);
+      const input = parsed.data;
+      if (
+        input.workspaceIds.length > 1000 ||
+        input.workspaceIds.length !== input.inputNames.length ||
+        new Set(input.workspaceIds).size !== input.workspaceIds.length
+      )
+        return reply.code(400).send({ message: 'Select each workspace exactly once.' });
+      const directory = await state.fabric.workspaceDirectory.listWorkspaces();
+      const visible = new Map(directory.map((w) => [w.id, w.displayName]));
+      if (input.workspaceIds.some((id) => !visible.has(id)))
+        return reply.code(403).send({
+          message: 'A selected workspace is no longer accessible. Resolve the list again.',
+        });
       const scope = await state.createScope({
         ...input,
+        inputNames: input.workspaceIds.map((id) => visible.get(id)!),
         tenantId: request.actor.tenantId,
         actorId: request.actor.id,
       });
@@ -1078,7 +1125,11 @@ export async function createApp(providedState?: ApplicationState) {
     { preHandler: requireRole('Administrator') },
     async (request, reply) => {
       const scope = await state.repository.getScope(request.params.scopeId);
-      if (!scope || scope.scope.tenantId !== request.actor.tenantId)
+      if (
+        !scope ||
+        scope.scope.tenantId !== request.actor.tenantId ||
+        scope.scope.status !== 'ACTIVE'
+      )
         return reply.code(404).send({ error: 'NOT_FOUND', message: 'Scope not found.' });
       const job = await state.createScanJob(request.params.scopeId, request.actor.id);
       return reply.code(202).send({ item: job });
@@ -1086,6 +1137,14 @@ export async function createApp(providedState?: ApplicationState) {
   );
 
   app.get<{ Params: { jobId: string } }>('/api/v1/scans/:jobId', async (request, reply) => {
+    const existing = await state.repository.getScanJob(request.params.jobId);
+    const scope = existing ? await state.repository.getScope(existing.scopeId) : null;
+    if (
+      !existing ||
+      scope?.scope.tenantId !== request.actor.tenantId ||
+      (!request.actor.roles.includes('Administrator') && existing.startedBy !== request.actor.id)
+    )
+      return reply.code(404).send({ error: 'NOT_FOUND', message: 'Scan job not found.' });
     const job = await state.progressScanJob(request.params.jobId);
     if (!job) return reply.code(404).send({ error: 'NOT_FOUND', message: 'Scan job not found.' });
     return { item: job };
@@ -1096,7 +1155,11 @@ export async function createApp(providedState?: ApplicationState) {
     { preHandler: requireRole('Administrator') },
     async (request, reply) => {
       const job = await state.repository.getScanJob(request.params.jobId);
-      if (!job) return reply.code(404).send({ error: 'NOT_FOUND', message: 'Scan job not found.' });
+      if (
+        !job ||
+        (await state.repository.getScope(job.scopeId))?.scope.tenantId !== request.actor.tenantId
+      )
+        return reply.code(404).send({ error: 'NOT_FOUND', message: 'Scan job not found.' });
       if (['COMPLETED', 'COMPLETED_WITH_GAPS', 'FAILED', 'CANCELLED'].includes(job.status)) {
         return reply
           .code(409)

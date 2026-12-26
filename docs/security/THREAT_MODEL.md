@@ -6,11 +6,18 @@ Protected assets are Entra credentials/tokens, Fabric tenant metadata, KPI defin
 
 The implemented runtime is metadata-only. The planned enterprise increment adds more sensitive assets: DAX query text, ephemeral business-data results, SemPy notebook evidence, prompts/completions, AI provider configuration, generated documentation/Skill/MCP artifacts, and optional PBIR publication. These capabilities must use separate metadata, semantic-query, agent/artifact, and publication trust planes as defined by [ADR-004](../architecture/ADR-004-enterprise-query-and-agent-trust-planes.md). They are not enabled merely by configuring the current connector.
 
+## Connections and customer-managed AI
+
+[Enterprise connections](../operations/CONNECTIONS.md) documents identity boundaries, proxy requirements, data sharing and recovery. The local MCP connector can send visible metadata to a client outside MetricGraph. Sending those results to an AI provider is governed by that client. The Studio preview makes no inference request. A metadata label can itself contain sensitive information or instructions. Treat labels as untrusted input and review client retention before issuing access.
+
 ## Primary threats and controls
 
 | Threat | Control |
 |---|---|
-| Credential disclosure | Environment/managed identity only; `.env` ignored; log redaction; secret scan; no browser-side tenant credentials. |
+| Credential disclosure | Scanner secrets stay server-side. Studio keeps delegated access in memory. The redirect bridge isolates the response. The API redacts credentials and omits raw request URLs. |
+| Device phishing or replay | Explicit opt-in, exact origin, Microsoft login link, browser-bound handle, expiry, start limits and one-use retrieval. Users must verify the requested app and tenant. |
+| Misleading CLI export | Strict projected JSON, local selection and exact ID matching. The server rechecks workspace membership before saving. |
+| Unauthorized MCP disclosure | Explicit administrator review, short-lived bearer grant, HTTPS, a current authorized snapshot on each read, allowlisted metadata and owner revocation. A stolen grant remains usable until it expires or is invalidated. |
 | Over-broad tenant discovery | Explicit stable workspace-ID scope, administrator-only changes, audited scans, maximum 100 IDs per scanner batch, bounded external evidence. |
 | Metadata exfiltration | Entra authentication, application roles, same-origin/CORS allowlist, metadata-only persistence, no fact rows, least-privilege provider flags. |
 | Forged approval or review | JWT signature/issuer/audience verification in enterprise mode, role checks, actor/timestamp/rationale audit records, immutable approved contracts. |
