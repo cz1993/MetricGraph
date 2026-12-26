@@ -219,6 +219,7 @@ test('typed comparisons require consent, keep slice and evidence across turns, a
   const popup = page.waitForEvent('popup');
   await latest.getByRole('link', { name: 'Finance definition in Graph Explorer' }).click();
   const graph = await popup;
+  await graph.waitForLoadState();
   const evidence = graph.getByRole('region', { name: 'Net Revenue comparison' });
   const center = graph.locator('.flow-card.center');
   const finder = graph.getByLabel('Find node', { exact: true });
@@ -355,13 +356,13 @@ test('Sales-only metadata questions never grant totals and a later comparison ke
 
 test('one AI can start with Microsoft, add MetricGraph, inspect governance and revoke either provider independently', async ({
   page,
+  baseURL,
 }) => {
   const calls: string[] = [];
   const foreign: string[] = [];
   page.on('request', (r) => {
     const url = new URL(r.url());
-    if (url.origin !== 'http://127.0.0.1:4311' && url.origin !== 'http://127.0.0.1:4310')
-      foreign.push(url.origin);
+    if (url.origin !== baseURL) foreign.push(url.origin);
     if (url.pathname === preview) calls.push((r.postDataJSON() as { tool: string }).tool);
     if (url.pathname === '/api/v1/demo/wwi') calls.push('summary');
   });

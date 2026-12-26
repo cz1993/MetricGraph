@@ -93,7 +93,9 @@ npm run demo:build
 npm run demo:verify
 ```
 
-The final check serves the production bundle under `/MetricGraph/` and exercises the tour with Chromium. Run `npm run demo:verify -- --capture` to refresh the [portfolio screenshots](docs/assets/portfolio) from that build. See the [pipeline guide](docs/integrations/wide-world-importers.md#rebuild-the-pipeline) for the separate warehouse and Power BI project tests.
+The browser suite starts a separate sample API on port `4320` and a compiled Studio on `4321`. You can leave the local demo running.
+
+The final check serves the GitHub Pages build under `/MetricGraph/` and exercises the tour with Chromium. Run `npm run demo:verify -- --capture` to refresh the [portfolio screenshots](docs/assets/portfolio) from that build. See the [pipeline guide](docs/integrations/wide-world-importers.md#rebuild-the-pipeline) for the separate warehouse and Power BI project tests.
 
 </details>
 

@@ -33,7 +33,7 @@ export default defineConfig({
   ],
   server: {
     proxy: {
-      '/api': 'http://127.0.0.1:4310',
+      '/api': 'http://127.0.0.1:' + Number(process.env.METRICGRAPH_API_PORT ?? 4310),
     },
   },
   build: {

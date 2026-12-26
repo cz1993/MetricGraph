@@ -179,7 +179,10 @@ test('Entra sign-in screen supports cancellation, verifies the device session an
   expect(
     await page.evaluate(() => JSON.stringify([localStorage, sessionStorage, document.cookie])),
   ).not.toContain(marker);
+  // Signing out reloads the document to clear the previous user's state.
+  const reload = page.waitForEvent('load');
   await button(page, 'Sign out').click();
+  await reload;
   await expect(page.getByRole('heading', { name: 'Sign in to MetricGraph' })).toBeVisible();
   await expect(page.getByText('Test user', { exact: true })).toHaveCount(0);
 });
