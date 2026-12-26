@@ -1,3 +1,4 @@
+import type { FlowLayout } from './flow-layout.js';
 import type { GraphEdge, GraphNode, GraphViewModel } from '@metricgraph/contracts';
 
 export type Point = { x: number; y: number; z: number };
@@ -11,6 +12,8 @@ export type DiagramNode = {
 export type Connection = { from: number; to: number; type: string; detail?: string };
 export interface Scene {
   center?: string;
+  flat?: boolean;
+  flow?: FlowLayout;
   nodes: DiagramNode[];
   links: Connection[];
   index: Map<string, number>;
@@ -145,7 +148,12 @@ export function graphNodeVolume(kind: string) {
 
 // The API bounds a neighborhood to 150 records. Lay it out once, independently
 // of the canvas size, camera and selected node. Keep source metadata immutable.
-export function buildScene(model: GraphViewModel, network?: Map<string, Point>): Scene {
+export function buildScene(
+  model: GraphViewModel,
+  network?: Map<string, Point>,
+  flat = false,
+  flow?: FlowLayout,
+): Scene {
   const nodes: DiagramNode[] = model.nodes.map((record) => ({
     id: record.id,
     label: record.label,
@@ -180,9 +188,18 @@ export function buildScene(model: GraphViewModel, network?: Map<string, Point>):
     neighbors[from]!.add(to);
     neighbors[to]!.add(from);
   }
-  const positions = network
-    ? nodes.map((n) => network.get(n.id)!)
-    : layout(nodes, links, neighbors, index.get(model.focusNodeId) ?? 0);
+  const positions = flow
+    ? nodes.map((n) => {
+        const box = flow.cards.get(n.id)!;
+        return {
+          x: box.x + box.width / 2 - flow.width / 2,
+          y: box.y + box.height / 2 - flow.height / 2,
+          z: 0,
+        };
+      })
+    : network
+      ? nodes.map((n) => network.get(n.id)!)
+      : layout(nodes, links, neighbors, index.get(model.focusNodeId) ?? 0, flat);
   return {
     nodes,
     links,
@@ -190,6 +207,8 @@ export function buildScene(model: GraphViewModel, network?: Map<string, Point>):
     positions,
     index,
     ...(network ? { center: model.focusNodeId } : {}),
+    ...(flat ? { flat: true } : {}),
+    ...(flow ? { flow } : {}),
   };
 }
 
@@ -200,6 +219,7 @@ function layout(
   links: Connection[],
   neighbors: Set<number>[],
   root: number,
+  flat: boolean,
 ): Point[] {
   if (nodes.length < 2) return nodes.map(() => ({ x: 0, y: 0, z: 0 }));
   const visited = new Set([root]);
@@ -231,7 +251,10 @@ function layout(
   const pos = nodes.map((node, i) => ({
     x: 0,
     y: 0,
-    z: i === root ? 0 : ((node.record?.layout.z ?? 0) / depth) * 0.36 + Math.sin(i * 2.4) * 0.27,
+    z:
+      flat || i === root
+        ? 0
+        : ((node.record?.layout.z ?? 0) / depth) * 0.36 + Math.sin(i * 2.4) * 0.27,
   }));
   function spread(i: number, start: number, arc: number, level: number) {
     let angle = start;

@@ -6,8 +6,10 @@ const path =
 test('Graph Explorer expands each direction around Net Revenue without resetting its camera', async ({
   page,
 }) => {
-  await page.goto('/graph');
+  await page.goto('/graph?view=3d');
   await page.getByRole('tab', { name: 'Lineage & ontology' }).click();
+  await page.getByRole('button', { name: 'Collapse upstream' }).click();
+  await page.getByRole('button', { name: 'Collapse downstream' }).click();
   const inspector = page.getByRole('complementary', { name: 'Node inspector' });
   const finder = page.getByLabel('Find node', { exact: true });
   const canvas = page.locator('canvas');
@@ -30,7 +32,7 @@ test('Graph Explorer expands each direction around Net Revenue without resetting
   await expect(finder).toHaveValue('ObservedMeasure:measure-net-revenue');
   await expect(page.locator('.zoom-value')).toHaveText('125%');
   expect(await original.evaluate((n) => n.isConnected)).toBe(true);
-  await page.getByRole('button', { name: 'Ontology', exact: true }).click();
+  await page.getByRole('button', { name: 'Lineage', exact: true }).click();
   await expect(finder).not.toContainText('Ontology Entity');
   await page.goBack();
   await expect(finder).toContainText('Sales · Ontology Entity');
@@ -62,7 +64,9 @@ test('ontology edits follow the selected scope and model into the graph and back
   await page.getByRole('main').getByRole('link', { name: 'Graph Explorer', exact: true }).click();
   const finder = page.getByLabel('Find node', { exact: true });
   await expect(finder).toContainText('Transactions · Ontology Entity');
-  await page.getByRole('button', { name: 'Expand upstream' }).click();
+  await expect(
+    page.getByRole('button', { name: 'Example journal · Book of record' }),
+  ).toBeAttached();
   await finder.selectOption({ label: 'Example journal · Book of record' });
   const inspector = page.getByRole('complementary', { name: 'Node inspector' });
   await expect(inspector).toContainText('Proposed by demo owner');
@@ -86,6 +90,8 @@ test('dark mobile network is keyboard accessible and recovers from unavailable s
   await page
     .getByRole('combobox', { name: 'Semantic model', exact: true })
     .selectOption({ index: 1 });
+  await page.getByRole('button', { name: 'Collapse upstream' }).press('Enter');
+  await page.getByRole('button', { name: 'Collapse downstream' }).press('Enter');
   await page.getByRole('button', { name: 'Expand downstream' }).press('Enter');
   await page.getByRole('button', { name: 'Expand upstream' }).press('Enter');
   await expect(page.getByLabel('Find node', { exact: true })).toContainText('Revenue register');
@@ -108,6 +114,133 @@ test('switching lenses follows the inspected measure and retains the correct sca
   await expect(page).toHaveURL(/focus=measure-net-revenue-ytd.*scopeId=scope-enterprise-demo/);
   await page.goBack();
   await expect(page.getByLabel('Center measure')).toHaveValue('measure-net-revenue-ytd');
-  await page.getByRole('button', { name: 'Expand upstream' }).click();
+  await expect(page.getByRole('button', { name: 'Collapse upstream' })).toBeVisible();
   await expect(page.getByLabel('Find node')).toContainText('Sales ledger');
+});
+
+test('2D defaults to a combined, clickable measure map and keeps both cameras independent', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/graph');
+  const two = page.getByRole('button', { name: '2D', exact: true });
+  const three = page.getByRole('button', { name: '3D', exact: true });
+  await expect(two).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Orbit', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('tab', { name: 'Lineage & ontology' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(page.getByRole('button', { name: 'Combined' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  const diagram = page.getByRole('group', {
+    name: /Interactive 2D MetricGraph network.*centered on Net Revenue$/,
+  });
+  const card = (name: string) => diagram.getByRole('button', { name, exact: true });
+  const panel = page.getByRole('complementary', { name: 'Node inspector' });
+  await expect(diagram.getByRole('button')).toHaveCount(20);
+  await expect(diagram).toContainText('Power BI visuals');
+  await expect(diagram).toContainText('Proposed book of record');
+  await expect(diagram.locator('svg.flow-links>path.dashed')).toHaveCount(7);
+  const center = card('Net Revenue · Observed Measure');
+  await expect(center).toHaveAttribute('aria-pressed', 'true');
+  const book = card('Revenue register · Book of record');
+  await card('Prepare sales · Source Asset').click();
+  await expect(panel).toContainText('Fabric dataflow');
+  await expect(panel).toContainText('Sales ledger');
+  await book.click();
+  await expect(panel).toContainText('Steward confirmation pending');
+  await page.getByRole('button', { name: 'Show details' }).click();
+  await expect(panel).toBeFocused();
+  await card('Gross Sales · Model Column').press('Enter');
+  await expect(panel).toContainText('decimal');
+  await card('Region · Ontology Entity').click();
+  await expect(panel).toContainText('Sales.Region → Region.Region');
+  const visual = card('Performance trend · Report Visual');
+  await visual.click();
+  await expect(panel).toContainText('Region.Region (Series)');
+  const sheet = diagram.locator('.flow-sheet');
+  const transform = () => sheet.evaluate((e) => (e as HTMLElement).style.transform);
+  const before = await transform();
+  await diagram.press('ArrowLeft');
+  await expect.poll(transform).not.toBe(before);
+  await diagram.press('+');
+  await expect(page.locator('.zoom-value')).toHaveText('125%');
+  const panned = await transform();
+  await page.getByRole('button', { name: 'Collapse upstream' }).click();
+  await expect(book).toHaveCount(0);
+  await expect(visual).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(transform).toBe(panned);
+  await three.click();
+  await expect(page.getByRole('img', { name: /Interactive 3D/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Orbit', exact: true })).toBeVisible();
+  await expect(page.getByLabel('Find node')).not.toContainText('Revenue register');
+  await expect(panel).toContainText('Performance trend');
+  await page.locator('canvas').press('-');
+  await expect(page.locator('.zoom-value')).toHaveText('80%');
+  await two.click();
+  await expect.poll(transform).toBe(panned);
+  await expect(visual).toHaveAttribute('aria-pressed', 'true');
+  await page.goBack();
+  await expect(three).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.zoom-value')).toHaveText('80%');
+  await page.goForward();
+  await diagram.press('Home');
+  await expect.poll(transform).toBe(before);
+  await page.getByRole('button', { name: 'Expand upstream' }).click();
+  await expect(book).toBeVisible();
+  await page.getByRole('button', { name: 'Ontology', exact: true }).click();
+  await expect(diagram.getByRole('button')).toHaveCount(5);
+  await expect(visual).toHaveCount(0);
+  await card('Product · Ontology Entity').click();
+  await expect(panel).toContainText('Close Control · Summary · Dimensional detail');
+  await page.getByRole('button', { name: 'Lineage', exact: true }).click();
+  await expect(diagram).not.toContainText('Draft entities');
+  await expect(visual).toBeVisible();
+  await page.getByRole('button', { name: 'Combined', exact: true }).click();
+  await expect(diagram.getByRole('button')).toHaveCount(20);
+});
+
+test('2D fits a narrow screen and a drag on a field pans without changing selection', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(path);
+  const graph = page.locator('.flow-viewport');
+  const transform = () =>
+    graph.locator('.flow-sheet').evaluate((e) => (e as HTMLElement).style.transform);
+  const center = graph.getByRole('button', { name: 'Net Revenue · Observed Measure', exact: true });
+  await expect(center).toBeInViewport();
+  const initial = await transform();
+  const pos = await center.boundingBox();
+  if (!pos) throw new Error('Missing measure');
+  const x = pos.x + pos.width / 2,
+    y = pos.y + pos.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 72, y, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(transform).not.toBe(initial);
+  await expect(center).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Fit graph' }).click();
+  const box = () =>
+    graph.evaluate((el) => {
+      const { left, right, top, bottom } = el.getBoundingClientRect();
+      return Array.from(el.querySelectorAll('button')).every((card) => {
+        const r = card.getBoundingClientRect();
+        return r.left >= left && r.right <= right && r.top >= top && r.bottom <= bottom;
+      });
+    });
+  await expect.poll(box).toBe(true);
+  await graph.press('Home');
+  await expect.poll(transform).toBe(initial);
+  await page
+    .getByLabel('Find node', { exact: true })
+    .selectOption({ label: 'Revenue register · Book of record' });
+  await expect(graph.getByRole('button', { name: /Revenue register/ })).toBeInViewport();
+  await graph.press('Escape');
+  await expect(page.getByRole('button', { name: 'Reset view' })).toBeVisible();
 });

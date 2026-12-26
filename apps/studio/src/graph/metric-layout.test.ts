@@ -11,8 +11,8 @@ it('pins the metric, with stable input and output positions in all branch combin
   const positions = metricLayout(full.nodes, full.focusNodeId);
   for (const upstream of [true, false])
     for (const downstream of [true, false])
-      for (const ontology of [true, false]) {
-        const view = networkView(full, { upstream, downstream, ontology });
+      for (const layer of ['combined', 'lineage', 'ontology'] as const) {
+        const view = networkView(full, { upstream, downstream, layer });
         const scene = buildScene(view, positions);
         expect(scene.nodes).toHaveLength(view.nodes.length);
         for (const [i, node] of scene.nodes.entries()) {
@@ -32,7 +32,8 @@ it('a real scan never inherits a synthetic book of record', () => {
   expect(review.origins[0]!.bookOfRecord).toBe('');
   const graph = measureNetwork(model, 'measure-net-revenue', review);
   expect(graph.nodes.find((n) => n.kind === 'BookOfRecord')).toBeUndefined();
-  expect(graph.nodes.find((n) => n.kind === 'SourceAsset')?.properties.proposedBookOfRecord).toBe(
-    'Unassigned',
-  );
+  expect(
+    graph.nodes.find((n) => n.kind === 'SourceAsset' && n.properties.kind === 'Source')?.properties
+      .proposedBookOfRecord,
+  ).toBe('Unassigned');
 });

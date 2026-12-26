@@ -1,10 +1,5 @@
 import { useMemo } from 'react';
-import {
-  AddRegular,
-  SubtractRegular,
-  OrganizationRegular,
-  ArrowUpRightRegular,
-} from '@fluentui/react-icons';
+import { AddRegular, SubtractRegular, ArrowUpRightRegular } from '@fluentui/react-icons';
 import { metricLayout } from './metric-layout.js';
 import { networkView, measureNetwork, type NetworkBranches } from '@metricgraph/graph';
 import type { GraphNode, LineageIndexItem } from '@metricgraph/contracts';
@@ -38,9 +33,14 @@ export function useMeasureLens(enabled: boolean) {
   const { model, draft, snapshot, key } = useModelReview(selected);
   const measureId = params.get('measureId') ?? model?.measures[0]?.id ?? '';
   const measure = model?.measures.find((m) => m.id === measureId);
-  const upstream = params.get('up') === '1',
-    downstream = params.get('down') === '1',
-    ontology = params.get('ontology') !== '0';
+  const upstream = params.get('up') !== '0',
+    downstream = params.get('down') !== '0';
+  const layer: NetworkBranches['layer'] =
+    params.get('layer') === 'ontology'
+      ? 'ontology'
+      : params.get('layer') === 'lineage' || params.get('ontology') === '0'
+        ? 'lineage'
+        : 'combined';
   const full = useMemo(
     () => (model && draft && measure ? measureNetwork(model, measure.id, draft) : undefined),
     [model, draft, measure],
@@ -50,18 +50,19 @@ export function useMeasureLens(enabled: boolean) {
     [full],
   );
   const graph = useMemo(
-    () => (full ? networkView(full, { upstream, downstream, ontology }) : undefined),
-    [full, upstream, downstream, ontology],
+    () => (full ? networkView(full, { upstream, downstream, layer }) : undefined),
+    [full, upstream, downstream, layer],
   );
   function change(m: LineageIndexItem, metric: string, overrides: Partial<NetworkBranches> = {}) {
-    const next = { upstream, downstream, ontology, ...overrides };
+    const next = { upstream, downstream, layer, ...overrides };
     navigate({
       lens: 'LINEAGE',
       ...selection(m),
       ...(metric ? { measureId: metric } : {}),
-      ...(next.upstream ? { up: '1' } : {}),
-      ...(next.downstream ? { down: '1' } : {}),
-      ...(!next.ontology ? { ontology: '0' } : {}),
+      ...(params.get('view') === '3d' ? { view: '3d' } : {}),
+      ...(!next.upstream ? { up: '0' } : {}),
+      ...(!next.downstream ? { down: '0' } : {}),
+      ...(next.layer !== 'combined' ? { layer: next.layer } : {}),
     });
   }
   return {
@@ -79,7 +80,7 @@ export function useMeasureLens(enabled: boolean) {
     change,
     upstream,
     downstream,
-    ontology,
+    layer,
   };
 }
 export type MeasureLens = ReturnType<typeof useMeasureLens>;
@@ -95,7 +96,7 @@ export function MeasureToolbar({ lens }: { lens: MeasureLens }) {
     change,
     upstream,
     downstream,
-    ontology,
+    layer,
     ambiguous,
   } = lens;
   const failed = index.isError ? index : snapshot.isError ? snapshot : null;
@@ -153,41 +154,49 @@ export function MeasureToolbar({ lens }: { lens: MeasureLens }) {
           </label>
         )}
         {model && measure && (
-          <div className="network-switches" role="group" aria-label="Visible branches">
-            {(['upstream', 'downstream'] as const).map((side) => {
-              const open = side === 'upstream' ? upstream : downstream;
-              return (
+          <>
+            {layer !== 'ontology' && (
+              <div className="network-switches" role="group" aria-label="Visible branches">
+                {(['upstream', 'downstream'] as const).map((side) => {
+                  const open = side === 'upstream' ? upstream : downstream;
+                  return (
+                    <button
+                      type="button"
+                      key={side}
+                      title={
+                        side === 'upstream'
+                          ? 'Show or hide field mappings, sources and proposed books of record'
+                          : 'Show or hide Power BI visuals reached through other measures'
+                      }
+                      disabled={
+                        !lens.full?.nodes.some((n) =>
+                          side === 'upstream' ? n.layout.x < -1 : n.layout.x > 1,
+                        )
+                      }
+                      aria-expanded={open}
+                      aria-label={(open ? 'Collapse ' : 'Expand ') + side}
+                      onClick={() => change(model, measure.id, { [side]: !open })}
+                    >
+                      {open ? <SubtractRegular /> : <AddRegular />}
+                      {side === 'upstream' ? 'Upstream' : 'Downstream'}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            <div className="key-tray network-layers" role="group" aria-label="Graph content">
+              {(['combined', 'lineage', 'ontology'] as const).map((item) => (
                 <button
                   type="button"
-                  key={side}
-                  title={
-                    side === 'upstream'
-                      ? 'Show or hide field mappings, sources and proposed books of record'
-                      : 'Show or hide Power BI visuals reached through other measures'
-                  }
-                  disabled={
-                    !lens.full?.nodes.some((n) =>
-                      side === 'upstream' ? n.layout.x < -1 : n.layout.x > 1,
-                    )
-                  }
-                  aria-expanded={open}
-                  aria-label={(open ? 'Collapse ' : 'Expand ') + side}
-                  onClick={() => change(model, measure.id, { [side]: !open })}
+                  key={item}
+                  aria-pressed={layer === item}
+                  onClick={() => change(model, measure.id, { layer: item })}
                 >
-                  {open ? <SubtractRegular /> : <AddRegular />}
-                  {side === 'upstream' ? 'Upstream' : 'Downstream'}
+                  {item[0]!.toUpperCase() + item.slice(1)}
                 </button>
-              );
-            })}
-            <button
-              disabled={!lens.full?.nodes.some((n) => n.kind === 'OntologyEntity')}
-              aria-pressed={ontology}
-              onClick={() => change(model, measure.id, { ontology: !ontology })}
-            >
-              <OrganizationRegular />
-              Ontology
-            </button>
-          </div>
+              ))}
+            </div>
+          </>
         )}
       </div>
       {!selected ? (
@@ -204,7 +213,12 @@ export function MeasureToolbar({ lens }: { lens: MeasureLens }) {
             ? 'This measure is unavailable. Choose another measure.'
             : 'No measures were observed in this model.'}
         </p>
-      ) : model.stale ? (
+      ) : layer === 'ontology' && lens.graph?.nodes.length === 1 ? (
+        <p role="status">
+          No related entities were found. Check the coverage limits or choose another measure.
+        </p>
+      ) : null}
+      {model?.stale ? (
         <p role="alert" className="network-stale">
           Stale snapshot · Refresh this scope before relying on the displayed paths.
         </p>

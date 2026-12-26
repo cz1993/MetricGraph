@@ -270,7 +270,7 @@ export function networkRenderer(canvas: HTMLCanvasElement, scene: Scene) {
       g.stroke();
       drawSymbol(g, p, mark, ink.tones[tone], ink.paper);
     }
-    if (!network) drawAxes(g, view, size, ink.edge);
+    if (!network && !scene.flat) drawAxes(g, view, size, ink.edge);
 
     const reserved: Box[] = sorted.map(({ x, y, r, index }) => ({
       x: x - r,
@@ -279,7 +279,7 @@ export function networkRenderer(canvas: HTMLCanvasElement, scene: Scene) {
       height: r * 2,
       index,
     }));
-    if (!network && width >= 520 && height >= 345)
+    if (!network && !scene.flat && width >= 520 && height >= 345)
       reserved.push({ index: -1, x: 0, y: height - 88, width: 95, height: 88 });
     const limit = network
       ? Math.min(70, Math.max(12, Math.round((width * height) / 9700)))

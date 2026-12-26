@@ -123,6 +123,13 @@ export function demoLineage(modelId: string): ModelLineage | null {
       ),
   }));
   const id = 'source:' + ledgerSource.id;
+  const preparation = {
+    id: 'dataflow:demo-sales-preparation',
+    kind: 'Dataflow' as const,
+    name: 'Prepare sales',
+    connector: 'Fabric dataflow',
+    upstream: [id],
+  };
   const sources = {
     assets: finance
       ? [
@@ -133,12 +140,13 @@ export function demoLineage(modelId: string): ModelLineage | null {
             connector: ledgerSource.connector,
             upstream: [],
           },
+          preparation,
         ]
       : [],
-    inputs: finance ? [id] : [],
+    inputs: finance ? [preparation.id] : [],
     tables: [...new Set([...measures, ...dimensions].map((d) => d.tableName))].map((name) => ({
       name,
-      sourceIds: finance && ledgerTables.includes(name) ? [id] : [],
+      sourceIds: finance && ledgerTables.includes(name) ? [preparation.id] : [],
     })),
     relationships: finance ? financeLinks : [],
     gaps: finance ? [] : ['This synthetic model has no upstream or relationship evidence.'],

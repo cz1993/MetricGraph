@@ -275,7 +275,7 @@ export function OverviewPage() {
                     'Reports in scope',
                     estate.reports,
                     (estate.orphanedReports ?? 0).toLocaleString() + ' unlinked reports',
-                    '/graph',
+                    '/graph?lens=BUSINESS',
                   ],
                   [
                     'Pending reviews',

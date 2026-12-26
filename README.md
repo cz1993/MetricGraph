@@ -2,7 +2,7 @@
 
 In [MetricGraph Studio](docs/implementation/UI_UX_REMASTER_EXECUTION_PLAN.md), use **Overview** to open conflicts, **KPI Catalog** to verify definitions and **Report Designer** to prepare a draft. Press Command or Control plus K to search. Use the help button for review and export guidance.
 
-Studio starts with your device’s light or dark appearance unless you have already picked one. Use the sun or moon in the toolbar to switch. The choice applies to every page and the 3D network. It stays in this browser when storage is available. Manrope and the diagram artwork ship with Studio.
+Studio starts with your device’s light or dark appearance unless you have already picked one. Use the sun or moon in the toolbar to switch. The choice applies to every page and both graph views. It stays in this browser when storage is available. Manrope and the diagram artwork ship with Studio.
 
 MetricGraph is a business-facing KPI discovery, reconciliation, governance, experimentation, and impact-intelligence application for Microsoft Fabric and Power BI estates. It treats measures as technical evidence—not automatic KPI truth—and keeps the relational registry authoritative while projecting a rebuildable graph for explanation and impact traversal.
 
@@ -55,13 +55,13 @@ Open **Data lineage** and choose a source system, or select **Trace** next to a 
 
 Select **Review ontology** to explore related entities, propose keys and books of record, and compare a Fabric definition with the scan. Save a local draft before leaving. Use Fabric’s **Generate ontology** action to create a linked ontology. See [Lineage and Fabric ontology](docs/integrations/lineage-and-fabric-ontology.md) for scan setup, evidence limits and the handoff.
 
-## Explore the 3D network
+## Explore the graph
 
-In **Graph Explorer**, choose **Lineage & ontology** to keep a measure centered as you trace it in both directions. [Open Net Revenue in the local demo](http://127.0.0.1:4311/graph?lens=LINEAGE&scopeId=scope-enterprise-demo&modelId=model-finance&measureId=measure-net-revenue&up=1&down=1). Expand **Upstream** for calculation inputs and source systems. Expand **Downstream** for Power BI visuals. Toggle **Ontology** to inspect related business entities and the dimensions used in each visual. Select any node to see its evidence.
+Graph Explorer starts in **2D**. [Open the combined Net Revenue demo](http://127.0.0.1:4311/graph?lens=LINEAGE&scopeId=scope-enterprise-demo&modelId=model-finance&measureId=measure-net-revenue). Follow the arrows from the proposed **Revenue register** through **Sales ledger**, the **Prepare sales** Fabric dataflow and the Sales fields to **Net Revenue**. The three Power BI visuals show one direct use and two uses through dependent measures. The bottom band shows how the business entities relate to the calculation and the visuals.
 
-In **Graph Explorer**, drag anywhere to orbit, including over a node. Shift-drag or right-drag to pan. Scroll to zoom at the pointer. On touch screens, drag with one finger to orbit and use two to pan or pinch. Alt-drag (Option on Mac) moves one node for this view only.
+In **Lineage & ontology**, choose **Combined**, **Lineage** or **Ontology**. Fold either branch with **Upstream** or **Downstream**. Select a card or field row to inspect the evidence. **Details** takes you to the inspector below the diagram. Use **Find node** to center a record. Choose **Business** for the estate view.
 
-Click a node to inspect it without moving the camera. Use **Find node** or **Focus selection** to center it. **Explore from here** opens a new neighborhood in the current lens. Use Back to return. With the canvas focused, use the arrow keys to orbit, Shift plus arrows to pan, and + or − to zoom. **Fit graph** (F) frames the network at its current angle. **Reset view** (Home) also restores the initial orientation and node positions.
+Drag or use arrow keys to pan in **2D**. Choose **3D** to orbit by dragging or using arrow keys. Hold Shift to pan in 3D. Switching views keeps your selection, branches and each view’s camera. In both views, scroll at the pointer or pinch to zoom. With the graph focused, use + or − to zoom, F to fit, Enter to focus and Home to reset. On narrow screens, **Fit graph** shows the entire diagram. **Reset view** restores readable labels.
 
 The static demo traverses one bounded synthetic sample in the browser. The coverage panel lists its limits. A missing connection in that sample cannot establish that no relationship exists.
 
@@ -119,7 +119,7 @@ npm audit --audit-level=high
 mkdir -p artifacts && npm run sbom
 ```
 
-The deterministic domain packages enforce at least 80% statement, branch, function, and line coverage. Browser tests cover catalog, onboarding/scan completion, reconciliation, sandbox promotion, the 3D network, free orbit, pointer cancellation, two-finger zoom, keyboard node finding, axe accessibility, reduced motion, and mobile layout.
+The deterministic domain packages enforce at least 80% statement, branch, function, and line coverage. Browser tests cover catalog, onboarding/scan completion, reconciliation, sandbox promotion, the 2D diagram, 3D orbit, pointer cancellation, two-finger zoom, keyboard node finding, axe accessibility, reduced motion, and mobile layout.
 
 The current browser suite writes captures to each test’s output directory under `test-results/`. These earlier examples show the interface before the Studio redesign.
 

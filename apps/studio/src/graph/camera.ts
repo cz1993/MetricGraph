@@ -45,8 +45,14 @@ export function project(p: Point, view: Camera, { width, height }: Size) {
 }
 
 // Preserve the point beneath the cursor, or the moving midpoint of a pinch.
-export function zoomAt(view: Camera, scale: number, anchor: ScreenPoint, size: Size): Camera {
-  const zoom = Math.min(maxZoom, Math.max(minZoom, view.zoom * scale));
+export function zoomAt(
+  view: Camera,
+  scale: number,
+  anchor: ScreenPoint,
+  size: Size,
+  minimum = minZoom,
+): Camera {
+  const zoom = Math.min(maxZoom, Math.max(minimum, view.zoom * scale));
   const ratio = zoom / view.zoom;
   return {
     ...view,

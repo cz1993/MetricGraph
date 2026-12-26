@@ -17,13 +17,14 @@ export interface NetworkReview {
 export interface NetworkBranches {
   upstream: boolean;
   downstream: boolean;
-  ontology: boolean;
+  layer: 'combined' | 'lineage' | 'ontology';
 }
 export const ontologyEdges = new Set([
   'DESCRIBES',
   'RELATES_TO',
   'INACTIVE_RELATIONSHIP',
   'GROUPS_VISUAL',
+  'VISUAL_CONTEXT',
   'PROPOSED_AUTHORITY',
 ]);
 
@@ -351,24 +352,55 @@ export function measureNetwork(
   };
 }
 
+function entityLinks(graph: GraphViewModel) {
+  const byId = new Map(graph.nodes.map((n) => [n.id, n]));
+  const bindings = new Map<string, Set<string>>();
+  for (const edge of graph.edges) {
+    if (edge.type !== 'BOUND_TO_VISUAL') continue;
+    const ids = bindings.get(edge.targetNodeId) ?? new Set();
+    ids.add(edge.sourceNodeId);
+    bindings.set(edge.targetNodeId, ids);
+  }
+  return graph.edges.map((edge) => {
+    if (edge.type !== 'GROUPS_VISUAL') return edge;
+    const visual = byId.get(edge.targetNodeId)!;
+    const via = [...(bindings.get(visual.id) ?? [])]
+      .filter((id) => id !== graph.focusNodeId)
+      .map((id) => byId.get(id)!.label);
+    const detail = [
+      edge.properties.detail,
+      visual.properties.report,
+      visual.properties.page,
+      visual.label,
+      ...(via.length ? ['via ' + via.join(', ')] : []),
+    ].join(' · ');
+    return {
+      ...edge,
+      id: 'context:' + edge.id,
+      type: 'VISUAL_CONTEXT',
+      targetNodeId: graph.focusNodeId,
+      properties: { detail, visualId: visual.sourceRecordId },
+    };
+  });
+}
+
 // Plan geometry once against the complete, bounded network. Folding a branch
 // changes visibility only, keeping the other branches and camera in place.
 export function networkView(graph: GraphViewModel, show: NetworkBranches): GraphViewModel {
+  const entitiesOnly = show.layer === 'ontology';
   const visible = graph.nodes.filter((n) => {
     if (n.id === graph.focusNodeId) return true;
-    if (n.kind === 'OntologyEntity') return show.ontology;
+    if (n.kind === 'OntologyEntity') return show.layer !== 'lineage';
+    if (entitiesOnly) return false;
     const level = n.layout.x;
     return Math.abs(level) === 1 || (level < 0 ? show.upstream : show.downstream);
   });
-  const connected = reachableNodeIds(
-    { nodes: visible, edges: graph.edges },
-    graph.focusNodeId,
-    'BOTH',
-  );
+  // A context link summarizes a field on a particular bound visual. Keep the
+  // evidence with it so it cannot be mistaken for a join or a formula input.
+  const links = entitiesOnly ? entityLinks(graph) : graph.edges;
+  const connected = reachableNodeIds({ nodes: visible, edges: links }, graph.focusNodeId, 'BOTH');
   const nodes = visible.filter((n) => connected.has(n.id));
-  const edges = graph.edges.filter(
-    (e) => connected.has(e.sourceNodeId) && connected.has(e.targetNodeId),
-  );
+  const edges = links.filter((e) => connected.has(e.sourceNodeId) && connected.has(e.targetNodeId));
   return {
     ...graph,
     nodes,

@@ -20,6 +20,7 @@ import {
   revealSelectedTab,
   StatusBadge,
 } from '../components.js';
+import { flowLayout } from './flow-layout.js';
 import { GraphCanvas } from '../GraphCanvas.js';
 import { DiagramSymbol } from '../DiagramSymbol.js';
 import type { Controls } from './controls.js';
@@ -39,6 +40,7 @@ import {
   type MeasureLens,
 } from './MeasureLens.js';
 import './explorer.css';
+import './flow.css';
 
 const lenses = [
   ['BUSINESS', 'Business', 'KPI definitions, data products and their implementations'],
@@ -58,14 +60,36 @@ export default function Explorer() {
   const focus = params.get('focus') || estate;
   const scopeId = params.get('scopeId') || undefined;
   const inspected = useRef<{ model: GraphViewModel; id: string } | null>(null);
-  const [lens, , description] = lenses.find(([key]) => key === params.get('lens')) ?? lenses[0];
+  const landing = !params.has('lens') && !params.has('focus') && !scopeId;
+  const session = useQuery({ queryKey: ['session'], queryFn: queries.session, enabled: landing });
+  const demo =
+    landing &&
+    (import.meta.env.VITE_METRICGRAPH_STATIC_DEMO === 'true' ||
+      session.data?.actor.tenantId === 'synthetic-tenant');
+  const [lens, , description] =
+    lenses.find(([key]) => key === params.get('lens')) ?? (demo ? lenses[1] : lenses[0]);
   const depth = Math.min(3, Math.max(1, Math.trunc(Number(params.get('depth')) || 2)));
   const dir = params.get('direction');
   const direction = dir === 'UPSTREAM' || dir === 'DOWNSTREAM' ? dir : 'BOTH';
   const network = lens === 'LINEAGE';
+  const flat = params.get('view') !== '3d';
+  const projection: Record<string, string> = flat ? {} : { view: '3d' };
+  function setView(value: string) {
+    if (flat === (value === '2d')) return;
+    const next = new URLSearchParams(params);
+    if (network && metric.model && metric.measure) {
+      next.set('lens', 'LINEAGE');
+      next.set('scopeId', metric.model.scopeId);
+      next.set('modelId', metric.model.modelId);
+      next.set('measureId', metric.measure.id);
+    }
+    if (value === '3d') next.set('view', '3d');
+    else next.delete('view');
+    navigate(Object.fromEntries(next));
+  }
   const metric = useMeasureLens(network);
   const graph = useQuery({
-    enabled: !network,
+    enabled: !network && !session.isLoading,
     queryKey: ['graph', focus, lens, depth, direction, scopeId],
     queryFn: () => queries.graph(focus, lens, depth, direction, scopeId),
     select: (data) => sampleView(data, focus, lens, depth, direction),
@@ -84,7 +108,7 @@ export default function Explorer() {
           next.scopeId ??
           scopeId ??
           (typeof active?.properties.scopeId === 'string' ? active.properties.scopeId : undefined);
-        navigate({ ...next, ...(scope ? { scopeId: scope } : {}) });
+        navigate({ ...next, ...projection, ...(scope ? { scopeId: scope } : {}) });
       }
       return;
     }
@@ -94,11 +118,16 @@ export default function Explorer() {
       lens: nextLens,
       depth: String(levels),
       direction: nextDirection,
+      ...projection,
       ...(scope ? { scopeId: scope } : {}),
     });
   }
   return (
-    <div className={'page graph-page' + (network ? ' measure-network' : '')}>
+    <div
+      className={
+        'page graph-page' + (network ? ' measure-network' : '') + (flat ? ' graph-flat' : '')
+      }
+    >
       <header className="map-heading">
         <h1>Graph Explorer</h1>
         {model ? (
@@ -132,26 +161,36 @@ export default function Explorer() {
             </button>
           ))}
         </div>
-        {!network && (
-          <label>
-            Depth
-            <select
-              value={depth}
-              onChange={(e) => explore(focus, lens, Number(e.target.value), direction)}
-            >
-              {[1, 2, 3].map((n) => (
-                <option key={n} value={n}>
-                  {n} {n === 1 ? 'hop' : 'hops'}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
+        <div className="graph-options">
+          {!network && (
+            <label>
+              Depth
+              <select
+                value={depth}
+                onChange={(e) => explore(focus, lens, Number(e.target.value), direction)}
+              >
+                {[1, 2, 3].map((n) => (
+                  <option key={n} value={n}>
+                    {n} {n === 1 ? 'hop' : 'hops'}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <div role="group" aria-label="Graph view" className="key-tray graph-projection">
+            <button type="button" aria-pressed={flat} onClick={() => setView('2d')}>
+              2D
+            </button>
+            <button type="button" aria-pressed={!flat} onClick={() => setView('3d')}>
+              3D
+            </button>
+          </div>
+        </div>
       </div>
       {network && <MeasureToolbar lens={metric} />}
       {!network && (focus !== estate || direction !== 'BOTH') ? (
         <div className="map-trail">
-          <Link to="/graph">Estate overview</Link>
+          <Link to={'/graph?lens=BUSINESS' + (flat ? '' : '&view=3d')}>Estate overview</Link>
           <ChevronRightRegular />
           <strong>
             {active?.id === estate && focus !== estate
@@ -172,6 +211,7 @@ export default function Explorer() {
       ) : model ? (
         <GraphView
           key={network ? metric.key + model.focusNodeId : [focus, lens, depth, direction].join('/')}
+          flat={flat}
           metric={network ? metric : null}
           onInspect={(id) => {
             inspected.current = { id, model };
@@ -187,6 +227,7 @@ export default function Explorer() {
 }
 
 function GraphView({
+  flat,
   metric,
   onInspect,
   model,
@@ -195,6 +236,7 @@ function GraphView({
   reanchor,
 }: {
   model: GraphViewModel;
+  flat: boolean;
   metric: MeasureLens | null;
   onInspect: (id: string) => void;
   description: string;
@@ -203,7 +245,16 @@ function GraphView({
 }) {
   const network = !!metric;
   const positions = metric?.positions;
-  const scene = useMemo(() => buildScene(model, positions), [model, positions]);
+  const full = metric?.full;
+  const layer = metric?.layer;
+  const flow = useMemo(
+    () => (full && flat && layer ? flowLayout(full, layer) : undefined),
+    [full, flat, layer],
+  );
+  const scene = useMemo(
+    () => buildScene(model, positions, flat, flow),
+    [model, positions, flat, flow],
+  );
   const [selectedId, setSelectedId] = useState(model.focusNodeId);
   const controls = useRef<Controls | null>(null);
   const inspector = useRef<HTMLElement>(null);
@@ -230,13 +281,23 @@ function GraphView({
   }
   function visit(index: number) {
     select(index);
-    if (!metric) controls.current?.focus(index);
+    if (!metric || flow) controls.current?.focus(index);
   }
   const groups = scene.nodes.length - model.nodes.length;
   return (
     <>
       <div className="map-layout">
-        <GraphCanvas scene={scene} selected={selected} onSelect={select} controls={controls} />
+        <GraphCanvas
+          scene={scene}
+          selected={selected}
+          onSelect={select}
+          controls={controls}
+          showDetails={() => {
+            const panel = inspector.current;
+            panel?.focus({ preventScroll: true });
+            panel?.scrollIntoView({ block: 'nearest' });
+          }}
+        />
         <aside
           ref={inspector}
           tabIndex={-1}
@@ -301,7 +362,13 @@ function GraphView({
                     record.properties.semanticModelId != null && (
                       <Link
                         className="text-link"
-                        to={'/graph?' + new URLSearchParams(networkTarget(record)).toString()}
+                        to={
+                          '/graph?' +
+                          new URLSearchParams({
+                            ...networkTarget(record),
+                            ...(!flat ? { view: '3d' } : {}),
+                          }).toString()
+                        }
                       >
                         Lineage &amp; ontology <ArrowUpRightRegular />
                       </Link>
@@ -342,34 +409,37 @@ function GraphView({
               {record && record.id === estate ? (
                 <p className="map-description">{description}. Select a connection to explore it.</p>
               ) : null}
-              <h3>
-                {workspace ? 'Reports' : 'Connections'} <span>{neighbors.length}</span>
-              </h3>
-              {neighbors.length ? (
-                neighbors.map(({ from, to, type, detail }, k) => {
-                  const index = from === selected ? to : from;
-                  const other = scene.nodes[index]!;
-                  return (
-                    <button className="map-neighbor" key={k} onClick={() => visit(index)}>
-                      <DiagramSymbol {...symbolFor(other)} />
-                      <span>
-                        <strong>{other.label}</strong>
-                        <small>
-                          {from === selected ? '→' : '←'} {type.replaceAll('_', ' ').toLowerCase()}
-                          {detail ? ' · ' + detail : ''}
-                        </small>
-                      </span>
-                      <ChevronRightRegular />
-                    </button>
-                  );
-                })
-              ) : (
-                <p className="map-description">
-                  {metric
-                    ? 'No connections were observed in these branches. Check the coverage limits.'
-                    : 'No connections in this view. Try another lens or increase the depth.'}
-                </p>
-              )}
+              <div className="map-connections">
+                <h3>
+                  {workspace ? 'Reports' : 'Connections'} <span>{neighbors.length}</span>
+                </h3>
+                {neighbors.length ? (
+                  neighbors.map(({ from, to, type, detail }, k) => {
+                    const index = from === selected ? to : from;
+                    const other = scene.nodes[index]!;
+                    return (
+                      <button className="map-neighbor" key={k} onClick={() => visit(index)}>
+                        <DiagramSymbol {...symbolFor(other)} />
+                        <span>
+                          <strong>{other.label}</strong>
+                          <small>
+                            {from === selected ? '→' : '←'}{' '}
+                            {type.replaceAll('_', ' ').toLowerCase()}
+                            {detail ? ' · ' + detail : ''}
+                          </small>
+                        </span>
+                        <ChevronRightRegular />
+                      </button>
+                    );
+                  })
+                ) : (
+                  <p className="map-description">
+                    {metric
+                      ? 'No connections were observed in these branches. Check the coverage limits.'
+                      : 'No connections in this view. Try another lens or increase the depth.'}
+                  </p>
+                )}
+              </div>
               {record && !metric ? (
                 <details open={record.id === estate}>
                   <summary>Record details</summary>
@@ -407,8 +477,8 @@ function GraphView({
               <h2>Explore connections</h2>
               <span className="detail-label">Network</span>
               <p className="map-description">
-                Select a node on the map or choose one from Find node. Drag to orbit without
-                changing the selection.
+                Select a node on the map or choose one from Find node. Drag to{' '}
+                {flat ? 'pan' : 'orbit'} without changing the selection.
               </p>
               <button
                 className="button-link"

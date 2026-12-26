@@ -2,7 +2,7 @@ import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
 async function openNetwork(page: Page) {
-  await page.goto('/graph');
+  await page.goto('/graph?lens=BUSINESS&view=3d');
   const canvas = page.locator('canvas');
   await expect(canvas).toHaveCount(1);
   await canvas.scrollIntoViewIfNeeded();

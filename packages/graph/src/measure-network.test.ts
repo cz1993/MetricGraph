@@ -3,7 +3,7 @@ import { measureNetwork, networkView, type NetworkReview } from './measure-netwo
 import { reachableNodeIds } from './graph.js';
 
 const center = 'measure-net-revenue';
-const expanded = { upstream: true, downstream: true, ontology: true };
+const expanded = { upstream: true, downstream: true, layer: 'combined' } as const;
 function setup() {
   const model = demoLineage('model-finance')!;
   const review: NetworkReview = {
@@ -28,7 +28,7 @@ it('keeps the calculation centered, preserving the source chain, proposal and ex
   const graph = measureNetwork(model, center, review);
   const full = networkView(graph, expanded);
   const direct = networkView(graph, { ...expanded, upstream: false, downstream: false });
-  const solid = networkView(graph, { ...expanded, ontology: false });
+  const solid = networkView(graph, { ...expanded, layer: 'lineage' });
   expect(full.focusNodeId).toBe('ObservedMeasure:' + center);
   expect(direct.focusNodeId).toEqual(full.focusNodeId);
   expect(direct.nodes.map((n) => n.label)).toContain('Primary KPI');
@@ -44,6 +44,7 @@ it('keeps the calculation centered, preserving the source chain, proposal and ex
       'Rebates',
       'Sales table',
       'Sales ledger · erp.example',
+      'Prepare sales',
       'Revenue register',
     ]),
   );
@@ -128,4 +129,39 @@ it('bounds dense branches, separates identically named visuals by report and sur
   expect(ids.size).toBe(view.nodes.length);
   expect(view.edges.every((e) => ids.has(e.sourceNodeId) && ids.has(e.targetNodeId))).toBe(true);
   expect(view.nodes.some((n) => n.kind === 'BookOfRecord')).toBe(true);
+});
+
+it('keeps evidence of visual roles in the ontology without turning them into table joins', () => {
+  const { model, review } = setup();
+  const graph = measureNetwork(model, center, review);
+  const ontology = networkView(graph, { upstream: false, downstream: false, layer: 'ontology' });
+  expect(ontology.nodes.map((n) => n.label).sort()).toEqual([
+    'Date',
+    'Net Revenue',
+    'Product',
+    'Region',
+    'Sales',
+  ]);
+  const context = ontology.edges.find((e) => e.sourceNodeId === 'OntologyEntity:Product');
+  expect(context).toMatchObject({
+    targetNodeId: graph.focusNodeId,
+    type: 'VISUAL_CONTEXT',
+    properties: {
+      detail: expect.stringContaining(
+        'Close Control · Summary · Dimensional detail · via Net Revenue MTD',
+      ),
+    },
+  });
+  expect(ontology.edges.filter((e) => e.type === 'RELATES_TO')).toHaveLength(2);
+  expect(
+    ontology.edges.find(
+      (e) => e.sourceNodeId === 'OntologyEntity:Date' && e.type === 'VISUAL_CONTEXT',
+    )!.properties.detail,
+  ).not.toContain('via ');
+  expect(graph.edges.some((e) => e.type === 'VISUAL_CONTEXT')).toBe(false);
+  const feeds = graph.edges.find((e) => e.type === 'FEEDS');
+  expect(feeds).toMatchObject({
+    sourceNodeId: 'SourceAsset:source:demo-ledger',
+    targetNodeId: 'SourceAsset:dataflow:demo-sales-preparation',
+  });
 });

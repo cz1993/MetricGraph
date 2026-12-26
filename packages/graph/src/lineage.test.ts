@@ -57,7 +57,7 @@ it('traces both directions across nested calculations without turning co-use int
     'Discounts',
     'Rebates',
   ]);
-  expect(net.sources).toEqual(new Set(['source:demo-ledger']));
+  expect(net.sources).toEqual(new Set(['source:demo-ledger', 'dataflow:demo-sales-preparation']));
   const pairs = visualPairs(model);
   const first = pairs.find((p) => p.measure.fieldId === 'measure-net-revenue')!;
   expect(first.report.name).toBe('Executive Scorecard');

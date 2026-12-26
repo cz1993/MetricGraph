@@ -246,8 +246,10 @@ test('graph provides a focused, interactive 3D network explorer', async ({ page 
     'aria-selected',
     'true',
   );
+  await expect(page.getByRole('img', { name: /Interactive 2D MetricGraph/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: '2D' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: '3D', exact: true }).click();
   await expect(page.getByRole('img', { name: /Interactive 3D MetricGraph/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: '2D' })).toHaveCount(0);
   const nodeFinder = page.getByLabel('Find node');
   const workspaceOption = nodeFinder.locator('option').filter({ hasText: 'Workspace' }).first();
   await nodeFinder.selectOption(await workspaceOption.getAttribute('value'));
