@@ -108,15 +108,19 @@ export function registerMcp(
     if (!selected.success) return reply.code(400).send({ message: 'Select a scope and a model.' });
     const { scopeId, modelId } = selected.data;
     const sample =
-      demo(request.actor) && scopeId === 'scope-enterprise-demo' && modelId === 'wwi-finance';
+      demo(request.actor) &&
+      scopeId === 'scope-enterprise-demo' &&
+      (modelId === 'wwi-finance' || modelId === 'wwi-sales');
     const model = sample
-      ? demoLineage('wwi-finance')
+      ? demoLineage(modelId)
       : mayIssue(request)
         ? await state.runtime!.lineage(request.actor, scopeId, modelId)
         : null;
     if (!model || (!sample && !current(model, selected.data)))
       return reply.code(403).send({ message: 'A current authorized model is required.' });
-    const first = model.measures.find((m) => !m.hidden);
+    const first = model.measures.find(
+      (m) => !m.hidden && (!sample || m.id === modelId + '-net-revenue'),
+    );
     if (!first) return reply.code(409).send({ message: 'This model has no visible measures.' });
     try {
       const { tool } = selected.data;

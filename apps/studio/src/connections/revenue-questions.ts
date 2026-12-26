@@ -1,0 +1,213 @@
+import {
+  months,
+  territories,
+  validFilter,
+  type RevenueFilter,
+  type RevenueModel,
+} from '../revenue/evidence.js';
+
+export const question = 'Which Power BI visuals depend on Net Revenue?';
+export const compareQuestion = 'Why is Net Revenue different between Finance and Sales?';
+export type Intent = {
+  topic: 'visuals' | 'inputs' | 'dependents' | 'comparison' | 'rebates' | 'alignment';
+  model: RevenueModel | 'both';
+  filter: RevenueFilter;
+  usage: 'all' | 'direct' | 'indirect';
+  evidenceOnly?: true;
+};
+export type DemoScope = 'finance' | 'metadata' | 'comparison';
+export function requiredScope(current: DemoScope, intent: Intent): DemoScope {
+  if (isAmount(intent)) return 'comparison';
+  if (current === 'finance' && intent.model !== 'wwi-finance') return 'metadata';
+  return current;
+}
+export const isAmount = (intent: Intent) =>
+  intent.topic === 'comparison' || intent.topic === 'rebates' || intent.topic === 'alignment';
+
+const unsupported =
+  'I can trace Net Revenue to measures and Power BI visuals, or compare Finance and Sales. Which would you like to explore?';
+const dateHelp =
+  'Choose a single year or month from January 2013 through May 2016. For example, try “What about May 2016?”';
+const regionHelp =
+  'Choose one WWI territory or ask for all territories. The sample includes ' +
+  territories.join(', ') +
+  '.';
+
+// Interpret a small, explicit vocabulary in the browser. Only the resulting
+// enums and validated WWI filters can reach an evidence reader or graph link.
+export function interpret(text: string, previous?: Intent): Intent | string {
+  const q = text
+    .toLowerCase()
+    .replace(/^may (i|we|you) /, '')
+    .replace(/[’']/g, '')
+    .replace(/[^a-z0-9-]+/g, ' ')
+    .trim();
+  if (
+    !q ||
+    /\b(delete|write|change|update|publish|rename|edit|send|email|export|drop|password|secret|token|salary|margin|profit|inventory|customers?|forecast|orders?|budget|targets?|tax|costs?|units?|employees?|competitors?|expenses?|spend|weather|owner|owns?|permissions?|region breakdown|growth|trend|map|products?|countries|transactions?|invoices?|prices?|account|ebitda|headcount)\b/.test(
+      q,
+    )
+  )
+    return unsupported;
+  const all = /\b(full sample|entire sample|overall|reset filters|all data)\b/.test(q);
+  const allDates = all || /\b(all (dates|months|years|time)|whole period)\b/.test(q);
+  const allRegions = all || /\b(all (regions|territories)|every territory)\b/.test(q);
+  const regions = territories.filter((t) => (' ' + q + ' ').includes(' ' + t.toLowerCase() + ' '));
+  if (regions.length > 1 || (regions.length && allRegions)) return regionHelp;
+  if (
+    !regions.length &&
+    !allRegions &&
+    /\b(territory|territories|region|regions|northeast|northwest|midwest|north|south|canada|europe)\b/.test(
+      q,
+    ) &&
+    !/\b(visuals?|reports?|charts?|by territory)\b/.test(q)
+  )
+    return regionHelp;
+  const dates = q.match(/\b\d{4}(?:-\d{1,2})?\b/g) ?? [];
+  const named = months.flatMap((name, i) =>
+    new RegExp('\\b(?:' + name.toLowerCase() + '|' + name.slice(0, 3).toLowerCase() + ')\\b').test(
+      q,
+    )
+      ? [i + 1]
+      : [],
+  );
+  if (
+    dates.length > 1 ||
+    named.length > 1 ||
+    (allDates && (named.length || dates.length)) ||
+    /\b(q[1-4]|quarters?|today|yesterday|last|next|week|daily|day|ytd|mtd|between \d|since|before|after \d|to \d|through \d)\b/.test(
+      q,
+    ) ||
+    /\b\d{1,2}\b/.test(q.replace(/\d{4}-\d{1,2}/g, ''))
+  )
+    return dateHelp;
+  let period = allDates ? '' : (dates[0] ?? previous?.filter.period ?? '');
+  if (named[0]) {
+    if (!period || dates[0]?.includes('-')) return dateHelp;
+    period = period.slice(0, 4) + '-' + String(named[0]).padStart(2, '0');
+  }
+  const filter = {
+    period,
+    territory: allRegions ? '' : (regions[0] ?? previous?.filter.territory ?? ''),
+  };
+  if (!validFilter(filter)) return dateHelp;
+  const filtered = Boolean(
+    named.length || dates.length || regions.length || allDates || allRegions,
+  );
+  if (filtered) {
+    // An unrecognised filter must not silently return an all-territory total.
+    const location = q.match(/\b(?:in|for|from|within)\s+(?:the )?([a-z]+)/g) ?? [];
+    for (const place of location) {
+      const first = place.split(' ').at(-1)!;
+      if (
+        !months.some((m) => m.toLowerCase().startsWith(first)) &&
+        !territories.some((t) => t.toLowerCase().startsWith(first)) &&
+        !/^(sales|finance|wwi|all|both|net|this|that|each|rebates|revenue|the|my|our|power|graph|full)$/.test(
+          first,
+        )
+      )
+        return regionHelp;
+    }
+  }
+  const sales = /\bsales\b/.test(q.replace(/gross sales/g, ''));
+  const finance = /\bfinance\b/.test(q);
+  const model =
+    (sales && finance) || /\bboth\b/.test(q)
+      ? 'both'
+      : sales
+        ? 'wwi-sales'
+        : finance
+          ? 'wwi-finance'
+          : (previous?.model ?? 'wwi-finance');
+  const usage =
+    /\bindirect(ly)?\b/.test(q) && !/\bdirect(ly)?\b/.test(q)
+      ? 'indirect'
+      : /\bdirect(ly)?\b/.test(q) && !/\bindirect(ly)?\b/.test(q)
+        ? 'direct'
+        : 'all';
+  const result = (topic: Intent['topic']): Intent => ({
+    topic,
+    model: ['comparison', 'rebates', 'alignment'].includes(topic) ? 'both' : model,
+    filter,
+    usage: topic === 'visuals' ? usage : 'all',
+  });
+  const visuals =
+    /\b(visuals?|reports?|dashboards?|charts?|pages?|cards?|power ?bi|used|usage|affected|impacted)\b/.test(
+      q,
+    );
+  const comparison =
+    /\b(differ\w*|gap|variance|compare\w*|comparison|vs|versus|mismatch|discrepanc\w*|conflict|reconcile\w*|higher|lower|delta|disagree\w*|match|same|how (much|big|large)|amount|totals?|value)\b/.test(
+      q,
+    );
+  const rebate = /\brebates?\b/.test(q);
+  if (
+    /\b(what if|would|align\w*|corrected|fix)\b/.test(q) &&
+    (rebate || (previous && isAmount(previous)))
+  ) {
+    if (/\b(removed?|excluded?|omit\w*|without|ignore\w*)\b/.test(q)) return unsupported;
+    return result('alignment');
+  }
+  if (
+    comparison &&
+    (finance || sales || /\b(net revenue|gap|variance|discrepanc\w*)\b/.test(q) || previous) &&
+    !/\b(which|what|how many) (power bi )?(visuals?|reports?|pages?)\b/.test(q)
+  )
+    return result('comparison');
+  if (
+    /\b(dependent measures?|downstream measures?|measures? (depend|use|rely)|calculations? (depend|use))\b/.test(
+      q,
+    ) &&
+    !visuals
+  )
+    return result('dependents');
+  if (visuals || usage !== 'all' || /\b(downstream|where is|what depends on)\b/.test(q))
+    return result('visuals');
+  if (finance && sales) return result('comparison');
+  if (rebate) return result('rebates');
+  if (
+    /\b(upstream|calculated?|calculations?|formula|inputs?|derived|definition|define\w*|deduct\w*|subtract\w*|components?|depends? on|made up|lineage|sources?|comes? from|book of record)\b/.test(
+      q,
+    )
+  )
+    return result('inputs');
+  if (filtered && (previous || /\b(net revenue|finance|sales|rebates?)\b/.test(q)))
+    return result(previous && isAmount(previous) ? previous.topic : 'comparison');
+  if (
+    /\b(evidence|graph|verify|prove|proof|show me how|back that up)\b/.test(q) &&
+    previous &&
+    !sales &&
+    !finance
+  )
+    return { ...previous, evidenceOnly: true };
+  if ((sales || finance) && (previous || /\b(net revenue|rebates?)\b/.test(q))) {
+    if (previous?.topic === 'visuals' && !/\bwhy\b/.test(q))
+      return { ...result('visuals'), usage: previous.usage };
+    if (previous?.topic === 'dependents' || previous?.topic === 'inputs')
+      return result(previous.topic);
+    return result('comparison');
+  }
+  if (/^(what is|whats|tell me about|explain|show me) (wwi )?net revenue$/.test(q))
+    return result('inputs');
+  if (previous && /^(why|how so|why is that|why is it|what explains (it|that))$/.test(q))
+    return result(previous.topic === 'visuals' ? 'inputs' : 'comparison');
+  return unsupported;
+}
+
+export function suggestions(previous?: Intent) {
+  if (!previous) return [compareQuestion, 'How is Net Revenue calculated?'];
+  if (isAmount(previous))
+    return [
+      previous.filter.period || previous.filter.territory
+        ? 'Show the full sample'
+        : 'What about May 2016?',
+      previous.topic === 'alignment' ? 'Show me the rebates' : 'What if Sales deducted rebates?',
+      'Which visuals are affected?',
+    ];
+  if (previous.topic === 'visuals')
+    return [
+      compareQuestion,
+      previous.usage === 'indirect' ? 'Which are direct?' : 'Which are indirect?',
+      'What feeds Net Revenue upstream?',
+    ];
+  return [compareQuestion, 'Which measures depend on it?', 'Which visuals use it?'];
+}

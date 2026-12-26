@@ -16,9 +16,13 @@ For a local walkthrough, run `npm run dev:demo`. The sample account, workspace c
 
 ### Simulate an MCP session
 
-In the [guided Net Revenue example](../DEMO_SCRIPT.md#let-a-simulated-ai-trace-net-revenue), Studio simulates a grant, an AI client, three read-only tool calls and revocation. It builds the answer from WWI Finance metadata. The local app reads the sample preview endpoint. The static site reads packaged responses. No natural language prompt, secret or request for live access leaves the walkthrough.
+The [Net Revenue walkthrough](../DEMO_SCRIPT.md#let-a-simulated-ai-trace-net-revenue) accepts typed questions and follow-ups. It matches a limited set of topics locally, including inputs, dependent measures, Power BI visuals and differences between WWI Finance and Sales. Unsupported questions receive guidance. The last verified answer supplies context. Questions stay in tab memory. No prompt goes to an AI provider or API.
 
-Only the sample question is supported. A simulated grant expires after 15 minutes. Revocation stops pending or future simulated reads and keeps the previous answer visible. The activity log records successful reads and blocked attempts separately. It lasts until you reset the demo or leave this view. These controls have no effect on a separately launched MCP client or an enterprise grant.
+The initial simulated grant covers WWI Finance metadata. For a question about Sales visuals, **Allow Sales metadata** adds only that model’s metadata. **Allow comparison** permits both models’ metadata and sample totals by month and territory. Studio verifies both dependency traces and reconciles the public WWI sample with simulated adjustments in integer cents. The activity log distinguishes metadata previews from the separate Studio totals. Live MCP tools remain metadata-only and limited to one reviewed model per grant.
+
+The local app uses the demo preview and WWI summary endpoints. The static site reads packaged responses. Graph Explorer opens in a separate tab using Studio access. Comparison links carry sample identifiers, snapshot time and validated filters. They contain no prompt or grant. A comparison requires matching model definitions and snapshot times.
+
+The entire simulated session expires 15 minutes after the first grant. Adding Sales keeps that expiry. Revocation stops pending and future simulated reads. Earlier answers remain visible until reset or exit. Neither action affects an independently launched MCP client or an enterprise grant.
 
 ## Configure an enterprise installation
 

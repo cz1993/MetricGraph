@@ -135,7 +135,7 @@ export default function Explorer() {
             {network &&
               metric.model?.synthetic &&
               (metric.model.modelId.startsWith('wwi-') ? (
-                <Link className="text-link" to="/revenue">
+                <Link className="text-link" to={metric.evidence.revenuePath}>
                   Wide World Importers · Reconcile revenue <ArrowUpRightRegular />
                 </Link>
               ) : (

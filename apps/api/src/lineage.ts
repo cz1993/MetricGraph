@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { demoLineage, demoLineageModels, wwiData } from '@metricgraph/test-fixtures';
+import { demoLineage, demoLineageModels, wwiData, wwiModels } from '@metricgraph/test-fixtures';
 import { demoAccess } from './kpi-evidence.js';
 import type { ApplicationState } from './state.js';
 
@@ -11,7 +11,7 @@ export function registerLineage(app: FastifyInstance, state: ApplicationState) {
       return reply
         .code(404)
         .send({ error: 'NOT_FOUND', message: 'The WWI sample is only available in demo mode.' });
-    return wwiData;
+    return { ...wwiData, observedAt: wwiModels[0]!.observedAt };
   });
   const scope = { type: 'string', minLength: 1, maxLength: 256 };
   app.get<{ Querystring: { scopeId?: string } }>(

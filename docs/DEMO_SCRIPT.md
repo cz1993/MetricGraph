@@ -15,7 +15,7 @@
 
 1. Open [Your AI · MCP](http://127.0.0.1:4311/connections?method=mcp). Review the allowed metadata and exclusions for WWI Finance. **Preview tool response** shows the raw sample before consent.
 2. Check the consent box and choose **Grant demo access**. The simulation gives one client read-only access for 15 minutes. No key, Microsoft sign-in or AI service is involved.
-3. Select **Ask my AI** to send the guided question “Which Power BI visuals depend on Net Revenue?” The **Revenue** page of **Revenue review** has four matches.
+3. Type your own question and press Enter, or select **Ask my AI** to try “Which Power BI visuals depend on Net Revenue?” The **Revenue** page of **Revenue review** has four matches.
 
 | Visual | How it uses Net Revenue |
 | --- | --- |
@@ -24,9 +24,13 @@
 | Cumulative revenue | Through Net Revenue YTD |
 | Monthly results | Through Net Revenue MTD and Revenue YoY % |
 
-4. Use **Verify in Graph Explorer** to inspect the downstream paths in a separate tab. Return to **Review activity** and expand each tool entry to see the response the client received.
-5. Choose **Revoke access**, then **Try asking again**. The client keeps its earlier answer. The next request is blocked, and the successful read count stays at three.
-6. **Reset demo** clears the simulated grant, answer and activity. Leaving this view also clears the simulation. The optional local MCP configuration below the walkthrough is independent.
+4. Ask “Which are indirect?” Use **Verify in Graph Explorer** to inspect the downstream paths in a separate tab.
+5. Ask “Why is Net Revenue different between Finance and Sales?” Choose **Allow comparison** to add WWI Sales metadata and WWI sample totals for the rest of the same 15 minutes. **Keep Finance only** leaves the existing access unchanged.
+6. Check the full sample. Sales reports $168,386,249.60. Finance deducts $848,514.50 in simulated post-invoice rebates and reports $167,537,735.10.
+7. Ask “What about May 2016?” and then “And Southwest?” Choose **Compare in Graph Explorer**. Select **WWI Finance**, **WWI Sales** and **Rebates** to see each calculation. The graph retains the selected month and territory. The $2,478.28 gap matches the rebate amount. **Reconcile totals** opens the same selection in the revenue demo.
+8. Return to the chat. Ask “What if Sales deducted rebates?” This previews the effect without editing either model. Ask “Show me the evidence” for links to the two definitions and the rebate source.
+9. Select **Review activity**. Expand the tool entries and the separate **Studio totals** entry. Choose **Revoke access**, then **Try asking again**. The client keeps earlier answers. The next request is blocked and the successful read count stays unchanged.
+10. **Reset demo** clears the simulated grant, chat and activity. Leaving this view also clears the simulation. The optional local MCP configuration below the walkthrough is independent.
 
 ## Enterprise governance
 

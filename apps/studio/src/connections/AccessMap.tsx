@@ -44,7 +44,7 @@ export function AccessMap({
   const terminal = method === 'fabric' || method === 'powerbi';
   const path = mcp
     ? ([
-        [DatabaseRegular, 'One model'],
+        [DatabaseRegular, sample ? 'WWI sample' : 'One model'],
         [PlugConnectedRegular, 'MCP tools'],
         [AppsRegular, 'Your AI'],
       ] as const)
@@ -84,7 +84,9 @@ export function AccessMap({
           </dt>
           <dd>
             {mcp
-              ? 'Visible measures, fields, relationships and report usage in one model.'
+              ? sample
+                ? 'Finance metadata to start. Review any request for Sales metadata or Studio sample totals before granting more access.'
+                : 'Visible measures, fields, relationships and report usage in one model.'
               : terminal
                 ? 'Selected workspace names for lookup. IDs are checked before preflight.'
                 : 'Account identity and assigned roles. The scanner reads metadata separately.'}
@@ -110,7 +112,9 @@ export function AccessMap({
           </dt>
           <dd>
             {mcp
-              ? 'Your client can forward tool results to its model provider. Check its retention policy before sharing.'
+              ? sample
+                ? 'Typed questions stay in this tab. A separately connected AI client may share tool results with its provider.'
+                : 'Your client can forward tool results to its model provider. Check its retention policy before sharing.'
               : data.scannerIdentity +
                 ' · ' +
                 (selected

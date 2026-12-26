@@ -85,6 +85,14 @@ it('allows just the local WWI example without issuing credentials in demo', asyn
   actor = { ...actor, mode: 'development', tenantId: 'synthetic-tenant' };
   expect((await status()).json().mode).toBe('demo');
   expect(await preview()).toBeNull();
+  const sales = await post('/preview', { ...target, modelId: 'wwi-sales' });
+  expect(sales.json()).toMatchObject({
+    reviewId: null,
+    result: { measure: { id: 'wwi-sales-net-revenue' }, coverage: { synthetic: true } },
+  });
+  expect(sales.payload).not.toContain('expression');
+  expect((await post('/preview', { scopeId: 'other', modelId: 'wwi-sales' })).statusCode).toBe(403);
+  expect((await post('/preview', { ...target, modelId: 'wwi-operations' })).statusCode).toBe(403);
   expect((await post('/preview', { ...target, modelId: 'other' })).statusCode).toBe(403);
   expect(
     (await post('/grants', { ...target, reviewId: 'forged', confirmed: true })).statusCode,

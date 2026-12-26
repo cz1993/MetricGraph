@@ -25,6 +25,8 @@ type DemoFile =
   | 'graph.json'
   | 'wwi.json'
   | 'wwi-graph.json'
+  | 'mcp-wwi-finance.json'
+  | 'mcp-wwi-sales.json'
   | 'kpi-records.json'
   | 'measures.json'
   | 'reviews.json'
@@ -43,7 +45,6 @@ interface CoreData {
   resolutionExamples: { items: Array<Record<string, unknown> & { inputName: string }> };
   preflight: ScopePreflight;
   countsById: Record<string, ScopePreflight['counts']>;
-  mcpPreviews: Record<string, unknown>;
   scope: WorkspaceScope;
   scan: { item: ScanJob };
 }
@@ -245,11 +246,12 @@ export async function staticDemoApi<T>(path: string, init?: RequestInit): Promis
     } = body<{ tool?: string; scopeId: string; modelId: string }>(init);
     if (
       scopeId !== 'scope-enterprise-demo' ||
-      modelId !== 'wwi-finance' ||
-      !Object.hasOwn(core.mcpPreviews, tool)
+      (modelId !== 'wwi-finance' && modelId !== 'wwi-sales')
     )
-      throw new Error('This sample only includes the WWI Finance tools.');
-    return core.mcpPreviews[tool] as T;
+      throw new Error('This sample only includes WWI Finance and Sales tools.');
+    const previews = await loadFile<Record<string, T>>(`mcp-${modelId}.json`);
+    if (!Object.hasOwn(previews, tool)) throw new Error('Unknown sample tool.');
+    return previews[tool]!;
   }
   if (url.pathname === '/api/v1/session') return core.session as T;
   if (url.pathname === '/api/v1/overview') return core.overview as T;

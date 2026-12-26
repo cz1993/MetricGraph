@@ -158,3 +158,186 @@ test('phone users can inspect the answer and revoke with the keyboard in dark mo
   await page.keyboard.press('Enter');
   await expect(page.getByText('Demo access revoked')).toBeInViewport();
 });
+
+const comparison = 'Why is Net Revenue different between Finance and Sales?';
+const composer = (page: Page) =>
+  page.getByRole('textbox', { name: /Ask about Net Revenue|Ask a follow-up/ });
+async function ask(page: Page, text: string) {
+  await composer(page).fill(text);
+  await composer(page).press('Enter');
+  await expect(page.getByRole('log').getByText(text, { exact: true }).last()).toBeVisible();
+}
+
+test('typed comparisons require consent, keep slice and evidence across turns, and open real Graph Explorer nodes', async ({
+  page,
+}) => {
+  const requests: string[] = [];
+  const bodies: unknown[] = [];
+  page.on('request', (r) => {
+    const path = new URL(r.url()).pathname;
+    if (path === preview || path === '/api/v1/demo/wwi') requests.push(path);
+    if (r.method() === 'POST') bodies.push(r.postDataJSON());
+  });
+  await page.goto(route);
+  await grant(page);
+  await button(page, 'Ask my AI').click();
+  await expect(answer(page)).toContainText('4 Power BI visuals');
+  await ask(page, comparison);
+  await expect(button(page, 'Allow comparison')).toBeFocused();
+  expect(requests).toEqual([preview, preview, preview]);
+  await button(page, 'Allow comparison').click();
+  const latest = answer(page).last();
+  await expect(latest).toContainText('Finance reports $848,514.50 less than Sales');
+  await expect(latest).toContainText('$167,537,735.10');
+  await expect(latest).toContainText('$168,386,249.60');
+  await expect(history(page)).toContainText('Comparison allowed');
+  await expect(history(page)).toContainText('Studio totals');
+  expect(requests.slice(3)).toEqual([preview, preview, '/api/v1/demo/wwi']);
+  expect(bodies.slice(3)).toEqual(
+    ['wwi-finance', 'wwi-sales'].map((modelId) => ({
+      scopeId: 'scope-enterprise-demo',
+      modelId,
+      tool: 'trace_measure',
+    })),
+  );
+  await ask(page, 'And May 2016?');
+  await expect(latest).toContainText('$24,359.40');
+  await ask(page, 'What about Southwest?');
+  await expect(latest).toContainText('May 2016 · Southwest');
+  await expect(latest).toContainText('$2,478.28');
+  await expect(answer(page)).toHaveCount(4);
+  const calls = requests.length;
+  await ask(page, 'Show me the supporting evidence in Graph Explorer');
+  await expect(latest.getByRole('link')).toHaveCount(3);
+  expect(requests).toHaveLength(calls);
+  const popup = page.waitForEvent('popup');
+  await latest.getByRole('link', { name: 'Finance definition in Graph Explorer' }).click();
+  const graph = await popup;
+  const evidence = graph.getByRole('region', { name: 'Net Revenue comparison' });
+  const center = graph.locator('.flow-card.center');
+  const finder = graph.getByLabel('Find node', { exact: true });
+  await expect(evidence).toContainText('May 2016 · Southwest');
+  await expect(evidence.getByRole('link', { name: /WWI Finance/ })).toContainText(' - [Rebates]');
+  await expect(evidence.getByRole('link', { name: /WWI Sales/ })).not.toContainText('[Rebates]');
+  for (const label of ['Reconcile Net Revenue', 'Wide World Importers · Reconcile revenue']) {
+    await expect(graph.getByRole('link', { name: label, exact: true })).toHaveAttribute(
+      'href',
+      '/revenue?period=2016-05&territory=Southwest',
+    );
+  }
+  await expect(center).toContainText('$632,889.00');
+  await expect(finder).toHaveValue('ObservedMeasure:wwi-finance-net-revenue');
+  await expect(finder).toContainText('Rebates');
+  await button(graph, 'Expand downstream').click();
+  await expect(finder).toContainText('Cumulative revenue');
+  await expect(evidence).toContainText('May 2016 · Southwest');
+  await evidence.getByRole('link', { name: /WWI Sales/ }).click();
+  await expect(finder).toHaveValue('ObservedMeasure:wwi-sales-net-revenue');
+  await expect(center).toContainText('$635,367.28');
+  await expect(finder).not.toContainText('Rebates · Observed Measure');
+  await evidence.getByRole('link', { name: /^Rebates/ }).click();
+  await expect(center).toContainText('$2,478.28');
+  await expect(finder).toHaveValue('ObservedMeasure:wwi-finance-rebates');
+  await expect(finder).toContainText('Demo allowances');
+  await evidence.getByRole('link', { name: /Reconcile totals/ }).click();
+  await expect(graph).toHaveURL(/revenue\?period=2016-05&territory=Southwest/);
+  await graph.close();
+  await ask(page, 'Which visuals are affected?');
+  await expect(latest).toContainText('Revenue review');
+  await expect(latest).toContainText('Sales performance');
+  await ask(page, 'Which Finance visuals are indirect?');
+  await expect(latest.getByRole('listitem')).toHaveCount(2);
+  await expect(latest).not.toContainText('Net revenue KPI');
+  await button(page, 'Revoke access').click();
+  const count = requests.length;
+  await expect(composer(page)).toHaveCount(0);
+  await button(page, 'Try asking again').click();
+  await expect(history(page)).toContainText('Request blocked');
+  expect(requests).toHaveLength(count);
+  await expect(answer(page).first()).toContainText('Net revenue KPI');
+});
+
+test('a declined extension, unsupported question and credential warning disclose no data and leave Finance usable', async ({
+  page,
+}) => {
+  const requests: string[] = [];
+  page.on('request', (r) => {
+    if (r.url().endsWith(preview) || r.url().endsWith('/api/v1/demo/wwi')) requests.push(r.url());
+  });
+  await page.goto(route);
+  await grant(page);
+  await ask(page, comparison);
+  await button(page, 'Keep Finance only').click();
+  await expect(history(page)).toContainText('Comparison declined');
+  await ask(page, 'How many customers made a profit?');
+  await expect(answer(page).last()).toContainText('I can trace Net Revenue');
+  await composer(page).fill('password=example');
+  await expect(page.getByRole('alert')).toContainText('Remove credentials');
+  await expect(button(page, 'Ask my AI')).toBeDisabled();
+  await composer(page).press('Enter');
+  await expect(page.getByRole('log')).not.toContainText('password');
+  expect(requests).toEqual([]);
+  await ask(page, 'How is Finance Net Revenue calculated?');
+  await expect(answer(page).last()).toContainText('Gross Sales, Returns, Discounts, and Rebates');
+  expect(requests).toHaveLength(1);
+  await button(page, 'Revoke access').click();
+  await button(page, 'Reset demo').click();
+  await expect(page.getByRole('log')).toHaveCount(0);
+});
+
+test('revocation discards a pending Studio comparison and the phone UI preserves keyboard access', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  let release!: () => void;
+  const hold = new Promise<void>((r) => {
+    release = r;
+  });
+  await page.route('**/api/v1/demo/wwi', async (route) => {
+    const data = await route.fetch();
+    await hold;
+    await route.fulfill({ response: data });
+  });
+  await page.goto(route);
+  await grant(page);
+  await ask(page, comparison);
+  await expect(button(page, 'Allow comparison')).toBeFocused();
+  const pending = page.waitForRequest('**/api/v1/demo/wwi');
+  await page.keyboard.press('Enter');
+  await pending;
+  await button(page, 'Revoke access').click();
+  release();
+  await expect(answer(page)).toContainText('Access ended');
+  await expect(answer(page)).not.toContainText('$848,514.50');
+  await expect(history(page)).not.toContainText('Studio totals');
+  await expect(page.getByText(/2 successful reads · 0 blocked/)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+});
+
+test('Sales-only metadata questions never grant totals and a later comparison keeps the original expiry', async ({
+  page,
+}) => {
+  let totals = 0;
+  page.on('request', (r) => {
+    if (r.url().endsWith('/api/v1/demo/wwi')) totals++;
+  });
+  await page.clock.install();
+  await page.goto(route);
+  await grant(page);
+  await ask(page, 'Which visuals use Net Revenue in Sales?');
+  await button(page, 'Allow Sales metadata').click();
+  await expect(answer(page).last()).toContainText('Sales performance');
+  await expect(history(page)).toContainText('Sales metadata allowed');
+  await page.clock.fastForward(10 * 60_000);
+  await ask(page, comparison);
+  await expect(page.getByText('Include WWI sample totals?')).toBeVisible();
+  await button(page, 'Keep metadata only').click();
+  expect(totals).toBe(0);
+  await ask(page, 'How big is the gap between Finance and Sales?');
+  await button(page, 'Allow comparison').click();
+  await expect(answer(page).last()).toContainText('$848,514.50');
+  expect(totals).toBe(1);
+  await page.clock.fastForward(5 * 60_000 + 1000);
+  await expect(history(page)).toContainText('Access expired');
+  await expect(composer(page)).toHaveCount(0);
+});

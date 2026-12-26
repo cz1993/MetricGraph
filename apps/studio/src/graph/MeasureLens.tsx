@@ -1,5 +1,7 @@
 import { useMemo } from 'react';
 import { AddRegular, SubtractRegular, ArrowUpRightRegular } from '@fluentui/react-icons';
+import { RevenueEvidence, useRevenueEvidence } from './RevenueEvidence.js';
+import { filterLabel } from '../revenue/evidence.js';
 import { metricLayout } from './metric-layout.js';
 import { networkView, measureNetwork, type NetworkBranches } from '@metricgraph/graph';
 import type { GraphNode, GraphViewModel, LineageIndexItem } from '@metricgraph/contracts';
@@ -72,9 +74,14 @@ export function useMeasureLens(enabled: boolean) {
       : params.get('layer') === 'lineage' || params.get('ontology') === '0'
         ? 'lineage'
         : 'combined';
+  const evidence = useRevenueEvidence(model, measureId, params);
+  const sampleAmounts = evidence.data?.sampleAmounts;
   const full = useMemo(
-    () => (model && draft && measure ? measureNetwork(model, measure.id, draft) : undefined),
-    [model, draft, measure],
+    () =>
+      model && draft && measure
+        ? measureNetwork(sampleAmounts ? { ...model, sampleAmounts } : model, measure.id, draft)
+        : undefined,
+    [model, draft, measure, sampleAmounts],
   );
   const positions = useMemo(
     () => (full ? metricLayout(full.nodes, full.focusNodeId) : undefined),
@@ -95,6 +102,12 @@ export function useMeasureLens(enabled: boolean) {
       ...(params.get('view') === '3d' ? { view: '3d' } : {}),
       ...(nextLayer !== 'combined' ? { layer: nextLayer } : {}),
     };
+    if (evidence.active && m.modelId === model?.modelId && metric === measureId) {
+      for (const key of ['evidence', 'period', 'territory', 'snapshot']) {
+        const value = params.get(key);
+        if (value) next[key] = value;
+      }
+    }
     if (full && drill && expanded) {
       const combined = networkView(full, { layer: 'combined', expanded }).drill;
       const open = combined.expanded;
@@ -133,6 +146,7 @@ export function useMeasureLens(enabled: boolean) {
     change(model, measure.id, layer, open);
   }
   return {
+    evidence,
     index,
     all,
     ambiguous,
@@ -264,6 +278,7 @@ export function MeasureToolbar({ lens }: { lens: MeasureLens }) {
           </>
         )}
       </div>
+      <RevenueEvidence lens={lens} />
       {!selected ? (
         <p role="alert">
           {ambiguous
@@ -321,7 +336,7 @@ export function NetworkDetails({ record, lens }: { record: GraphNode; lens: Meas
             )}
             {typeof fields.sampleAmount === 'number' && (
               <p>
-                All dates ·{' '}
+                {lens.evidence.data ? filterLabel(lens.evidence.data.filter) : 'All dates'} ·{' '}
                 {(fields.sampleAmount / 100).toLocaleString('en-US', {
                   style: 'currency',
                   currency: 'USD',
@@ -365,7 +380,7 @@ export function NetworkDetails({ record, lens }: { record: GraphNode; lens: Meas
                   model.modelId +
                   '&visual=' +
                   encodeURIComponent(String(fields.visual))
-                : '/revenue'
+                : lens.evidence.revenuePath
             }
           >
             {record.kind === 'ReportVisual' ? 'Inspect report binding' : 'Reconcile Net Revenue'}{' '}

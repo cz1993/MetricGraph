@@ -1,8 +1,23 @@
 import { demoLineage } from '@metricgraph/test-fixtures';
 import type { McpTool } from '@metricgraph/contracts';
 import { readMetadata } from '../../../../tools/mcp/read.js';
-import { askAboutVisuals, type ToolPreview, type DemoRead } from './mcp-simulation.js';
+import { askDemo, type ToolPreview, type DemoRead } from './mcp-simulation.js';
 
+async function askAboutVisuals(
+  load: (tool: McpTool) => Promise<ToolPreview>,
+  read: (entry: DemoRead) => void,
+  signal: AbortSignal,
+  expiresAt: number,
+) {
+  const answer = await askDemo(
+    { topic: 'visuals', model: 'wwi-finance', filter: { period: '', territory: '' }, usage: 'all' },
+    { signal, expiresAt, scope: 'finance' },
+    { preview: (_model, tool) => load(tool), summary: vi.fn() },
+    read,
+  );
+  if (answer.kind !== 'visuals') throw new Error('Expected visual bindings');
+  return answer.matches[0]!;
+}
 const model = demoLineage('wwi-finance')!;
 const measureId = 'wwi-finance-net-revenue';
 const preview = (tool: McpTool): ToolPreview => ({

@@ -1,30 +1,18 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  ArrowUpRightRegular,
   ArrowCounterclockwiseRegular,
   CheckmarkRegular,
-  ChatRegular,
-  DataBarHorizontalRegular,
-  DataLineRegular,
   DatabaseRegular,
   LockClosedRegular,
   PlugConnectedRegular,
-  SendRegular,
   ShieldCheckmarkRegular,
-  TableRegular,
-  WindowRegular,
 } from '@fluentui/react-icons';
 import { api } from '../api.js';
 import { StatusBadge } from '../components.js';
-import { linkHref } from '../router.js';
-import {
-  askAboutVisuals,
-  demoSelection,
-  question,
-  type DemoAnswer,
-  type DemoRead,
-  type ToolPreview,
-} from './mcp-simulation.js';
+import { demoScope, modelName, type RevenueSnapshot } from '../revenue/evidence.js';
+import { Conversation, lastAnswer, type Turn } from './McpConversation.js';
+import { askDemo, type DemoRead, type ToolPreview } from './mcp-simulation.js';
+import { interpret, requiredScope, question, type DemoScope } from './revenue-questions.js';
 import './mcp-demo.css';
 
 type Props = {
@@ -41,91 +29,27 @@ type Demo = {
   expiresAt: number;
   events: Event[];
   busy: boolean;
-  answer?: DemoAnswer;
-  error?: string;
+  scope: DemoScope;
+  turns: Turn[];
 };
-const initial: Demo = { phase: 'review', expiresAt: 0, events: [], busy: false };
+const initial: Demo = {
+  phase: 'review',
+  expiresAt: 0,
+  events: [],
+  busy: false,
+  scope: 'finance',
+  turns: [],
+};
 const localTime = (time: number) => new Date(time).toLocaleTimeString();
-const visualIcons = new Map<string, typeof WindowRegular>(
-  Object.entries({
-    cardVisual: WindowRegular,
-    barChart: DataBarHorizontalRegular,
-    lineChart: DataLineRegular,
-    pivotTable: TableRegular,
-  }),
-);
-
-function Answer({ answer }: { answer: DemoAnswer }) {
-  const { count, direct } = answer;
-  const graph = linkHref(
-    '/graph?' +
-      new URLSearchParams({
-        ...demoSelection,
-        measureId: answer.measureId,
-        lens: 'LINEAGE',
-        layer: 'lineage',
-        down: '1',
-      }).toString(),
-  );
-  return (
-    <section className="mcp-answer" aria-label="Simulated AI answer" aria-live="polite">
-      <div className="mcp-label">
-        <ChatRegular aria-hidden /> Your AI · Simulated answer
-      </div>
-      <h3>
-        {count
-          ? count +
-            ' Power BI visual' +
-            (count === 1 ? '' : 's') +
-            ' depend' +
-            (count === 1 ? 's' : '') +
-            ' on Net Revenue'
-          : 'No matching visuals found in this snapshot'}
-      </h3>
-      {count > 0 && (
-        <p>
-          {direct} direct · {count - direct} through dependent measures
-        </p>
-      )}
-      {answer.partial && <p>Coverage is partial. Other visuals may be missing.</p>}
-      {answer.pages.map((group, i) => (
-        <div className="mcp-group" key={i}>
-          <div className="mcp-page">
-            <strong>{group.report}</strong>
-            <span>{group.page} page</span>
-          </div>
-          <ul>
-            {group.visuals
-              .toSorted((a, b) => Number(b.direct) - Number(a.direct))
-              .map((visual) => {
-                const Icon = visualIcons.get(visual.type) ?? WindowRegular;
-                return (
-                  <li key={visual.id}>
-                    <Icon aria-hidden />
-                    <div>
-                      <strong>{visual.name}</strong>
-                      <small>
-                        {[...(visual.direct ? ['Net Revenue'] : []), ...visual.via].join(' · ')}
-                      </small>
-                    </div>
-                    <span className={visual.direct ? 'is-direct' : ''}>
-                      {visual.direct ? 'Direct' : 'Indirect'}
-                    </span>
-                  </li>
-                );
-              })}
-          </ul>
-        </div>
-      ))}
-      <a className="text-link" target="_blank" rel="noreferrer" href={graph}>
-        Verify in Graph Explorer <ArrowUpRightRegular aria-hidden />
-      </a>
-    </section>
-  );
-}
+const finish = (turns: Turn[], update: Partial<Turn>) =>
+  turns.map((turn, i) => (i === turns.length - 1 ? { ...turn, ...update } : turn));
 
 function Activity({ demo, revoke }: { demo: Demo; revoke: () => void }) {
   const active = demo.phase === 'active';
+  const log = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    if (log.current) log.current.scrollTop = log.current.scrollHeight;
+  }, [demo.events]);
   const reads = demo.events.filter((e) => e.read).length;
   const blocked = demo.events.filter((e) => e.blocked).length;
   return (
@@ -142,9 +66,10 @@ function Activity({ demo, revoke }: { demo: Demo; revoke: () => void }) {
         </StatusBadge>
       </div>
       <p>
-        WWI Finance · {reads} successful {reads === 1 ? 'read' : 'reads'} · {blocked} blocked
+        {demo.scope !== 'finance' ? 'WWI Finance + WWI Sales' : 'WWI Finance'} · {reads} successful{' '}
+        {reads === 1 ? 'read' : 'reads'} · {blocked} blocked
       </p>
-      <ol aria-label="Demo access history">
+      <ol ref={log} aria-label="Demo access history">
         {demo.events.map((event, i) => (
           <li key={i} className={event.blocked ? 'is-blocked' : ''}>
             <span aria-hidden>
@@ -157,6 +82,13 @@ function Activity({ demo, revoke }: { demo: Demo; revoke: () => void }) {
               )}
             </span>
             <div>
+              {demo.scope !== 'finance' && event.read && (
+                <small className="mcp-event-model">
+                  {event.read.model === 'both'
+                    ? 'Studio · WWI sample'
+                    : modelName(event.read.model)}
+                </small>
+              )}
               <div className="mcp-event">
                 <strong>{event.title}</strong>
                 <time dateTime={new Date(event.time).toISOString()}>{localTime(event.time)}</time>
@@ -185,7 +117,7 @@ function Activity({ demo, revoke }: { demo: Demo; revoke: () => void }) {
         </div>
       )}
       <p className="mcp-footnote">
-        Simulation only. Leaving this view clears the grant and activity.
+        Leaving this view clears the simulated grant, chat and activity.
       </p>
     </section>
   );
@@ -211,7 +143,8 @@ export default function McpDemo({
     active = demo.phase === 'active';
   const closed = !review && !active;
   const blocked = !!demo.events.at(-1)?.blocked;
-  const step = review ? 0 : closed || reviewed ? 3 : demo.answer ? 2 : 1;
+  const answer = lastAnswer(demo.turns)?.answer;
+  const step = review ? 0 : closed || reviewed ? 3 : answer ? 2 : 1;
   useEffect(() => {
     if (demo.phase === previousPhase.current) return;
     previousPhase.current = demo.phase;
@@ -228,7 +161,19 @@ export default function McpDemo({
       detail: 'Future tool requests are blocked.',
     };
     setDemo((s) =>
-      s.phase === 'active' ? { ...s, busy: false, phase: reason, events: [...s.events, event] } : s,
+      s.phase === 'active'
+        ? {
+            ...s,
+            busy: false,
+            phase: reason,
+            events: [...s.events, event],
+            turns: s.turns.map((t) =>
+              t.answer || t.note
+                ? t
+                : { ...t, note: 'Access ended before this question was answered.' },
+            ),
+          }
+        : s,
     );
   }, []);
   useEffect(() => () => request.current?.abort(), []);
@@ -254,7 +199,25 @@ export default function McpDemo({
     });
     setConsent(false);
   }
-  async function ask() {
+  function decline() {
+    if (Date.now() >= demo.expiresAt) return stop('expired', demo.expiresAt);
+    const event = {
+      time: Date.now(),
+      title: 'Comparison declined',
+      detail: 'Existing access is unchanged.',
+    };
+    setDemo((s) => ({
+      ...s,
+      events: [...s.events, event],
+      turns: finish(s.turns, {
+        note:
+          demo.scope === 'finance'
+            ? 'I kept access to Finance only. You can still ask about its measures or visuals.'
+            : 'I kept metadata access for both models. No totals were read.',
+      }),
+    }));
+  }
+  async function ask(text: string, approve = false) {
     if (review || demo.busy || request.current) return;
     const time = Date.now();
     if (!active || time >= demo.expiresAt) {
@@ -268,27 +231,84 @@ export default function McpDemo({
       setDemo((s) => ({ ...s, events: [...s.events, event] }));
       return;
     }
+    const last = demo.turns.at(-1);
+    const pending = last?.intent && !last.answer && !last.note;
+    if (!!pending !== approve) return;
+    const previous = lastAnswer(demo.turns);
+    const intent = approve ? last!.intent! : interpret(text, previous?.intent);
+    if (typeof intent === 'string') {
+      setDemo((s) => ({ ...s, turns: [...s.turns, { text, note: intent }] }));
+      return;
+    }
+    if (intent.evidenceOnly && previous?.answer) {
+      const turn = { text, intent, answer: previous.answer };
+      setDemo((s) => ({ ...s, turns: [...s.turns, turn] }));
+      return;
+    }
+    const turns = approve ? demo.turns : [...demo.turns, { text, intent }];
+    const scope = requiredScope(demo.scope, intent);
+    if (!approve && scope !== demo.scope) {
+      setDemo((s) => ({
+        ...s,
+        turns,
+        events: [
+          ...s.events,
+          {
+            time,
+            title: 'Permission requested',
+            detail: 'Paused before reading any additional evidence.',
+          },
+        ],
+      }));
+      return;
+    }
     const controller = new AbortController();
     request.current = controller;
-    setDemo((s) => ({ ...s, busy: true, error: '' }));
+    setDemo((s) => ({
+      ...s,
+      turns,
+      busy: true,
+      scope,
+      events: approve
+        ? [
+            ...s.events,
+            {
+              time,
+              title: scope === 'comparison' ? 'Comparison allowed' : 'Sales metadata allowed',
+              detail:
+                scope === 'comparison'
+                  ? 'WWI Sales metadata and Studio sample totals. Original expiry retained.'
+                  : 'WWI Sales metadata only. Original expiry retained.',
+            },
+          ]
+        : s.events,
+    }));
     try {
-      const answer = await askAboutVisuals(
-        (tool) =>
-          api<ToolPreview>('/api/v1/connections/mcp/preview', {
-            method: 'POST',
-            body: JSON.stringify({ ...demoSelection, tool }),
-            signal: controller.signal,
-          }),
+      const response = await askDemo(
+        intent,
+        {
+          scope,
+          signal: controller.signal,
+          expiresAt: demo.expiresAt,
+          ...(answer ? { observedAt: answer.observedAt } : {}),
+        },
+        {
+          preview: (modelId, tool) =>
+            api<ToolPreview>('/api/v1/connections/mcp/preview', {
+              method: 'POST',
+              body: JSON.stringify({ scopeId: demoScope, modelId, tool }),
+              signal: controller.signal,
+            }),
+          summary: () => api<RevenueSnapshot>('/api/v1/demo/wwi', { signal: controller.signal }),
+        },
         (read) => {
           const event = { time: Date.now(), title: read.tool, detail: read.summary, read };
           setDemo((s) => ({ ...s, events: [...s.events, event] }));
         },
-        controller.signal,
-        demo.expiresAt,
       );
       if (controller.signal.aborted) return;
       if (Date.now() >= demo.expiresAt) return stop('expired', demo.expiresAt);
-      setDemo((s) => ({ ...s, busy: false, answer }));
+      setDemo((s) => ({ ...s, busy: false, turns: finish(s.turns, { answer: response }) }));
     } catch {
       if (controller.signal.aborted) return;
       if (Date.now() >= demo.expiresAt) return stop('expired', demo.expiresAt);
@@ -300,7 +320,9 @@ export default function McpDemo({
       setDemo((s) => ({
         ...s,
         busy: false,
-        error: 'Could not verify the WWI sample. Try again.',
+        turns: finish(s.turns, {
+          note: 'I could not verify the WWI sample. Try again or reset the demo to load a fresh snapshot.',
+        }),
         events: [...s.events, event],
       }));
     } finally {
@@ -323,8 +345,8 @@ export default function McpDemo({
             <StatusBadge tone="info">Browser simulation</StatusBadge>
           </div>
           <p>
-            Try Model Context Protocol (MCP) with sample data. No real grant, AI request or
-            credentials.
+            Ask about Net Revenue in your own words. This MCP simulation matches questions locally.
+            No real grant, credentials or AI service.
           </p>
           <ol className="mcp-steps" aria-label="Simulation steps">
             {['Grant', 'Ask AI', 'Review', 'Revoke'].map((label, i) => (
@@ -348,7 +370,7 @@ export default function McpDemo({
                 </div>
               </div>
               <div className="mcp-prompt">
-                <small>Sample question</small>
+                <small>Start here or type your own question</small>
                 <strong>{question}</strong>
               </div>
               <label className="cx-check">
@@ -376,10 +398,16 @@ export default function McpDemo({
             </div>
           ) : (
             <>
-              <div className="mcp-prompt">
-                <small>{demo.busy || demo.answer ? 'You' : 'Sample question'}</small>
-                <strong>{question}</strong>
-              </div>
+              <Conversation
+                turns={demo.turns}
+                scope={demo.scope}
+                busy={demo.busy}
+                active={active}
+                expiresAt={demo.expiresAt}
+                prompt={prompt}
+                ask={(text, approve) => void ask(text, approve)}
+                decline={decline}
+              />
               {closed && (
                 <div className="cx-callout" role="status" tabIndex={-1} ref={stopped}>
                   <strong>
@@ -390,29 +418,15 @@ export default function McpDemo({
                         : 'Demo access revoked'}
                   </strong>
                   <p>
-                    {demo.answer
-                      ? 'The previous answer stays visible. Revocation cannot recall information already shared.'
-                      : 'The client can no longer read this model.'}
+                    {answer
+                      ? 'Previous answers stay visible. Revocation cannot recall information already shared.'
+                      : 'The client can no longer read the sample.'}
                   </p>
                 </div>
               )}
-              {demo.answer && <Answer answer={demo.answer} />}
-              {active && demo.error && <p role="alert">{demo.error}</p>}
-              <div className="cx-actions">
-                {active && !demo.answer && (
-                  <button
-                    className="button-link primary"
-                    type="button"
-                    ref={prompt}
-                    disabled={demo.busy}
-                    onClick={() => void ask()}
-                  >
-                    <SendRegular />
-                    {demo.busy ? 'Reading sample metadata…' : 'Ask my AI'}
-                  </button>
-                )}
+              <div className="cx-actions mcp-review">
                 {closed && !blocked && (
-                  <button type="button" className="button-link" onClick={() => void ask()}>
+                  <button type="button" className="button-link" onClick={() => void ask('')}>
                     Try asking again
                   </button>
                 )}
@@ -424,10 +438,10 @@ export default function McpDemo({
                 )}
                 <button
                   type="button"
-                  className={demo.answer && active ? 'button-link primary' : 'text-link'}
+                  className="text-link"
                   aria-controls="mcp-activity"
                   onClick={() => {
-                    if (demo.answer) setReviewed(true);
+                    if (answer) setReviewed(true);
                     document.getElementById('mcp-activity')?.focus();
                   }}
                 >
@@ -436,10 +450,10 @@ export default function McpDemo({
               </div>
               <p className="mcp-footnote" role="status">
                 {demo.busy
-                  ? 'Checking measure dependencies and report bindings…'
-                  : demo.answer
-                    ? 'WWI Finance snapshot · ' + new Date(demo.answer.observedAt).toLocaleString()
-                    : 'This guided question uses three read-only MCP tools.'}
+                  ? 'Checking sample evidence…'
+                  : answer
+                    ? 'WWI snapshot · ' + new Date(answer.observedAt).toLocaleString()
+                    : 'Sales and sample totals require separate approval.'}
               </p>
             </>
           )}

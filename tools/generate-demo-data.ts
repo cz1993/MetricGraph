@@ -81,21 +81,6 @@ const countsById = Object.fromEntries(
     ),
   ),
 );
-const mcpPreviews = Object.fromEntries(
-  await Promise.all(
-    toolNames.map(
-      async (tool) =>
-        [
-          tool,
-          await request({
-            method: 'POST',
-            url: '/api/v1/connections/mcp/preview',
-            payload: { scopeId: 'scope-enterprise-demo', modelId: 'wwi-finance', tool },
-          }),
-        ] as const,
-    ),
-  ),
-);
 const scan = await request({
   method: 'POST',
   url: `/api/v1/scopes/${scopes.items[0]!.id}/scans`,
@@ -171,6 +156,26 @@ for (const [i, m] of lineage.items.entries()) {
   await writeJson(`lineage-${i}.json`, model);
 }
 
+// Keep the Sales previews out of the initial Finance walkthrough.
+for (const modelId of ['wwi-finance', 'wwi-sales']) {
+  const previews = Object.fromEntries(
+    await Promise.all(
+      toolNames.map(
+        async (tool) =>
+          [
+            tool,
+            await request({
+              method: 'POST',
+              url: '/api/v1/connections/mcp/preview',
+              payload: { scopeId: 'scope-enterprise-demo', modelId, tool },
+            }),
+          ] as const,
+      ),
+    ),
+  );
+  await writeJson(`mcp-${modelId}.json`, previews);
+}
+
 await Promise.all([
   writeJson('lineage.json', lineage),
   copyFile(resolve('tools/wwi/LICENSE-WWI.txt'), resolve(outputDirectory, 'LICENSE-WWI.txt')),
@@ -189,7 +194,6 @@ await Promise.all([
     resolutionExamples,
     preflight,
     countsById,
-    mcpPreviews,
     scope: scopes.items[0],
     scan,
   }),
