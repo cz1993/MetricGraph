@@ -1,4 +1,4 @@
-import { pilotConcept, demoEvidence } from '@metricgraph/test-fixtures';
+import { pilotConcept, demoEvidence, wwiData } from '@metricgraph/test-fixtures';
 import { catalogRecord, demoAccess } from './kpi-evidence.js';
 import cors from '@fastify/cors';
 import swagger from '@fastify/swagger';
@@ -485,8 +485,11 @@ export async function createApp(providedState?: ApplicationState) {
         const left = measureById.get(input.leftMeasureId);
         const right = input.rightMeasureId ? measureById.get(input.rightMeasureId) : null;
         const governance = governanceContextForMeasure(input.leftMeasureId);
-        const usage = usageEvidenceForMeasure(input.leftMeasureId);
-        const impactWorkspaces = impactWorkspacesForMeasure(input.leftMeasureId);
+        const wwiConflict =
+          left?.id === 'wwi-finance-net-revenue' && right?.id === 'wwi-sales-net-revenue';
+        const affectedMeasure = wwiConflict ? right.id : input.leftMeasureId;
+        const usage = usageEvidenceForMeasure(affectedMeasure);
+        const impactWorkspaces = impactWorkspacesForMeasure(affectedMeasure);
         const leftName = left?.name ?? input.leftMeasureId;
         const reportCount = usage?.reportCount ?? 0;
         const visualCount = usage?.visualCount ?? 0;
@@ -500,7 +503,9 @@ export async function createApp(providedState?: ApplicationState) {
               : input.triageType === 'DUPLICATE'
                 ? 0
                 : Math.round((input.score - 0.5) * 20 * 10) / 10;
-        const baselineValue = 1_000_000 + Math.round(input.score * 250_000);
+        const sales = wwiConflict ? wwiData.rows.reduce((total, r) => total + r[8], 0) / 100 : 0;
+        const finance = wwiConflict ? wwiData.rows.reduce((total, r) => total + r[9], 0) / 100 : 0;
+        const baselineValue = wwiConflict ? sales : 1_000_000 + Math.round(input.score * 250_000);
         const proposedFormula =
           input.triageType === 'PLACEHOLDER'
             ? `-- Steward draft required\nCALCULATE([Approved Base Metric], 'Date'[Date] <= MAX('Date'[Date]))`
@@ -518,7 +523,9 @@ export async function createApp(providedState?: ApplicationState) {
                   ? `Treat ${right?.name ?? 'the related implementation'} as a replicated implementation or alias only if no business-rule difference is found.`
                   : `Replace ${leftName} with an owner-approved business definition and DAX formula before it can enter KPI candidate review.`;
         return {
-          proposedBusinessDescription,
+          proposedBusinessDescription: wwiConflict
+            ? 'Sales excludes post-invoice rebates. Apply the Finance formula to Sales to reconcile Net Revenue for the full WWI period.'
+            : proposedBusinessDescription,
           proposedFormula,
           formulaRationale:
             input.triageType === 'PLACEHOLDER'
@@ -538,8 +545,12 @@ export async function createApp(providedState?: ApplicationState) {
           ],
           impactSimulation: {
             baselineValue,
-            proposedValue: Math.round(baselineValue * (1 + deltaPercent / 100)),
-            deltaPercent,
+            proposedValue: wwiConflict
+              ? finance
+              : Math.round(baselineValue * (1 + deltaPercent / 100)),
+            deltaPercent: wwiConflict
+              ? Number((((finance - sales) / sales) * 100).toFixed(3))
+              : deltaPercent,
             viewerCount,
             viewCount,
             reportCount,
@@ -550,12 +561,15 @@ export async function createApp(providedState?: ApplicationState) {
                 : 'Coverage gap: no visual usage observed',
           },
           impactWorkspaces,
-          notificationDraft: impactWorkspaces.length
-            ? `Review proposed MetricGraph change for ${leftName}. Potential downstream impact was observed in ${impactWorkspaces.length} workspace(s), ${reportCount} report(s), and ${viewCount.toLocaleString()} last-30-day view(s). Please validate report behavior before any semantic model update or Power BI endorsement request.`
-            : `Review proposed MetricGraph change for ${leftName}. No downstream visual usage was observed in the current scan coverage; please validate manually before any semantic model update or Power BI endorsement request.`,
+          notificationDraft: wwiConflict
+            ? 'Please review the effect of rebates on the Sales performance report before aligning the Sales definition with Finance.'
+            : impactWorkspaces.length
+              ? `Review proposed MetricGraph change for ${leftName}. Potential downstream impact was observed in ${impactWorkspaces.length} workspace(s), ${reportCount} report(s), and ${viewCount.toLocaleString()} last-30-day view(s). Please validate report behavior before any semantic model update or Power BI endorsement request.`
+              : `Review proposed MetricGraph change for ${leftName}. No downstream visual usage was observed in the current scan coverage; please validate manually before any semantic model update or Power BI endorsement request.`,
         };
       };
       const governedItems = state.estate.implementationBindings
+        .filter((binding) => contractById.get(binding.contractVersionId)?.lifecycle === 'APPROVED')
         .map((binding) => {
           const measure = measureById.get(binding.measureId);
           const contract = contractById.get(binding.contractVersionId);

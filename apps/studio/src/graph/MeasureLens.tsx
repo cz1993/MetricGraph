@@ -319,6 +319,16 @@ export function NetworkDetails({ record, lens }: { record: GraphNode; lens: Meas
                 visuals
               </p>
             )}
+            {typeof fields.sampleAmount === 'number' && (
+              <p>
+                All dates ·{' '}
+                {(fields.sampleAmount / 100).toLocaleString('en-US', {
+                  style: 'currency',
+                  currency: 'USD',
+                })}{' '}
+                · SQL sample
+              </p>
+            )}
             <pre>{String(fields.expression)}</pre>
             {Number(fields.unresolved) > 0 && (
               <p>{String(fields.unresolved)} unresolved references</p>
@@ -346,6 +356,22 @@ export function NetworkDetails({ record, lens }: { record: GraphNode; lens: Meas
         )}
       </div>
       <div className="network-actions">
+        {model.synthetic && model.modelId.startsWith('wwi-') && (
+          <Link
+            className="text-link"
+            to={
+              record.kind === 'ReportVisual'
+                ? '/revenue?tab=reports&model=' +
+                  model.modelId +
+                  '&visual=' +
+                  encodeURIComponent(String(fields.visual))
+                : '/revenue'
+            }
+          >
+            {record.kind === 'ReportVisual' ? 'Inspect report binding' : 'Reconcile Net Revenue'}{' '}
+            <ArrowUpRightRegular />
+          </Link>
+        )}
         {graph.drill.children.has(record.id) && (
           <button
             type="button"

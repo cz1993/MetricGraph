@@ -6,7 +6,7 @@ const path =
 test('Graph Explorer expands each direction around Net Revenue without resetting its camera', async ({
   page,
 }) => {
-  await page.goto('/graph?view=3d');
+  await page.goto(path + '&view=3d');
   await page.getByRole('tab', { name: 'Lineage & ontology' }).click();
   await expect(page.getByRole('button', { name: 'Expand upstream' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Expand downstream' })).toBeVisible();
@@ -90,7 +90,7 @@ test('dark mobile network is keyboard accessible and recovers from unavailable s
   await expect(page.locator('canvas')).toHaveCount(0);
   await page
     .getByRole('combobox', { name: 'Semantic model', exact: true })
-    .selectOption({ index: 1 });
+    .selectOption({ label: 'Finance Model · Corporate Finance' });
   await page.getByRole('button', { name: 'Expand upstream' }).press('Enter');
   await page.getByRole('button', { name: 'Expand downstream' }).press('Enter');
   await page.getByRole('button', { name: 'Collapse upstream' }).press('Enter');
@@ -127,7 +127,7 @@ test('2D defaults to a combined, clickable measure map and keeps both cameras in
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/graph');
+  await page.goto(path);
   const two = page.getByRole('button', { name: '2D', exact: true });
   const three = page.getByRole('button', { name: '3D', exact: true });
   await expect(two).toHaveAttribute('aria-pressed', 'true');
@@ -284,7 +284,7 @@ test('drills both ways on the cards, keeps shared inputs, and restores paths wit
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/graph');
+  await page.goto(path);
   const graph = page.locator('.flow-viewport');
   const toggle = (label: string) =>
     graph.getByRole('button', { name: new RegExp('^' + label + ' ·') });

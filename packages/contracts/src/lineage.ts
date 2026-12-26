@@ -16,7 +16,8 @@ export interface LineageIndexItem {
 
 export interface SourceAsset {
   id: string;
-  kind: 'Source' | 'Dataflow' | 'Datamart' | 'Upstream model';
+  kind:
+    'Source' | 'Dataflow' | 'Datamart' | 'Upstream model' | 'Transformation' | 'Warehouse table';
   name: string;
   connector?: string;
   upstream: string[];
@@ -35,7 +36,7 @@ export interface ModelSources {
   assets: SourceAsset[];
   // Only these direct inputs feed the model. Table mappings require separate evidence.
   inputs: string[];
-  tables: { name: string; sourceIds: string[] }[];
+  tables: { name: string; sourceIds: string[]; keyColumn?: string }[];
   relationships: ModelRelationship[];
   gaps: string[];
 }
@@ -82,6 +83,8 @@ export type LineageDimension = Pick<
 
 export interface ModelLineage extends LineageIndexItem, ModelSources {
   checksum: string;
+  // Present only for reconciled demo snapshots, never inferred for a live tenant.
+  sampleAmounts?: Record<string, number>;
   measures: LineageMeasure[];
   dimensions: LineageDimension[];
   reports: LineageReport[];

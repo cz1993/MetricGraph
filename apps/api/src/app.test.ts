@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { enterpriseFixtureProfile, syntheticEstate } from '@metricgraph/test-fixtures';
 import { createApp } from './app.js';
+import { ApplicationState } from './state.js';
 
 let app: FastifyInstance;
 
@@ -23,6 +24,18 @@ function json(response: { payload: string }): Record<string, unknown> {
 }
 
 describe('MetricGraph API', () => {
+  it('keeps WWI aggregates on the local demo endpoint and out of the worker profile', async () => {
+    const sample = await app.inject({ url: '/api/v1/demo/wwi' });
+    expect(sample.statusCode).toBe(200);
+    expect(sample.headers['cache-control']).toContain('no-store');
+    expect(sample.json().counts.gold_Sales).toBe(228265);
+    const worker = await createApp(new ApplicationState(undefined, 'worker'));
+    try {
+      expect((await worker.inject({ url: '/api/v1/demo/wwi' })).statusCode).toBe(404);
+    } finally {
+      await worker.close();
+    }
+  });
   it('creates an optimized draft-only report plan from descriptive language and integration evidence', async () => {
     const source = syntheticEstate.observedMeasures.find(({ id }) => id === 'measure-gross-sales')!;
     const reportRequest = {
@@ -389,9 +402,7 @@ describe('MetricGraph API', () => {
     const governed = json(
       await app.inject({ method: 'GET', url: '/api/v1/review-cases?triage=GOVERNED&pageSize=1' }),
     );
-    expect(governed).toEqual(
-      expect.objectContaining({ total: enterpriseFixtureProfile.kpiConcepts }),
-    );
+    expect(governed).toEqual(expect.objectContaining({ total: enterpriseFixtureProfile.governed }));
     expect(governed.items).toEqual([
       expect.objectContaining({
         triageType: 'GOVERNED',

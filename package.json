@@ -29,7 +29,9 @@
     "test:e2e": "playwright test",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
-    "verify:secrets": "tsx tools/secret-scan.ts"
+    "verify:secrets": "tsx tools/secret-scan.ts",
+    "wwi:build": "tsx tools/wwi/build.ts",
+    "wwi:test": "python3 -m unittest discover -s tools/wwi && vitest run tools/wwi packages/test-fixtures/src/wwi"
   },
   "engines": {
     "node": ">=22"

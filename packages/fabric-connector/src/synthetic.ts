@@ -1,6 +1,7 @@
 import type { ResolvedWorkspace, ScopePreflight } from '@metricgraph/contracts';
 import {
   syntheticEstate,
+  wwiModels,
   financeColumns,
   financeLinks,
   ledgerSource,
@@ -171,6 +172,7 @@ export class SyntheticFabricProvider
     const scan = this.scans.get(scanId);
     if (!scan) throw new Error(`Synthetic scan ${scanId} was not found.`);
     if (scan.polls < 2) throw new Error(`Synthetic scan ${scanId} is not complete.`);
+    const projectFiles = new Map<string, { id: string; database: string; connector: string }>();
     const workspaces = syntheticEstate.workspaces
       .filter(({ workspaceId }) => scan.request.workspaceIds.includes(workspaceId))
       .map((workspace) => {
@@ -184,6 +186,11 @@ export class SyntheticFabricProvider
               ({ semanticModelId }) => semanticModelId === model.id,
             );
             if (model.id === 'model-finance') dimensions.push(...financeColumns);
+            const project = wwiModels.find((p) => p.modelId === model.id);
+            for (const t of project?.tables ?? []) {
+              for (const id of t.sourceIds)
+                projectFiles.set(id, { id, connector: 'File', database: t.name + '.csv' });
+            }
             const tableNames = [
               ...new Set([
                 ...measures.map(({ tableName }) => tableName),
@@ -193,7 +200,11 @@ export class SyntheticFabricProvider
             return {
               id: model.sourceId,
               datasourceUsages:
-                model.id === 'model-finance' ? [{ datasourceInstanceId: ledgerSource.id }] : [],
+                model.id === 'model-finance'
+                  ? [{ datasourceInstanceId: ledgerSource.id }]
+                  : (project?.tables.flatMap((t) =>
+                      t.sourceIds.map((datasourceInstanceId) => ({ datasourceInstanceId })),
+                    ) ?? []),
               name: model.name,
               description: model.description ?? undefined,
               configuredBy: model.ownerId ?? undefined,
@@ -208,7 +219,7 @@ export class SyntheticFabricProvider
                 matchedSources:
                   model.id === 'model-finance' && ledgerTables.includes(tableName)
                     ? [ledgerSource.id]
-                    : [],
+                    : (project?.tables.find((t) => t.name === tableName)?.sourceIds ?? []),
                 measures: measures
                   .filter((measure) => measure.tableName === tableName)
                   .map((measure) => ({
@@ -257,11 +268,14 @@ export class SyntheticFabricProvider
       scanId,
       workspaces,
       synthetic: true,
-      datasources:
-        scan.request.datasourceDetails &&
-        workspaces.some((w) => w.datasets.some((d) => d.id === 'model-finance'))
-          ? [ledgerSource]
-          : [],
+      datasources: scan.request.datasourceDetails
+        ? [
+            ...(workspaces.some((w) => w.datasets.some((d) => d.id === 'model-finance'))
+              ? [ledgerSource]
+              : []),
+            ...projectFiles.values(),
+          ]
+        : [],
       coverage: 'COMPLETE',
       errors: [],
     };
@@ -362,16 +376,20 @@ export class SyntheticFabricProvider
     const measures = syntheticEstate.observedMeasures.filter(
       ({ semanticModelId: candidate }) => candidate === semanticModelId,
     );
+    const relationships =
+      semanticModelId === 'model-finance'
+        ? financeLinks
+        : (wwiModels.find((p) => p.modelId === semanticModelId)?.relationships ?? []);
     return {
       format: 'TMDL',
       parts: [
-        ...(semanticModelId === 'model-finance'
+        ...(relationships.length
           ? [
               {
                 path: 'definition/relationships.tmdl',
                 payloadType: 'InlineBase64' as const,
                 payload: Buffer.from(
-                  financeLinks
+                  relationships
                     .map(
                       (l) =>
                         `relationship '${l.name}'\n\tfromColumn: ${l.fromTable}.${l.fromColumn}\n\ttoColumn: ${l.toTable}.${l.toColumn}`,

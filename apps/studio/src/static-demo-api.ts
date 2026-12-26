@@ -23,6 +23,8 @@ type DemoFile =
   | `lineage-${number}.json`
   | 'core.json'
   | 'graph.json'
+  | 'wwi.json'
+  | 'wwi-graph.json'
   | 'kpi-records.json'
   | 'measures.json'
   | 'reviews.json'
@@ -228,6 +230,7 @@ function scanProgress(template: ScanJob): ScanJob {
 
 export async function staticDemoApi<T>(path: string, init?: RequestInit): Promise<T> {
   const url = new URL(path, window.location.origin);
+  if (url.pathname === '/api/v1/demo/wwi') return loadFile<T>('wwi.json');
   const core = await loadFile<CoreData>('core.json');
 
   if (url.pathname === '/api/v1/session') return core.session as T;
@@ -319,6 +322,20 @@ export async function staticDemoApi<T>(path: string, init?: RequestInit): Promis
 
   const graphMatch = /^\/api\/v1\/graph\/([^/]+)$/.exec(url.pathname);
   if (graphMatch) {
+    const focus = decodeURIComponent(graphMatch[1]!);
+    if (/^(graph-(?:kpi|measure|report)-)?(kpi-)?wwi-/.test(focus)) {
+      const { boundedNeighborhood, demoLensEdges } = await import('@metricgraph/graph');
+      const store = await loadFile<GraphViewModel>('wwi-graph.json');
+      const node = store.nodes.find((n) => n.id === focus || n.sourceRecordId === focus);
+      const dir = url.searchParams.get('direction');
+      if (node)
+        return boundedNeighborhood(store, node.id, {
+          depth: Number(url.searchParams.get('depth') ?? 2),
+          direction: dir === 'UPSTREAM' || dir === 'DOWNSTREAM' ? dir : 'BOTH',
+          limit: 120,
+          edgeTypes: demoLensEdges[url.searchParams.get('lens') ?? 'BUSINESS'] ?? [],
+        }) as T;
+    }
     return (await loadFile<GraphViewModel>('graph.json')) as T;
   }
 

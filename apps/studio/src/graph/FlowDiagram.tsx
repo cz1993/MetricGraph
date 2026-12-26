@@ -25,14 +25,22 @@ function caption(n: DiagramNode, scene: Scene, index: number) {
     case 'SourceAsset':
       return {
         icon: fields.kind === 'Dataflow' ? BranchRegular : DatabaseRegular,
-        name: label.split(' · ')[0]!,
-        note: fields.kind === 'Source' ? 'Source system' : String(fields.connector ?? fields.kind),
+        name: label.startsWith('Gold · ')
+          ? label
+          : label.split(' · ')[0]!.replace(/\.(?=[A-Z])/g, '.\u200b'),
+        note: n.record!.sourceRecordId.startsWith('wwi:')
+          ? String(fields.connector).startsWith('Synthetic')
+            ? 'Synthetic register'
+            : String(fields.connector).split(' · ').at(-1)!
+          : fields.kind === 'Source'
+            ? 'Source system'
+            : String(fields.connector ?? fields.kind),
         tone: 'slate',
       };
     case 'ModelTable':
       return { icon: TableRegular, name: label, note: '', tone: 'slate' };
     case 'ModelColumn':
-      return { name: label, note: '', tone: 'slate' };
+      return { name: label.replace(/([a-z])([A-Z])/g, '$1 $2'), note: '', tone: 'slate' };
     case 'OntologyEntity': {
       const context = scene.links.find(
         (e) => e.from === index && (e.type === 'GROUPS_VISUAL' || e.type === 'VISUAL_CONTEXT'),
@@ -64,7 +72,18 @@ function caption(n: DiagramNode, scene: Scene, index: number) {
       return {
         icon: CalculatorRegular,
         name: label,
-        note: scene.center === n.id ? 'Center measure' : '',
+        note:
+          typeof fields.sampleAmount === 'number'
+            ? (fields.sampleAmount / 100).toLocaleString('en-US', {
+                currency: 'USD',
+                style: 'currency',
+                notation: n.id === scene.center ? 'standard' : 'compact',
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+              })
+            : scene.center === n.id
+              ? 'Center measure'
+              : '',
         tone: 'blue',
       };
   }

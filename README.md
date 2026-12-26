@@ -49,19 +49,25 @@ Demo mode intentionally uses the in-memory registry. With demo mode disabled and
 - MetricGraph provides direct navigation to governance, review and discovery. Explore includes Graph Explorer and the measures inventory and matrix. Create groups Draft & Simulate, Report Designer and Sandbox. Manage contains Connections and Settings. Both themes share the same navigation and keyboard controls.
 - Keyboard node finding, visible focus, reduced motion and an axe-checked primary shell.
 
+## Reconcile Net Revenue with Wide World Importers
+
+Open the local [Revenue demo](http://127.0.0.1:4311/revenue). Step from 228,265 invoice lines to Finance Net Revenue of **$167,537,735.10**. Sales omits $848,514.50 in simulated rebates. Filter by month and territory, preview the corrected definition and open the conflict in Work Queue.
+
+The demo ships with the aggregate results. See the [pipeline guide](docs/integrations/wide-world-importers.md) to rebuild the warehouse, run the controls and open the five Power BI projects. The data comes from Microsoft’s public sample and a separate synthetic adjustment register.
+
 ## Trace a measure and review a Fabric ontology
 
-Open **Data lineage** and choose a source system, or select **Trace** next to a measure. In the demo, follow **Sales ledger** through **Finance Model** to **Net Revenue**. Select a stage to see table mappings, nested measures, DAX, report pages and visual bindings. The matrix pairs measures with dimensions observed together on one visual.
+Open **Data lineage** and choose **Sales.Invoices**, **WWI Finance** and **Net Revenue**. Select a stage to see table mappings, nested measures, DAX, report pages and visual bindings. The matrix pairs measures with dimensions observed together on one visual.
 
 Select **Review ontology** to explore related entities, propose keys and books of record, and compare a Fabric definition with the scan. Save a local draft before leaving. Use Fabric’s **Generate ontology** action to create a linked ontology. See [Lineage and Fabric ontology](docs/integrations/lineage-and-fabric-ontology.md) for scan setup, evidence limits and the handoff.
 
 ## Explore the graph
 
-Graph Explorer starts in **2D**. [Open the combined Net Revenue demo](http://127.0.0.1:4311/graph?lens=LINEAGE&scopeId=scope-enterprise-demo&modelId=model-finance&measureId=measure-net-revenue). The graph starts with the measure and its seven direct connections. Select **+** beside a node to reveal the next connections. Select **−** to fold that branch. Records shared by other open paths stay visible.
+Graph Explorer starts in **2D**. [Open the combined Net Revenue demo](http://127.0.0.1:4311/graph). Select **+** beside a node to reveal the next connections. Select **−** to fold that branch. Records shared by other open paths stay visible.
 
-- For the proposed book of record, expand **Gross Sales**, **Sales table**, **Prepare sales**, then **Sales ledger**. Select **Revenue register** to inspect the proposal.
-- **Primary KPI** uses Net Revenue directly. Expand **Net Revenue YTD** for **Performance trend** or **Net Revenue MTD** for **Dimensional detail**. Expand a visual to see its grouping dimension.
-- Expand **Sales** in the ontology band to see its relationships to **Date** and **Region**.
+- Expand **Gross Sales**, **GrossAmount**, **Sales table**, **Gold · Sales**, **Prepare invoices** and **Sales.Invoices**. Select **WWI invoice register** to inspect the proposed book of record.
+- **Net revenue KPI** and **Revenue by territory** use Net Revenue directly. Expand **Net Revenue YTD** for **Cumulative revenue**. Expand a visual to see its grouping dimension.
+- Expand **Sales** in the ontology band to see its relationships with **Customer**, **Calendar** and **Product**.
 
 Use **Upstream** or **Downstream** to open an entire direction. Choose **Combined**, **Lineage** or **Ontology** to change the evidence shown. Select a card to inspect it, then use **Details** to jump to the inspector. **Find node** centers a visible record. Choose **Business** for the estate view.
 

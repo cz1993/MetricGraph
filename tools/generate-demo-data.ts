@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 process.env.LOG_LEVEL = 'fatal';
@@ -36,6 +36,7 @@ async function request<T>(input: {
 }
 
 const session = await request({ url: '/api/v1/session' });
+const wwi = await request({ url: '/api/v1/demo/wwi' });
 const overview = await request({ url: '/api/v1/overview' });
 const kpis = await request<{ items: Array<{ id: string }> }>({ url: '/api/v1/kpis' });
 const sandbox = await request({ url: '/api/v1/sandbox' });
@@ -93,6 +94,12 @@ const graph = await request({
   url: '/api/v1/graph/graph-enterprise-estate?lens=BUSINESS&depth=2&direction=BOTH&limit=120',
 });
 
+// Keep full local WWI neighborhoods for all graph lenses in the offline build.
+const wwiNodes = syntheticEstate.graphNodes.filter((n) => /^(kpi-)?wwi-/.test(n.sourceRecordId));
+const wwiIds = new Set(wwiNodes.map((n) => n.id));
+const wwiEdges = syntheticEstate.graphEdges.filter(
+  (e) => wwiIds.has(e.sourceNodeId) && wwiIds.has(e.targetNodeId),
+);
 const searchIndex = [
   ...syntheticEstate.kpiConcepts.map((item) => ({
     id: item.id,
@@ -132,6 +139,9 @@ for (const [i, m] of lineage.items.entries()) {
 
 await Promise.all([
   writeJson('lineage.json', lineage),
+  copyFile(resolve('tools/wwi/LICENSE-WWI.txt'), resolve(outputDirectory, 'LICENSE-WWI.txt')),
+  writeJson('wwi.json', wwi),
+  writeJson('wwi-graph.json', { nodes: wwiNodes, edges: wwiEdges }),
   writeJson('core.json', {
     session,
     overview,

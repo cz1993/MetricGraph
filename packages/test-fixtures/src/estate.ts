@@ -21,12 +21,13 @@ import type {
   UsageClass,
   UsageObservation,
 } from '@metricgraph/contracts';
+import { wwiModels, wwiRegistry as wwi } from './wwi/index.js';
 import { classifyMeasure } from '@metricgraph/classification';
 
 const observedAt = '2026-08-04T05:00:00.000Z';
 const base = { createdAt: observedAt, updatedAt: observedAt };
 
-export const enterpriseFixtureProfile = {
+const stress = {
   workspaces: 8,
   semanticModels: 240,
   reports: 640,
@@ -41,6 +42,17 @@ export const enterpriseFixtureProfile = {
   variants: 120,
   sandboxMetrics: 24,
 } as const;
+
+export const enterpriseFixtureProfile = {
+  ...stress,
+  semanticModels: stress.semanticModels + wwi.semanticModels.length,
+  reports: stress.reports + wwi.reports.length,
+  observedMeasures: stress.observedMeasures + wwi.observedMeasures.length,
+  observedDimensions:
+    stress.semanticModels * stress.dimensionsPerModel + wwi.observedDimensions.length,
+  kpiConcepts: stress.kpiConcepts + wwi.kpiConcepts.length,
+  governed: stress.kpiConcepts,
+};
 
 export interface DimensionUsageObservation {
   id: string;
@@ -166,7 +178,7 @@ const semanticModelSeeds: Array<[string, number, string, string | null]> = [
 ];
 
 const generatedSemanticModelSeeds: Array<[string, number, string, string | null]> = Array.from(
-  { length: enterpriseFixtureProfile.semanticModels - semanticModelSeeds.length },
+  { length: stress.semanticModels - semanticModelSeeds.length },
   (_, index) => {
     const number = index + 1;
     const workspaceIndex = index % workspaces.length;
@@ -213,7 +225,7 @@ const pinnedReports: Array<[string, number, string, string | null, string, boole
 ];
 
 const generatedReports = Array.from(
-  { length: enterpriseFixtureProfile.reports - pinnedReports.length },
+  { length: stress.reports - pinnedReports.length },
   (_, index) => {
     const reportIndex = index + pinnedReports.length;
     const workspaceIndex = reportIndex % workspaces.length;
@@ -459,111 +471,96 @@ const curatedMeasures: ObservedMeasure[] = [
   ),
 ];
 
-const generatedKpiMeasures = Array.from(
-  { length: enterpriseFixtureProfile.kpiConcepts - 3 },
-  (_, index) => {
-    const number = index + 4;
-    const model = semanticModels[(index + 3) % semanticModels.length]!;
-    return measure(
-      `measure-enterprise-kpi-${String(number).padStart(3, '0')}`,
-      model.id,
-      ['Finance', 'Sales', 'Customer', 'Operations'][index % 4]!,
-      `Enterprise KPI ${String(number).padStart(3, '0')}`,
-      `DIVIDE(SUM(Fact${number}[ActualAmount]), SUM(Fact${number}[EligibleAmount]))`,
-      {
-        description: `Endorsed enterprise KPI ${number}.`,
-        formatString: index % 3 === 0 ? '0.0%' : '$#,0;($#,0);-',
-      },
-    );
-  },
-);
+const generatedKpiMeasures = Array.from({ length: stress.kpiConcepts - 3 }, (_, index) => {
+  const number = index + 4;
+  const model = semanticModels[(index + 3) % semanticModels.length]!;
+  return measure(
+    `measure-enterprise-kpi-${String(number).padStart(3, '0')}`,
+    model.id,
+    ['Finance', 'Sales', 'Customer', 'Operations'][index % 4]!,
+    `Enterprise KPI ${String(number).padStart(3, '0')}`,
+    `DIVIDE(SUM(Fact${number}[ActualAmount]), SUM(Fact${number}[EligibleAmount]))`,
+    {
+      description: `Endorsed enterprise KPI ${number}.`,
+      formatString: index % 3 === 0 ? '0.0%' : '$#,0;($#,0);-',
+    },
+  );
+});
 
-const conflictingMeasures = Array.from(
-  { length: enterpriseFixtureProfile.conflictPairs },
-  (_, index) => {
-    const modelA = semanticModels[index % semanticModels.length]!;
-    const modelB = semanticModels[(index + 7) % semanticModels.length]!;
-    const name = `Conflicting Revenue ${String(index + 1).padStart(3, '0')}`;
-    return [
-      measure(
-        `measure-conflict-${String(index + 1).padStart(3, '0')}-a`,
-        modelA.id,
-        'Conflicts',
-        name,
-        `SUM(Conflict${index + 1}[Gross]) - SUM(Conflict${index + 1}[Returns])`,
-        { description: index % 5 === 0 ? 'Locally endorsed but formula conflicts.' : null },
-      ),
-      measure(
-        `measure-conflict-${String(index + 1).padStart(3, '0')}-b`,
-        modelB.id,
-        'Conflicts',
-        name,
-        `SUM(Conflict${index + 1}[Gross]) - SUM(Conflict${index + 1}[Discounts])`,
-      ),
-    ];
-  },
-).flat();
+const conflictingMeasures = Array.from({ length: stress.conflictPairs }, (_, index) => {
+  const modelA = semanticModels[index % semanticModels.length]!;
+  const modelB = semanticModels[(index + 7) % semanticModels.length]!;
+  const name = `Conflicting Revenue ${String(index + 1).padStart(3, '0')}`;
+  return [
+    measure(
+      `measure-conflict-${String(index + 1).padStart(3, '0')}-a`,
+      modelA.id,
+      'Conflicts',
+      name,
+      `SUM(Conflict${index + 1}[Gross]) - SUM(Conflict${index + 1}[Returns])`,
+      { description: index % 5 === 0 ? 'Locally endorsed but formula conflicts.' : null },
+    ),
+    measure(
+      `measure-conflict-${String(index + 1).padStart(3, '0')}-b`,
+      modelB.id,
+      'Conflicts',
+      name,
+      `SUM(Conflict${index + 1}[Gross]) - SUM(Conflict${index + 1}[Discounts])`,
+    ),
+  ];
+}).flat();
 
-const replicatedMeasures = Array.from(
-  { length: enterpriseFixtureProfile.replicaPairs },
-  (_, index) => {
-    const expression = `SUM(Replica${index + 1}[Amount])`;
-    const modelA = semanticModels[(index + 2) % semanticModels.length]!;
-    const modelB = semanticModels[(index + 11) % semanticModels.length]!;
-    return [
-      measure(
-        `measure-replica-${String(index + 1).padStart(3, '0')}-a`,
-        modelA.id,
-        'Replicated',
-        `Replicated Metric ${String(index + 1).padStart(3, '0')}`,
-        expression,
-      ),
-      measure(
-        `measure-replica-${String(index + 1).padStart(3, '0')}-b`,
-        modelB.id,
-        'Replicated',
-        `Copied Metric ${String(index + 1).padStart(3, '0')}`,
-        expression,
-      ),
-    ];
-  },
-).flat();
-
-const placeholderMeasures = Array.from(
-  { length: enterpriseFixtureProfile.placeholders },
-  (_, index) => {
-    const model = semanticModels[(index + 5) % semanticModels.length]!;
-    const expression = index % 3 === 0 ? '0' : index % 3 === 1 ? 'BLANK()' : '"Coming soon"';
-    return measure(
-      `measure-placeholder-${String(index + 1).padStart(3, '0')}`,
-      model.id,
-      'Placeholders',
-      `Placeholder Metric ${String(index + 1).padStart(3, '0')}`,
+const replicatedMeasures = Array.from({ length: stress.replicaPairs }, (_, index) => {
+  const expression = `SUM(Replica${index + 1}[Amount])`;
+  const modelA = semanticModels[(index + 2) % semanticModels.length]!;
+  const modelB = semanticModels[(index + 11) % semanticModels.length]!;
+  return [
+    measure(
+      `measure-replica-${String(index + 1).padStart(3, '0')}-a`,
+      modelA.id,
+      'Replicated',
+      `Replicated Metric ${String(index + 1).padStart(3, '0')}`,
       expression,
-      { hidden: index % 4 === 0, formatString: null },
-    );
-  },
-);
+    ),
+    measure(
+      `measure-replica-${String(index + 1).padStart(3, '0')}-b`,
+      modelB.id,
+      'Replicated',
+      `Copied Metric ${String(index + 1).padStart(3, '0')}`,
+      expression,
+    ),
+  ];
+}).flat();
 
-const projectionMeasures = Array.from(
-  { length: enterpriseFixtureProfile.projections },
-  (_, index) => {
-    const model = semanticModels[(index + 9) % semanticModels.length]!;
-    const period = ['YTD', 'MTD', 'QTD', 'PY', 'Rolling 13 Weeks', 'YoY %'][index % 6]!;
-    return measure(
-      `measure-projection-${String(index + 1).padStart(3, '0')}`,
-      model.id,
-      'Projections',
-      `Enterprise KPI ${String((index % enterpriseFixtureProfile.kpiConcepts) + 1).padStart(3, '0')} ${period}`,
-      period === 'YoY %'
-        ? `DIVIDE([Enterprise KPI ${String((index % enterpriseFixtureProfile.kpiConcepts) + 1).padStart(3, '0')}] - [Enterprise KPI ${String((index % enterpriseFixtureProfile.kpiConcepts) + 1).padStart(3, '0')} PY], [Enterprise KPI ${String((index % enterpriseFixtureProfile.kpiConcepts) + 1).padStart(3, '0')} PY])`
-        : `CALCULATE([Enterprise KPI ${String((index % enterpriseFixtureProfile.kpiConcepts) + 1).padStart(3, '0')}], DATESYTD(Date[Date]))`,
-      { formatString: period === 'YoY %' ? '0.0%' : '$#,0;($#,0);-' },
-    );
-  },
-);
+const placeholderMeasures = Array.from({ length: stress.placeholders }, (_, index) => {
+  const model = semanticModels[(index + 5) % semanticModels.length]!;
+  const expression = index % 3 === 0 ? '0' : index % 3 === 1 ? 'BLANK()' : '"Coming soon"';
+  return measure(
+    `measure-placeholder-${String(index + 1).padStart(3, '0')}`,
+    model.id,
+    'Placeholders',
+    `Placeholder Metric ${String(index + 1).padStart(3, '0')}`,
+    expression,
+    { hidden: index % 4 === 0, formatString: null },
+  );
+});
 
-const helperMeasures = Array.from({ length: enterpriseFixtureProfile.helpers }, (_, index) => {
+const projectionMeasures = Array.from({ length: stress.projections }, (_, index) => {
+  const model = semanticModels[(index + 9) % semanticModels.length]!;
+  const period = ['YTD', 'MTD', 'QTD', 'PY', 'Rolling 13 Weeks', 'YoY %'][index % 6]!;
+  return measure(
+    `measure-projection-${String(index + 1).padStart(3, '0')}`,
+    model.id,
+    'Projections',
+    `Enterprise KPI ${String((index % stress.kpiConcepts) + 1).padStart(3, '0')} ${period}`,
+    period === 'YoY %'
+      ? `DIVIDE([Enterprise KPI ${String((index % stress.kpiConcepts) + 1).padStart(3, '0')}] - [Enterprise KPI ${String((index % stress.kpiConcepts) + 1).padStart(3, '0')} PY], [Enterprise KPI ${String((index % stress.kpiConcepts) + 1).padStart(3, '0')} PY])`
+      : `CALCULATE([Enterprise KPI ${String((index % stress.kpiConcepts) + 1).padStart(3, '0')}], DATESYTD(Date[Date]))`,
+    { formatString: period === 'YoY %' ? '0.0%' : '$#,0;($#,0);-' },
+  );
+});
+
+const helperMeasures = Array.from({ length: stress.helpers }, (_, index) => {
   const model = semanticModels[(index + 13) % semanticModels.length]!;
   return measure(
     `measure-helper-${String(index + 1).padStart(3, '0')}`,
@@ -576,7 +573,7 @@ const helperMeasures = Array.from({ length: enterpriseFixtureProfile.helpers }, 
 });
 
 const unresolvedMeasureCount =
-  enterpriseFixtureProfile.observedMeasures -
+  stress.observedMeasures -
   (curatedMeasures.length +
     generatedKpiMeasures.length +
     conflictingMeasures.length +
@@ -726,30 +723,27 @@ export const dimensionUsageObservations: DimensionUsageObservation[] = usageObse
     };
   });
 
-export const kpiConcepts: KPIConcept[] = Array.from(
-  { length: enterpriseFixtureProfile.kpiConcepts },
-  (_, index) => {
-    const pinned = [
-      ['kpi-net-revenue', 'Net Revenue', 'Finance', 'CRITICAL'],
-      ['kpi-win-rate', 'Win Rate', 'Sales', 'HIGH'],
-      ['kpi-retention', 'Customer Retention Rate', 'Customer', 'HIGH'],
-    ][index];
-    const name = pinned?.[1] ?? `Enterprise KPI ${String(index + 1).padStart(3, '0')}`;
-    return {
-      ...base,
-      id: pinned?.[0] ?? `kpi-enterprise-${String(index + 1).padStart(3, '0')}`,
-      name,
-      aliases: pinned ? [name.replace(' Rate', ''), `${name} Metric`] : [`EKPI ${index + 1}`],
-      businessQuestion: `What does ${name} tell leaders about current enterprise performance?`,
-      domain: pinned?.[2] ?? ['Finance', 'Sales', 'Customer', 'Operations'][index % 4]!,
-      ownerId: index < 55 ? `owner-kpi-${index + 1}` : '',
-      stewardId: index < 55 ? `steward-kpi-${index + 1}` : '',
-      lifecycle: 'APPROVED',
-      criticality: (pinned?.[3] ??
-        (index % 4 === 0 ? 'CRITICAL' : 'HIGH')) as KPIConcept['criticality'],
-    };
-  },
-);
+export const kpiConcepts: KPIConcept[] = Array.from({ length: stress.kpiConcepts }, (_, index) => {
+  const pinned = [
+    ['kpi-net-revenue', 'Net Revenue', 'Finance', 'CRITICAL'],
+    ['kpi-win-rate', 'Win Rate', 'Sales', 'HIGH'],
+    ['kpi-retention', 'Customer Retention Rate', 'Customer', 'HIGH'],
+  ][index];
+  const name = pinned?.[1] ?? `Enterprise KPI ${String(index + 1).padStart(3, '0')}`;
+  return {
+    ...base,
+    id: pinned?.[0] ?? `kpi-enterprise-${String(index + 1).padStart(3, '0')}`,
+    name,
+    aliases: pinned ? [name.replace(' Rate', ''), `${name} Metric`] : [`EKPI ${index + 1}`],
+    businessQuestion: `What does ${name} tell leaders about current enterprise performance?`,
+    domain: pinned?.[2] ?? ['Finance', 'Sales', 'Customer', 'Operations'][index % 4]!,
+    ownerId: index < 55 ? `owner-kpi-${index + 1}` : '',
+    stewardId: index < 55 ? `steward-kpi-${index + 1}` : '',
+    lifecycle: 'APPROVED',
+    criticality: (pinned?.[3] ??
+      (index % 4 === 0 ? 'CRITICAL' : 'HIGH')) as KPIConcept['criticality'],
+  };
+});
 
 export const contractVersions: KPIContractVersion[] = kpiConcepts.map((concept, index) => ({
   ...base,
@@ -792,7 +786,7 @@ export const projections: KPIProjection[] = kpiConcepts.slice(0, 150).flatMap((c
 );
 
 export const variants: KPIVariant[] = kpiConcepts
-  .slice(0, enterpriseFixtureProfile.variants)
+  .slice(0, stress.variants)
   .map((concept, index) => ({
     ...base,
     id: `variant-${concept.id}-region-${index + 1}`,
@@ -833,7 +827,7 @@ const bindingMeasureIds = [
   'measure-win-rate',
   'measure-retention',
   ...generatedKpiMeasures.map(({ id }) => id),
-].slice(0, enterpriseFixtureProfile.kpiConcepts);
+].slice(0, stress.kpiConcepts);
 
 export const implementationBindings: ImplementationBinding[] = bindingMeasureIds.map(
   (measureId, index) => ({
@@ -849,7 +843,7 @@ export const implementationBindings: ImplementationBinding[] = bindingMeasureIds
 );
 
 export const sandboxMetrics: SandboxMetric[] = Array.from(
-  { length: enterpriseFixtureProfile.sandboxMetrics },
+  { length: stress.sandboxMetrics },
   (_, index) => ({
     ...base,
     id:
@@ -880,6 +874,20 @@ export const sandboxMetrics: SandboxMetric[] = Array.from(
     productionConsumptionCount: index < 7 ? index + 1 : 0,
   }),
 );
+
+// Keep the scale fixture's generated bindings stable. Only loaded WWI projects
+// contribute WWI observations. Never assign unrelated visuals by array index.
+semanticModels.push(...wwi.semanticModels);
+reports.push(...wwi.reports);
+reportPages.push(...wwi.reportPages);
+reportVisuals.push(...wwi.reportVisuals);
+observedMeasures.splice(curatedMeasures.length, 0, ...wwi.observedMeasures);
+observedDimensions.push(...wwi.observedDimensions);
+usageObservations.push(...wwi.usageObservations);
+dimensionUsageObservations.push(...wwi.dimensionUsageObservations);
+kpiConcepts.push(...wwi.kpiConcepts);
+contractVersions.push(...wwi.contractVersions);
+implementationBindings.push(...wwi.implementationBindings);
 
 const graphNodeSeed: Array<
   [string, string, string, string, number, number, number, Record<string, unknown>]
@@ -1175,7 +1183,10 @@ function isKpiCandidateClassification(classification: string): boolean {
 }
 
 function measureGraphStatus(measureItem: ObservedMeasure): string {
-  if (bindingsByMeasureId.has(measureItem.id)) return 'GOVERNED_KPI';
+  if (measureItem.id === 'wwi-sales-net-revenue') return 'CONFLICTING_MEASURE';
+  const binding = bindingsByMeasureId.get(measureItem.id);
+  if (binding)
+    return binding.validationState === 'NOT_RUN' ? 'KPI_CANDIDATE_MEASURE' : 'GOVERNED_KPI';
   if (/^measure-conflict-/.test(measureItem.id)) return 'CONFLICTING_MEASURE';
   if (/^measure-replica-/.test(measureItem.id)) return 'REPLICATED_MEASURE';
   if (/^measure-placeholder-/.test(measureItem.id)) return 'PLACEHOLDER_MEASURE';
@@ -1332,6 +1343,26 @@ const edgeSeed: Array<[string, string, string]> = [
 ];
 
 const generatedEdgeSeed: Array<[string, string, string]> = [
+  ...wwiModels.flatMap((m) =>
+    m.measures.flatMap((measure) =>
+      measure.dependencies.flatMap((dep) =>
+        graphNodeIdBySourceId.has(dep)
+          ? [
+              [
+                graphNodeIdBySourceId.get(measure.id)!,
+                graphNodeIdBySourceId.get(dep)!,
+                'DEPENDS_ON',
+              ] as [string, string, string],
+            ]
+          : [],
+      ),
+    ),
+  ),
+  [
+    graphNodeIdBySourceId.get('wwi-sales-net-revenue')!,
+    graphNodeIdBySourceId.get('wwi-finance-net-revenue')!,
+    'CONFLICTS_WITH',
+  ],
   ...domainNames.map(
     (domain) =>
       ['graph-enterprise-estate', `graph-purpose-${domain.toLowerCase()}`, 'HAS_DATA_PRODUCT'] as [
@@ -1355,11 +1386,14 @@ const generatedEdgeSeed: Array<[string, string, string]> = [
   }),
   ...reports.flatMap((report) => {
     const reportNode = graphNodeIdBySourceId.get(report.id);
-    const domain = workspaceById.get(report.workspaceId)?.displayName.includes('Executive')
-      ? 'Executive'
-      : workspaceById.get(report.workspaceId)?.displayName.includes('Sales')
-        ? 'Sales'
-        : 'Finance';
+    const domain =
+      report.semanticModelId === 'wwi-operations'
+        ? 'Operations'
+        : workspaceById.get(report.workspaceId)?.displayName.includes('Executive')
+          ? 'Executive'
+          : workspaceById.get(report.workspaceId)?.displayName.includes('Sales')
+            ? 'Sales'
+            : 'Finance';
     return reportNode
       ? ([[`graph-purpose-${domain.toLowerCase()}`, reportNode, 'PUBLISHES_REPORT']] as Array<
           [string, string, string]
@@ -1370,15 +1404,18 @@ const generatedEdgeSeed: Array<[string, string, string]> = [
     const measureNode = graphNodeIdBySourceId.get(measureItem.id);
     const model = modelById.get(measureItem.semanticModelId);
     const workspace = model ? workspaceById.get(model.workspaceId) : null;
-    const domain = workspace?.displayName.includes('Executive')
-      ? 'Executive'
-      : workspace?.displayName.includes('Sales')
-        ? 'Sales'
-        : measureItem.tableName === 'Customer'
-          ? 'Customer'
-          : measureItem.tableName === 'Operations'
-            ? 'Operations'
-            : 'Finance';
+    const domain =
+      measureItem.semanticModelId === 'wwi-operations'
+        ? 'Operations'
+        : workspace?.displayName.includes('Executive')
+          ? 'Executive'
+          : workspace?.displayName.includes('Sales')
+            ? 'Sales'
+            : measureItem.tableName === 'Customer'
+              ? 'Customer'
+              : measureItem.tableName === 'Operations'
+                ? 'Operations'
+                : 'Finance';
     return measureNode
       ? ([[`graph-purpose-${domain.toLowerCase()}`, measureNode, 'CONTAINS_MEASURE']] as Array<
           [string, string, string]
@@ -1392,24 +1429,18 @@ const generatedEdgeSeed: Array<[string, string, string]> = [
       ? ([[reportNode, measureNode, 'DISPLAYS']] as Array<[string, string, string]>)
       : [];
   }),
-  ...Array.from(
-    { length: enterpriseFixtureProfile.conflictPairs },
-    (_, index): Array<[string, string, string]> => {
-      const suffix = String(index + 1).padStart(3, '0');
-      const source = graphNodeIdBySourceId.get(`measure-conflict-${suffix}-a`);
-      const target = graphNodeIdBySourceId.get(`measure-conflict-${suffix}-b`);
-      return source && target ? [[source, target, 'CONFLICTS_WITH']] : [];
-    },
-  ).flat(),
-  ...Array.from(
-    { length: enterpriseFixtureProfile.replicaPairs },
-    (_, index): Array<[string, string, string]> => {
-      const suffix = String(index + 1).padStart(3, '0');
-      const source = graphNodeIdBySourceId.get(`measure-replica-${suffix}-a`);
-      const target = graphNodeIdBySourceId.get(`measure-replica-${suffix}-b`);
-      return source && target ? [[source, target, 'SIMILAR_TO']] : [];
-    },
-  ).flat(),
+  ...Array.from({ length: stress.conflictPairs }, (_, index): Array<[string, string, string]> => {
+    const suffix = String(index + 1).padStart(3, '0');
+    const source = graphNodeIdBySourceId.get(`measure-conflict-${suffix}-a`);
+    const target = graphNodeIdBySourceId.get(`measure-conflict-${suffix}-b`);
+    return source && target ? [[source, target, 'CONFLICTS_WITH']] : [];
+  }).flat(),
+  ...Array.from({ length: stress.replicaPairs }, (_, index): Array<[string, string, string]> => {
+    const suffix = String(index + 1).padStart(3, '0');
+    const source = graphNodeIdBySourceId.get(`measure-replica-${suffix}-a`);
+    const target = graphNodeIdBySourceId.get(`measure-replica-${suffix}-b`);
+    return source && target ? [[source, target, 'SIMILAR_TO']] : [];
+  }).flat(),
 ];
 
 export const graphEdges: GraphEdge[] = [...edgeSeed, ...generatedEdgeSeed].map(

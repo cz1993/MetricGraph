@@ -244,6 +244,7 @@ function CoverageDial({ fraction }: { fraction: number }) {
 
 export function OverviewPage() {
   const overview = useQuery({ queryKey: ['overview'], queryFn: queries.overview });
+  const session = useQuery({ queryKey: ['session'], queryFn: queries.session });
   return (
     <div className="page overview">
       <div className="page-header">
@@ -261,7 +262,7 @@ export function OverviewPage() {
             <section className="estate-strip" aria-label="Estate summary">
               {(
                 [
-                  ['Governed KPIs', estate.kpis, 'Business definitions', '/catalog'],
+                  ['KPI definitions', estate.kpis, 'Business definitions', '/catalog'],
                   [
                     'Observed measures',
                     estate.measures,
@@ -292,6 +293,11 @@ export function OverviewPage() {
                 </Link>
               ))}
             </section>
+            {session.data?.actor.tenantId === 'synthetic-tenant' && (
+              <Link className="text-link" to="/revenue">
+                Wide World Importers · Reconcile Net Revenue <ArrowExportRegular />
+              </Link>
+            )}
             <div className="overview-layout">
               <section className="attention-panel">
                 <SectionTitle title="Needs attention" />
@@ -988,6 +994,11 @@ export function KpiRecordPage() {
                     <p>{data.concept.businessQuestion}</p>
                   </div>
                   <div className="page-actions">
+                    {data.concept.id === 'kpi-wwi-finance-net-revenue' && (
+                      <Link className="text-link" to="/revenue">
+                        Reconcile Net Revenue
+                      </Link>
+                    )}
                     <Link className="primary-link" to={`/graph?focus=${data.concept.id}`}>
                       Explore relationships <ArrowExportRegular />
                     </Link>
@@ -1605,6 +1616,17 @@ function ReviewWorkbench({ item }: { item: ReviewCaseView }) {
           </h2>
           <span className="detail-label">{item.type.replaceAll('_', ' ')}</span>
           <p>{item.reasons.join(' ')}</p>
+          {item.leftMeasureId === 'wwi-finance-net-revenue' &&
+            item.rightMeasureId === 'wwi-sales-net-revenue' && (
+              <>
+                <Link className="text-link" to="/revenue">
+                  Explain the rebate difference <ArrowExportRegular />
+                </Link>
+                <p>
+                  Amounts use the full WWI sample. Audience and activity estimates are illustrative.
+                </p>
+              </>
+            )}
         </div>
         <StatusBadge
           tone={

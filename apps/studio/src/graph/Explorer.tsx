@@ -132,7 +132,15 @@ export default function Explorer() {
         <h1>Graph Explorer</h1>
         {model ? (
           <div className="map-counts">
-            {network && metric.model?.synthetic && <span>Synthetic scan</span>}
+            {network &&
+              metric.model?.synthetic &&
+              (metric.model.modelId.startsWith('wwi-') ? (
+                <Link className="text-link" to="/revenue">
+                  Wide World Importers · Reconcile revenue <ArrowUpRightRegular />
+                </Link>
+              ) : (
+                <span>Synthetic scan</span>
+              ))}
             <span>
               {model.nodes.length} {model.nodes.length === 1 ? 'record' : 'records'}
             </span>

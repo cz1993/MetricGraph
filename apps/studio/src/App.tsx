@@ -46,6 +46,7 @@ import {
   SettingsPage,
 } from './Pages.js';
 
+const RevenuePage = lazy(() => import('./revenue/RevenuePage.js'));
 const LineagePage = lazy(() => import('./lineage/LineagePage.js'));
 const groups = [
   {
@@ -61,6 +62,7 @@ const groups = [
     name: 'Explore',
     links: [
       ['/graph', 'Graph Explorer', GridRegular],
+      ['/revenue', 'Revenue demo', DataAreaRegular],
       ['/lineage', 'Data lineage', BranchRegular],
       ['/ontology', 'Fabric ontology', OrganizationRegular],
       ['/measures', 'Measures', TableRegular],
@@ -95,6 +97,8 @@ function Brand() {
 }
 
 function Navigation({ close }: { close?: () => void }) {
+  const session = useQuery({ queryKey: ['session'], queryFn: queries.session });
+  const demo = staticDemo || session.data?.actor.tenantId === 'synthetic-tenant';
   return (
     <>
       <div className="brand-row">
@@ -109,17 +113,19 @@ function Navigation({ close }: { close?: () => void }) {
         {groups.map((group) => (
           <div className="nav-group" role="group" aria-label={group.name} key={group.name}>
             <span className="nav-heading">{group.name}</span>
-            {group.links.map(([to, label, Icon]) => (
-              <NavLink
-                key={to}
-                to={to}
-                onClick={() => close?.()}
-                className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
-              >
-                <Icon aria-hidden />
-                {label}
-              </NavLink>
-            ))}
+            {group.links.map(([to, label, Icon]) =>
+              to === '/revenue' && !demo ? null : (
+                <NavLink
+                  key={to}
+                  to={to}
+                  onClick={() => close?.()}
+                  className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
+                >
+                  <Icon aria-hidden />
+                  {label}
+                </NavLink>
+              ),
+            )}
           </div>
         ))}
       </nav>
@@ -402,6 +408,12 @@ function RouteContent() {
       navigate('/overview', { replace: true });
     }
   }, [navigate, pathname]);
+  if (pathname === '/revenue')
+    return (
+      <Suspense fallback={<LoadingState />}>
+        <RevenuePage />
+      </Suspense>
+    );
   if (pathname === '/catalog') return <CatalogPage />;
   if (pathname.startsWith('/catalog/')) return <KpiRecordPage />;
   if (pathname === '/measures') return <MeasuresPage />;

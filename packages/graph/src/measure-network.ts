@@ -128,6 +128,9 @@ export function measureNetwork(
   function measure(m: LineageMeasure, branch: Branch, level: number) {
     return put(branch, 'ObservedMeasure', m.id, m.name, level, {
       model: model.name,
+      ...(model.synthetic && model.sampleAmounts?.[m.id] !== undefined
+        ? { sampleAmount: model.sampleAmounts[m.id] }
+        : {}),
       table: m.tableName,
       expression: m.expression || 'Unavailable',
       description: review.metrics.find((x) => x.id === m.id)?.description || m.description || '',

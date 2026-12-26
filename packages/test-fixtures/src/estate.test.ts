@@ -10,7 +10,7 @@ describe('enterprise synthetic estate', () => {
     );
     expect(syntheticEstate.kpiConcepts).toHaveLength(enterpriseFixtureProfile.kpiConcepts);
     expect(syntheticEstate.observedDimensions).toHaveLength(
-      enterpriseFixtureProfile.semanticModels * enterpriseFixtureProfile.dimensionsPerModel,
+      enterpriseFixtureProfile.observedDimensions,
     );
     expect(syntheticEstate.implementationBindings).toHaveLength(
       enterpriseFixtureProfile.kpiConcepts,

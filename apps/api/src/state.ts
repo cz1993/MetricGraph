@@ -158,7 +158,16 @@ export class ApplicationState {
           };
     this.classifications = workflowMode === 'inline-demo' ? classifications() : [];
     this.reconciliationCases =
-      workflowMode === 'inline-demo' ? reconcileMeasures(syntheticEstate.observedMeasures) : [];
+      workflowMode === 'inline-demo'
+        ? [
+            ...reconcileMeasures(
+              this.estate.observedMeasures.filter((m) => m.semanticModelId.startsWith('wwi-')),
+            ),
+            ...reconcileMeasures(
+              this.estate.observedMeasures.filter((m) => !m.semanticModelId.startsWith('wwi-')),
+            ),
+          ]
+        : [];
     this.agent = createAgentCompletionProvider();
     this.identityPolicies = defaultIdentityPolicies(
       process.env.AZURE_TENANT_ID ?? 'synthetic-tenant',

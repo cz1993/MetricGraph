@@ -14,7 +14,9 @@ test('trace calculations and same-visual fields and review an ontology without p
     .click();
   await expect(page.getByRole('heading', { name: 'Data lineage' })).toBeVisible();
   await expect(page.getByRole('button', { name: /Source Sales ledger/ })).toBeVisible();
-  await page.getByRole('combobox', { name: 'Source system' }).selectOption({ index: 1 });
+  await page
+    .getByRole('combobox', { name: 'Source system' })
+    .selectOption({ label: 'Sales ledger · erp.example' });
   await expect(page.getByText(/Source impact/)).toBeVisible();
   await page.getByRole('button', { name: /Model fields/ }).press('Enter');
   await expect(page.getByText(/Sales\.Gross Sales/)).toBeVisible();
@@ -65,7 +67,9 @@ test('keyboard, mobile layout, coverage and inaccessible model recovery', async 
   await page.setViewportSize({ width: 360, height: 810 });
   await page.goto('/lineage?modelId=missing');
   await expect(page.getByText(/outside the available scan/)).toBeVisible();
-  await page.getByRole('combobox', { name: 'Semantic model' }).selectOption({ index: 1 });
+  await page
+    .getByRole('combobox', { name: 'Semantic model' })
+    .selectOption({ label: 'Finance Model · Corporate Finance' });
   await expect(page.getByRole('button', { name: /Source Sales ledger/ })).toBeVisible();
   await page
     .locator('main summary')

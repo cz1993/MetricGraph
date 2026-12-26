@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { wwiModels } from './wwi/index.js';
 import { buildLineage } from '@metricgraph/graph';
 import type {
   LineageIndexItem,
@@ -50,30 +51,62 @@ export const ledgerSource = {
 export const ledgerTables = ['Sales', 'Date', 'Region'];
 
 export function demoLineageModels(): LineageIndexItem[] {
-  return estate.semanticModels.map((m) => ({
-    sources:
-      m.id === 'model-finance'
-        ? [
-            {
-              id: 'source:' + ledgerSource.id,
-              name: ledgerSource.database + ' · ' + ledgerSource.server,
-            },
-          ]
-        : [],
-    scopeId: 'scope-enterprise-demo',
-    scopeName: 'Enterprise KPI scope',
-    modelId: m.id,
-    name: m.name,
-    sourceId: m.sourceId,
-    workspaceId: m.workspaceId,
-    workspaceName: estate.workspaces.find((w) => w.workspaceId === m.workspaceId)!.displayName,
-    observedAt: estate.observedAt,
-    stale: false,
-    synthetic: true,
-  }));
+  const projects: LineageIndexItem[] = wwiModels.map(
+    ({
+      scopeId,
+      scopeName,
+      workspaceName,
+      workspaceId,
+      modelId,
+      sourceId,
+      name,
+      observedAt,
+      stale,
+      synthetic,
+      sources,
+    }) => ({
+      scopeId,
+      scopeName,
+      workspaceName,
+      workspaceId,
+      modelId,
+      sourceId,
+      name,
+      observedAt,
+      stale,
+      synthetic,
+      sources,
+    }),
+  );
+  const rest = estate.semanticModels
+    .filter((m) => !projects.some((p) => p.modelId === m.id))
+    .map((m) => ({
+      sources:
+        m.id === 'model-finance'
+          ? [
+              {
+                id: 'source:' + ledgerSource.id,
+                name: ledgerSource.database + ' · ' + ledgerSource.server,
+              },
+            ]
+          : [],
+      scopeId: 'scope-enterprise-demo',
+      scopeName: 'Enterprise KPI scope',
+      modelId: m.id,
+      name: m.name,
+      sourceId: m.sourceId,
+      workspaceId: m.workspaceId,
+      workspaceName: estate.workspaces.find((w) => w.workspaceId === m.workspaceId)!.displayName,
+      observedAt: estate.observedAt,
+      stale: false,
+      synthetic: true,
+    }));
+  return [...projects, ...rest];
 }
 
 export function demoLineage(modelId: string): ModelLineage | null {
+  const wwi = wwiModels.find((m) => m.modelId === modelId);
+  if (wwi) return structuredClone(wwi);
   const index = demoLineageModels().find((m) => m.modelId === modelId);
   if (!index) return null;
   const measures = estate.observedMeasures.filter((m) => m.semanticModelId === modelId);

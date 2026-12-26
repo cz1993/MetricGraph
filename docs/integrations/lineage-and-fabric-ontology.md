@@ -2,7 +2,7 @@
 
 ## Try a trace
 
-Run `npm run dev:demo` and open [Data lineage](http://127.0.0.1:4311/lineage). The demo uses synthetic metadata. The static site loads each model on demand.
+Run `npm run dev:demo` and open [Data lineage](http://127.0.0.1:4311/lineage). The default graph uses [Wide World Importers](wide-world-importers.md). The following walkthrough uses the separate synthetic **Finance Model** for the governance example. The static site loads each model on demand.
 
 1. Select **Sales ledger** under **Source system**. The model selector now lists connected models in that scan scope. Source impact lists possible downstream uses in the selected model.
 2. Select **Finance Model** and **Net Revenue**. Choose **Source** to see which connections feed its input tables. Open **Model fields** for the underlying calculations and **Measure** for DAX and formatting.
@@ -16,7 +16,7 @@ A technical connection alone cannot establish a book of record. Drafts have no a
 
 ## Explore the network
 
-Open **Graph Explorer** from a measure trace or ontology review. The **Lineage & ontology** lens uses the same authorized model snapshot as both pages. The [local demo](http://127.0.0.1:4311/graph?lens=LINEAGE&scopeId=scope-enterprise-demo&modelId=model-finance&measureId=measure-net-revenue) starts on Net Revenue with **2D** and **Combined** selected. The demo contains synthetic metadata. The main Graph Explorer entry in a connected workspace starts on **Business**. Choose **Lineage & ontology** to select a scanned model and center measure.
+Open **Graph Explorer** from a measure trace or ontology review. The **Lineage & ontology** lens uses the same authorized model snapshot as both pages. The [enterprise Finance Model example](http://127.0.0.1:4311/graph?lens=LINEAGE&scopeId=scope-enterprise-demo&modelId=model-finance&measureId=measure-net-revenue) starts on Net Revenue with **2D** and **Combined** selected. For the default WWI paths, see [Follow the evidence](wide-world-importers.md#follow-the-evidence). The main Graph Explorer entry in a connected workspace starts on **Business**. Choose **Lineage & ontology** to select a scanned model and center measure.
 
 - **Combined** shows the data path and business context together. Solid arrows show data flow. Dashed links show ontology relationships, visual context and proposed authority. The diagram opens with the center measure and its immediate connections. Select **+** on a card to open one more step, or **−** to fold it. The same controls sit beside 3D labels. Select the card itself for evidence. Click **Details** to reach the inspector below the diagram.
 - **Lineage** hides the entity band. Expand **Gross Sales** to see the Sales table. Expand the table, then **Prepare sales** and **Sales ledger** to reach **Revenue register**. **Upstream** opens the whole input branch. In this example, **Prepare sales** is a synthetic Fabric dataflow fed by **Sales ledger**. **Revenue register** is its proposed book of record. A technical connection alone cannot establish authority. Real connections start unassigned.

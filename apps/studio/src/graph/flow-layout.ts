@@ -101,10 +101,11 @@ export function flowLayout(
   const split = Math.ceil(consumers.length / 2);
   const consumerRows = firstDirect >= 0 ? 2 * split + 1 : consumers.length;
   const modelHeight = groups.size * 58 + ofKind('ModelColumn').length * 41 - 14;
+  const sourceHeight = books.length * 88 + sources.length * 72;
   const body = Math.max(
     278,
     modelHeight + 32,
-    (sources.length + books.length) * 90,
+    sourceHeight,
     inputs.length * 90 + 56,
     consumerRows * 88,
     visuals.length * 88,
@@ -123,11 +124,12 @@ export function flowLayout(
 
   // Start beside the table with its direct input. Follow source arrows up
   // from the proposed authority to the item feeding the semantic model.
-  const stackSize = (sources.length + books.length - 1) * 90;
-  [...books, ...sources].forEach((n, i) => {
+  let sourceBottom = cy + sourceHeight / 2;
+  for (const n of [...books, ...sources]) {
     const h = n.kind === 'BookOfRecord' ? 80 : 64;
-    put(n, 10, cy + stackSize / 2 - i * 90 - h / 2, 144, h);
-  });
+    put(n, 10, sourceBottom - h - 4, 144, h);
+    sourceBottom -= h + 8;
+  }
   let y = cy - modelHeight / 2;
   for (const name of groups) {
     const table = tables.find((n) => n.sourceRecordId === name);

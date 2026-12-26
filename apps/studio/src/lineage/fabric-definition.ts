@@ -19,6 +19,14 @@ const reviewSchema = z.object({
 export type ReviewDraft = z.infer<typeof reviewSchema>;
 export type EntityDraft = ReviewDraft['entities'][number];
 
+const sampleBooks: Record<string, string> = {
+  'wwi:raw_Invoices': 'WWI invoice register',
+  'wwi:raw_Orders': 'WWI order register',
+  'wwi:raw_CustomerTransactions': 'WWI customer ledger',
+  'wwi:raw_StockItemTransactions': 'WWI stock register',
+  'wwi:raw_PurchaseOrders': 'WWI purchasing register',
+  'wwi:raw_StockItemHoldings': 'WWI stock count',
+};
 export function startReview(model: ModelLineage): ReviewDraft {
   const propertyTables = new Set(model.dimensions.map((d) => d.tableName));
   return {
@@ -32,7 +40,9 @@ export function startReview(model: ModelLineage): ReviewDraft {
       .map((t) => ({
         table: t.name,
         name: t.name,
-        key: '',
+        key:
+          model.dimensions.find((d) => d.tableName === t.name && d.columnName === t.keyColumn)
+            ?.id ?? '',
         description: '',
         include: propertyTables.has(t.name),
       }))
@@ -50,7 +60,23 @@ export function startReview(model: ModelLineage): ReviewDraft {
               bookOfRecord: 'Revenue register',
               evidence: 'Synthetic example. Steward confirmation pending.',
             }
-          : { id: a.id, bookOfRecord: '', evidence: '' },
+          : model.synthetic && Object.hasOwn(sampleBooks, a.id)
+            ? {
+                id: a.id,
+                bookOfRecord: sampleBooks[a.id]!,
+                evidence:
+                  'Proposed from Microsoft’s Wide World Importers sample · ' +
+                  a.name +
+                  '. Review before use.',
+              }
+            : model.synthetic && a.id === 'wwi:supplement_Register'
+              ? {
+                  id: a.id,
+                  bookOfRecord: 'Demo adjustments',
+                  evidence:
+                    'Simulated post-invoice register keyed by invoice line. No source-system credits in this release.',
+                }
+              : { id: a.id, bookOfRecord: '', evidence: '' },
       ),
   };
 }

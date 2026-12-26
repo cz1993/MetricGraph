@@ -1,9 +1,18 @@
 import type { FastifyInstance } from 'fastify';
-import { demoLineage, demoLineageModels } from '@metricgraph/test-fixtures';
+import { demoLineage, demoLineageModels, wwiData } from '@metricgraph/test-fixtures';
 import { demoAccess } from './kpi-evidence.js';
 import type { ApplicationState } from './state.js';
 
 export function registerLineage(app: FastifyInstance, state: ApplicationState) {
+  // This sample is independent of all tenant scans. Never expose it as live data.
+  app.get('/api/v1/demo/wwi', async (request, reply) => {
+    reply.header('Cache-Control', 'private, no-store');
+    if (state.runtime || state.workflowMode !== 'inline-demo' || !demoAccess(request.actor))
+      return reply
+        .code(404)
+        .send({ error: 'NOT_FOUND', message: 'The WWI sample is only available in demo mode.' });
+    return wwiData;
+  });
   const scope = { type: 'string', minLength: 1, maxLength: 256 };
   app.get<{ Querystring: { scopeId?: string } }>(
     '/api/v1/lineage',

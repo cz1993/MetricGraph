@@ -179,6 +179,11 @@ export default function LineagePage() {
           ) : (
             <>
               <div className="ln-stamp">
+                {model.synthetic && model.modelId.startsWith('wwi-') && (
+                  <Link className="text-link" to="/revenue">
+                    WWI revenue & controls
+                  </Link>
+                )}
                 <span>
                   {model.synthetic ? 'Synthetic scan' : 'Scan'} ·{' '}
                   {new Date(model.observedAt).toLocaleString()} · {model.scopeName}
@@ -360,8 +365,9 @@ function Trace({
               <div className="ln-wide">
                 <h3>Model inputs</h3>
                 <p>
-                  Table links are inferred from literal SQL connections or dataflow IDs in Power
-                  Query. A model input may serve only some tables.
+                  {model.synthetic && model.modelId.startsWith('wwi-')
+                    ? 'Table links follow SQLite reads and the CSV partitions of the local Power BI project. The allowances register is synthetic.'
+                    : 'Table links are inferred from literal SQL connections or dataflow IDs in Power Query. A model input may serve only some tables.'}
                 </p>
                 {model.assets.length === 0 && <p>No connection details were returned.</p>}
                 {model.assets.map((a) => {

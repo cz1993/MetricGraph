@@ -49,7 +49,18 @@ it('distinguishes usage from nearby reports in the research fixture', () => {
   ]);
   expect(links.filter((l) => l.kind === 'SHARED_MODEL')).toHaveLength(21);
   expect(links.filter((l) => l.kind === 'SIMILAR')).toHaveLength(2);
-  expect(links.filter((l) => l.kind === 'CONFLICT')).toHaveLength(1);
+  // This test deliberately reconciles across both samples. The two additional
+  // WWI reports use competing definitions and must never count as direct uses.
+  expect(
+    links
+      .filter((l) => l.kind === 'CONFLICT')
+      .map((l) => l.reportId)
+      .sort(),
+  ).toEqual([
+    'report-enterprise-0012',
+    'wwi-finance-revenue-review',
+    'wwi-sales-sales-performance',
+  ]);
   expect(shortestExplanationPath(pair, focus, direct.sourceNodeId)?.narrative).toContain(
     'displayed by',
   );
