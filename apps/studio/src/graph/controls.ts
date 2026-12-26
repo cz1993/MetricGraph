@@ -22,6 +22,7 @@ export type Controls = ReturnType<typeof attachControls>;
 
 export interface SavedView {
   camera: Camera;
+  focusedCard: string | undefined;
   moved: Map<string, Scene['positions'][number]>;
 }
 export function attachControls(canvas: HTMLElement, scene: Scene, input: Input, saved?: SavedView) {
@@ -34,6 +35,7 @@ export function attachControls(canvas: HTMLElement, scene: Scene, input: Input, 
   let renderer = rendererForScene();
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   let view = saved?.camera ?? { ...home };
+  let focusedCard = saved?.focusedCard;
   let flight: { from: Camera; to: Camera; start: number } | undefined;
   let selected = -1,
     hover = -1,
@@ -87,11 +89,24 @@ export function attachControls(canvas: HTMLElement, scene: Scene, input: Input, 
     else flight = { from: view, to, start: performance.now() };
     invalidate();
   }
+  // Find node and keyboard focus can move the entire measure off a small screen.
+  // Follow the same card across layouts, or return to the measure if it is hidden.
+  function restoreCard() {
+    if (!focusedCard) return;
+    const index = scene.index.get(focusedCard);
+    if (index === undefined) {
+      focusedCard = undefined;
+      view = { ...home, zoom: view.zoom };
+    } else view = { ...view, pivot: positions[index]! };
+  }
   function focus(index: number) {
     const point = positions[index];
-    if (point) go(centerOn(view, point, !scene.flow && scene.nodes.length > 20));
+    if (!point) return;
+    if (scene.flow) focusedCard = scene.nodes[index]!.id;
+    go(centerOn(view, point, !scene.flow && scene.nodes.length > 20));
   }
   function fit() {
+    focusedCard = undefined;
     go(
       scene.flow
         ? { ...home, zoom: flowScale(scene.flow, size).fit }
@@ -99,6 +114,7 @@ export function attachControls(canvas: HTMLElement, scene: Scene, input: Input, 
     );
   }
   function reset() {
+    focusedCard = undefined;
     moved.clear();
     positions.splice(0, positions.length, ...scene.positions);
     go({
@@ -294,10 +310,11 @@ export function attachControls(canvas: HTMLElement, scene: Scene, input: Input, 
   bounds.observe(canvas);
   const theme = new MutationObserver(refresh);
   theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  restoreCard();
   resize();
   return {
     focus,
-    save: (): SavedView => ({ camera: flight?.to ?? view, moved }),
+    save: (): SavedView => ({ camera: flight?.to ?? view, focusedCard, moved }),
     fit,
     reset,
     zoom,
@@ -310,6 +327,7 @@ export function attachControls(canvas: HTMLElement, scene: Scene, input: Input, 
         positions.length,
         ...scene.nodes.map((n, i) => moved.get(n.id) ?? scene.positions[i]!),
       );
+      restoreCard();
       renderer = rendererForScene();
       invalidate();
     },

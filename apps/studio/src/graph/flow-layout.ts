@@ -98,13 +98,15 @@ export function flowLayout(
   const firstDirect = visuals.findIndex((n) => n.layout.x === 1);
   if (firstDirect >= 0 && visuals.length % 2)
     visuals.splice(Math.floor(visuals.length / 2), 0, visuals.splice(firstDirect, 1)[0]!);
+  const split = Math.ceil(consumers.length / 2);
+  const consumerRows = firstDirect >= 0 ? 2 * split + 1 : consumers.length;
   const modelHeight = groups.size * 58 + ofKind('ModelColumn').length * 41 - 14;
   const body = Math.max(
     278,
     modelHeight + 32,
     (sources.length + books.length) * 90,
     inputs.length * 90 + 56,
-    (consumers.length + 1) * 88,
+    consumerRows * 88,
     visuals.length * 88,
   );
   const cy = 36 + body / 2;
@@ -141,7 +143,6 @@ export function flowLayout(
   put(root, 474, cy - 43, 152, 86);
   // Leave the middle row open for direct bindings to visuals.
   if (firstDirect >= 0) {
-    const split = Math.ceil(consumers.length / 2);
     consumers.forEach((n, i) =>
       put(n, 682, cy - 30 + 88 * (i - split + (i >= split ? 1 : 0)), 179, 60),
     );

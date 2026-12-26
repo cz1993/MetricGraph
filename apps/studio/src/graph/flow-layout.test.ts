@@ -45,6 +45,19 @@ it('fits distinct records inside their lanes and keeps the center on the same ax
     }
   }
 });
+it('keeps an odd number of dependent measures below the header and clear of a direct binding', () => {
+  const first = net.nodes.find((n) => n.kind === 'ObservedMeasure' && n.layout.x > 0)!;
+  const nodes = [...net.nodes, { ...first, id: 'third-consumer' }];
+  const { cards } = flowLayout({ ...net, nodes }, 'combined');
+  const center = cards.get(net.focusNodeId)!;
+  const mid = center.y + center.height / 2;
+  for (const node of nodes.filter((n) => n.kind === 'ObservedMeasure' && n.layout.x > 0)) {
+    const card = cards.get(node.id)!;
+    expect(card.y).toBeGreaterThanOrEqual(36);
+    expect(card.y > mid || card.y + card.height < mid).toBe(true);
+  }
+});
+
 it('keeps text at a readable scale on mobile until the user requests the entire graph', () => {
   const flow = flowLayout(net, 'combined');
   const size = { width: 340, height: 367 };

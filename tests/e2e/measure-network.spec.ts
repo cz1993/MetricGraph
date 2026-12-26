@@ -243,4 +243,15 @@ test('2D fits a narrow screen and a drag on a field pans without changing select
   await expect(graph.getByRole('button', { name: /Revenue register/ })).toBeInViewport();
   await graph.press('Escape');
   await expect(page.getByRole('button', { name: 'Reset view' })).toBeVisible();
+  await page.getByRole('button', { name: 'Collapse upstream' }).click();
+  await expect(center).toBeInViewport({ ratio: 1 });
+  await page
+    .getByLabel('Find node', { exact: true })
+    .selectOption({ label: 'Sales · Ontology Entity' });
+  await page.getByRole('button', { name: 'Ontology', exact: true }).click();
+  await expect(graph.getByRole('button', { name: 'Sales · Ontology Entity' })).toBeInViewport({
+    ratio: 1,
+  });
+  await page.getByRole('button', { name: 'Lineage', exact: true }).click();
+  await expect(center).toBeInViewport({ ratio: 1 });
 });
